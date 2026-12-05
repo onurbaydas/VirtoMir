@@ -77,6 +77,7 @@ internal/cluster/    ← multi-host (ADR-0020): member list, join codes, pinned 
 internal/jobs/       ← background jobs (clone, backup, restore, deploy) the UI polls
 internal/history/    ← metric history rings, saved to -state-dir/history.gob (ADR-0013)
 packaging/           ← /etc/pam.d/virtomir, systemd unit
+  copr/              ← Fedora Copr build from source (virtomir.spec.in, make-srpm.sh; Copr calls .copr/Makefile)
 .github/workflows/   ← CI (tests, race, PAM build, shellcheck) and releases on v* tags
 scripts/install.sh   ← installer shipped in release tarballs; build-release.sh builds them
 sdk/                 ← API client libraries (TypeScript, Java, .NET, Ruby) published to GitHub Packages with the CSI and

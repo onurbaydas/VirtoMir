@@ -1,0 +1,93 @@
+# Fedora Copr (onurbaydas/virtomir): built from source, see packaging/copr/make-srpm.sh.
+# The release RPM of the signed repository comes from scripts/build-rpm.sh; keep %post and the
+# files in step with it.
+# Copr builds need network access (npm, Go modules, and the Go toolchain go.mod asks for).
+%global debug_package %{nil}
+
+Name:           virtomir
+Version:        @VERSION@
+Release:        1%{?dist}
+Summary:        Detailed web control deck for KVM/QEMU virtual machines
+License:        AGPL-3.0-or-later
+URL:            https://github.com/onurbaydas/VirtoMir
+Source0:        virtomir-%{version}.tar.gz
+
+BuildRequires:  golang, gcc, pam-devel, nodejs, npm, gzip
+Requires:       pam, libvirt-daemon-kvm, libvirt-daemon-config-network, qemu-kvm, qemu-img, systemd
+Requires(post): policycoreutils
+Recommends:     edk2-ovmf, swtpm, swtpm-tools, tcpdump, virtiofsd, restic
+
+%description
+VirtoMir is a web UI and API for libvirt hosts: machines with consoles, snapshots,
+backups, templates and live metrics; storage, networks and passthrough; several hosts
+as one cluster with live migration and high availability.
+
+%prep
+%autosetup -n virtomir-%{version}
+
+%build
+export GOTOOLCHAIN=auto GOFLAGS=-buildvcs=false
+(cd web && npm ci --no-fund --no-audit && npm run build)
+CGO_ENABLED=1 go build -tags pam -trimpath -ldflags "-s -w -X main.version=%{version}" -o virtomird ./cmd/virtomird
+sh scripts/manpage.sh ./virtomird %{version} | gzip -9n >virtomird.8.gz
+sed 's|ExecStart=/usr/local/bin/virtomird -listen 0.0.0.0:8420|EnvironmentFile=-/etc/sysconfig/virtomird\nExecStart=/usr/bin/virtomird $VIRTOMIRD_ARGS|' \
+	packaging/virtomird.service >virtomird.service
+printf '%s\n' '#%%PAM-1.0' '# PAM service for VirtoMir sign-in.' \
+	'auth       include      system-auth' 'account    include      system-auth' >virtomir.pam
+printf '%s\n' '# Flags for virtomird (see "virtomird -h"). Restart after changing: systemctl restart virtomird' \
+	'VIRTOMIRD_ARGS="-listen 0.0.0.0:8420"' >virtomird.sysconfig
+
+%install
+install -Dm0755 virtomird %{buildroot}%{_bindir}/virtomird
+install -Dm0644 virtomird.service %{buildroot}%{_unitdir}/virtomird.service
+install -Dm0644 virtomir.pam %{buildroot}%{_sysconfdir}/pam.d/virtomir
+install -Dm0644 virtomird.sysconfig %{buildroot}%{_sysconfdir}/sysconfig/virtomird
+install -Dm0644 packaging/virtomir.cil %{buildroot}%{_datadir}/virtomir/virtomir.cil
+install -Dm0644 virtomird.8.gz %{buildroot}%{_mandir}/man8/virtomird.8.gz
+
+%files
+%license LICENSE
+%doc README.md
+%{_bindir}/virtomird
+%{_unitdir}/virtomird.service
+%config(noreplace) %{_sysconfdir}/pam.d/virtomir
+%config(noreplace) %{_sysconfdir}/sysconfig/virtomird
+%{_datadir}/virtomir/virtomir.cil
+%{_mandir}/man8/virtomird.8.gz
+
+%post
+for g in virtomir-operator virtomir-viewer; do getent group $g >/dev/null || groupadd -r $g; done
+# SELinux: libvirt's daemons must see virtomird's /proc entry, and QEMU relabels backups.
+if selinuxenabled >/dev/null 2>&1; then
+  semodule -i %{_datadir}/virtomir/virtomir.cil >/dev/null 2>&1 || echo "VirtoMir: the SELinux module did not load" >&2
+  install -d -m 0750 /var/lib/virtomir/backups
+  restorecon -R /var/lib/virtomir/backups >/dev/null 2>&1 || :
+fi
+systemctl daemon-reload >/dev/null 2>&1 || :
+if [ $1 -eq 1 ]; then
+  # libvirt: Fedora and RHEL use the modular daemons; VirtoMir talks to virtqemud and friends directly.
+  if systemctl cat virtqemud.socket >/dev/null 2>&1; then
+    for u in virtqemud virtnetworkd virtstoraged virtnodedevd virtinterfaced virtsecretd virtnwfilterd virtproxyd; do
+      systemctl enable --now $u.socket >/dev/null 2>&1 || :
+    done
+  else
+    systemctl enable --now libvirtd.service >/dev/null 2>&1 || :
+  fi
+  # firewalld: open the web UI port in the default zone (kept and right now; no reload).
+  if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+    firewall-cmd --permanent --add-port=8420/tcp >/dev/null 2>&1 || :
+    firewall-cmd --add-port=8420/tcp >/dev/null 2>&1 || :
+  fi
+  systemctl enable --now virtomird.service >/dev/null 2>&1 || :
+fi
+echo "VirtoMir: open https://<this-host>:8420/ and sign in as root or an administrator (groups wheel or libvirt)."
+echo "          It listens on every network interface. Local access only: set"
+echo "          -listen 127.0.0.1:8420 in /etc/sysconfig/virtomird, or limit port 8420 in the firewall."
+
+%preun
+if [ $1 -eq 0 ]; then systemctl disable --now virtomird.service >/dev/null 2>&1 || :; fi
+
+%postun
+systemctl daemon-reload >/dev/null 2>&1 || :
+if [ $1 -eq 0 ]; then semodule -r virtomir >/dev/null 2>&1 || :; fi
+if [ $1 -ge 1 ]; then systemctl try-restart virtomird.service >/dev/null 2>&1 || :; fi
