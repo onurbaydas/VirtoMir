@@ -1,0 +1,39 @@
+# Builds every release on Fedora Copr (onurbaydas/virtomir) from its tag, from source
+# (packaging/copr, .copr/Makefile). Needs the secrets COPR_LOGIN and COPR_TOKEN (the "login" and
+# "token" lines of https://copr.fedorainfracloud.org/api/); without them it only says so.
+name: Copr
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Tag, branch or commit to build (default: main)"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      REF: ${{ inputs.ref || github.ref_name }}
+      COPR_LOGIN: ${{ secrets.COPR_LOGIN }}
+      COPR_TOKEN: ${{ secrets.COPR_TOKEN }}
+    steps:
+      - name: Start the Copr build
+        run: |
+          set -euo pipefail
+          if [ -z "$COPR_LOGIN" ] || [ -z "$COPR_TOKEN" ]; then
+            echo "::notice::COPR_LOGIN / COPR_TOKEN are not set; Copr is skipped."; exit 0
+          fi
+          api=https://copr.fedorainfracloud.org/api_3
+          jq -n --arg ref "$REF" '{package_name:"virtomir", clone_url:"https://github.com/onurbaydas/VirtoMir.git",
+              committish:$ref, scm_type:"git", source_build_method:"make_srpm"}' |
+            curl -sS --fail-with-body -u "$COPR_LOGIN:$COPR_TOKEN" -H 'Content-Type: application/json' \
+              -X POST -d @- "$api/package/edit/onurbaydas/virtomir/virtomir/scm" >/dev/null
+          id=$(jq -n '{ownername:"onurbaydas", projectname:"virtomir", package_name:"virtomir"}' |
+            curl -sS --fail-with-body -u "$COPR_LOGIN:$COPR_TOKEN" -H 'Content-Type: application/json' \
+              -X POST -d @- "$api/package/build" | jq -r .id)
+          echo "::notice::Copr build https://copr.fedorainfracloud.org/coprs/build/$id/ for $REF"
