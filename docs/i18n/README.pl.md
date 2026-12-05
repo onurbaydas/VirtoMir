@@ -82,6 +82,7 @@ Jeden plik binarny z wbudowanym interfejsem webowym: bez osobnej dystrybucji, be
 | **Host jednorazowy** | Jedno polecenie daje testową VM z VirtoMirem w środku: [Wypróbuj VirtoMir bez dotykania swoich serwerów](../try-in-a-vm.md). |
 | **Debian / Ubuntu** | `sudo apt install ./virtomir_1.2.3_amd64.deb` — [najnowsze wydanie](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL** | `sudo dnf install ./virtomir-1.2.3-1.x86_64.rpm` — [najnowsze wydanie](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
 Pakiet doinstaluje libvirt i QEMU/KVM, jeśli ich brakuje, otworzy port 8420 i uruchomi usługę. Nic więcej nie trzeba wpisywać.
 
@@ -174,6 +175,11 @@ sudo apt update && sudo apt install virtomir
 # Fedora / RHEL 10
 sudo curl -fsSL -o /etc/yum.repos.d/virtomir.repo https://onurbaydas.github.io/VirtoMir/virtomir.repo
 sudo dnf install virtomir
+
+# Fedora 43+, EPEL 10, openSUSE: Fedora Copr (x86_64, aarch64)
+sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir
+sudo zypper addrepo https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/repo/opensuse-tumbleweed/onurbaydas-virtomir-opensuse-tumbleweed.repo   # Leap 16: opensuse-leap-16.0
+sudo zypper install virtomir
 ```
 
 Następnie otwórz `https://<host>:8420/` i zaloguj się jako `root` lub administrator (grupy `sudo`, `wheel` lub `libvirt`). Przeglądarka raz poprosi o akceptację certyfikatu z podpisem własnym. Pierwszy administrator zostanie przeprowadzony przez to, czego hostowi jeszcze brakuje: pamięć masową, miejsce na kopie, pierwszy obraz.

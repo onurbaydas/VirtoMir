@@ -102,6 +102,7 @@ TEMPLATE = '''<p align="center"><img src="../brand/logo.svg" alt="VirtoMir logo"
 | **{try_vm_t}** | {try_vm_d} |
 | **Debian / Ubuntu** | `sudo apt install ./virtomir_1.2.3_amd64.deb` — [{latest_release}](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL** | `sudo dnf install ./virtomir-1.2.3-1.x86_64.rpm` — [{latest_release}](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
 {try_pkg_note}
 
@@ -194,6 +195,11 @@ sudo apt update && sudo apt install virtomir
 # Fedora / RHEL 10
 sudo curl -fsSL -o /etc/yum.repos.d/virtomir.repo https://onurbaydas.github.io/VirtoMir/virtomir.repo
 sudo dnf install virtomir
+
+# Fedora 43+, EPEL 10, openSUSE: Fedora Copr (x86_64, aarch64)
+sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir
+sudo zypper addrepo https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/repo/opensuse-tumbleweed/onurbaydas-virtomir-opensuse-tumbleweed.repo   # Leap 16: opensuse-leap-16.0
+sudo zypper install virtomir
 ```
 
 {install_text}

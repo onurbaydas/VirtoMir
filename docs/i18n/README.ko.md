@@ -82,6 +82,7 @@ VirtoMir는 두 가지를 동시에 해내려고 합니다.
 | **일회용 호스트** | 명령 하나로 VirtoMir가 들어 있는 테스트 VM을 만듭니다: [서버를 건드리지 않고 VirtoMir 체험하기](../try-in-a-vm.md). |
 | **Debian / Ubuntu** | `sudo apt install ./virtomir_1.2.3_amd64.deb` — [최신 릴리스](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL** | `sudo dnf install ./virtomir-1.2.3-1.x86_64.rpm` — [최신 릴리스](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
 패키지는 libvirt와 QEMU/KVM이 없으면 설치하고, 8420 포트를 열고, 서비스를 시작합니다. 더 입력할 것은 없습니다.
 
@@ -174,6 +175,11 @@ sudo apt update && sudo apt install virtomir
 # Fedora / RHEL 10
 sudo curl -fsSL -o /etc/yum.repos.d/virtomir.repo https://onurbaydas.github.io/VirtoMir/virtomir.repo
 sudo dnf install virtomir
+
+# Fedora 43+, EPEL 10, openSUSE: Fedora Copr (x86_64, aarch64)
+sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir
+sudo zypper addrepo https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/repo/opensuse-tumbleweed/onurbaydas-virtomir-opensuse-tumbleweed.repo   # Leap 16: opensuse-leap-16.0
+sudo zypper install virtomir
 ```
 
 그다음 `https://<호스트>:8420/`을 열고 `root` 또는 관리자(`sudo`, `wheel`, `libvirt` 그룹)로 로그인합니다. 브라우저가 자체 서명 인증서를 한 번 수락하라고 묻습니다. 처음 로그인한 관리자에게는 호스트에 아직 없는 것(스토리지, 백업 위치, 첫 이미지)을 차례로 안내합니다.

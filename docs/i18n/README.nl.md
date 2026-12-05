@@ -82,6 +82,7 @@ Eén binary met de webinterface ingebouwd: geen eigen distributie, geen database
 | **Wegwerphost** | Eén commando geeft je een test-VM met VirtoMir erin: [Probeer VirtoMir zonder je servers aan te raken](../try-in-a-vm.md). |
 | **Debian / Ubuntu** | `sudo apt install ./virtomir_1.2.3_amd64.deb` — [nieuwste release](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL** | `sudo dnf install ./virtomir-1.2.3-1.x86_64.rpm` — [nieuwste release](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
 Het pakket installeert libvirt en QEMU/KVM als ze ontbreken, opent poort 8420 en start de dienst. Verder hoef je niets te typen.
 
@@ -174,6 +175,11 @@ sudo apt update && sudo apt install virtomir
 # Fedora / RHEL 10
 sudo curl -fsSL -o /etc/yum.repos.d/virtomir.repo https://onurbaydas.github.io/VirtoMir/virtomir.repo
 sudo dnf install virtomir
+
+# Fedora 43+, EPEL 10, openSUSE: Fedora Copr (x86_64, aarch64)
+sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir
+sudo zypper addrepo https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/repo/opensuse-tumbleweed/onurbaydas-virtomir-opensuse-tumbleweed.repo   # Leap 16: opensuse-leap-16.0
+sudo zypper install virtomir
 ```
 
 Open daarna `https://<host>:8420/` en log in als `root` of als beheerder (groepen `sudo`, `wheel` of `libvirt`). De browser vraagt één keer om het zelfondertekende certificaat te accepteren. De eerste beheerder wordt door wat de host nog mist geleid: opslag, een back-uplocatie, een eerste image.

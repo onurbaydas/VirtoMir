@@ -84,6 +84,7 @@
 | **مضيف مؤقت** | أمر واحد يمنحك آلة افتراضية للاختبار وبداخلها VirtoMir: [جرّب VirtoMir دون لمس خوادمك](../try-in-a-vm.md). |
 | **Debian / Ubuntu** | `sudo apt install ./virtomir_1.2.3_amd64.deb` — [أحدث إصدار](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL** | `sudo dnf install ./virtomir-1.2.3-1.x86_64.rpm` — [أحدث إصدار](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
 تثبّت الحزمة libvirt وQEMU/KVM إن لم تكن موجودة، وتفتح المنفذ 8420 وتشغّل الخدمة. لا يبقى شيء لتكتبه.
 
@@ -176,6 +177,11 @@ sudo apt update && sudo apt install virtomir
 # Fedora / RHEL 10
 sudo curl -fsSL -o /etc/yum.repos.d/virtomir.repo https://onurbaydas.github.io/VirtoMir/virtomir.repo
 sudo dnf install virtomir
+
+# Fedora 43+, EPEL 10, openSUSE: Fedora Copr (x86_64, aarch64)
+sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir
+sudo zypper addrepo https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/repo/opensuse-tumbleweed/onurbaydas-virtomir-opensuse-tumbleweed.repo   # Leap 16: opensuse-leap-16.0
+sudo zypper install virtomir
 ```
 
 ثم افتح `https://<host>:8420/` وسجّل الدخول بحساب `root` أو كمسؤول (المجموعات `sudo` أو `wheel` أو `libvirt`). يطلب منك المتصفح مرة واحدة قبول الشهادة الموقّعة ذاتيًا. ويُرشَد أول مسؤول إلى ما ينقص المضيف: التخزين، ومكان للنسخ الاحتياطية، وأول صورة.

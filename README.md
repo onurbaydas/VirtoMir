@@ -81,6 +81,7 @@ It is a single binary with the web UI built in: no dedicated distribution, no da
 | **Throwaway host** | One command gives you a test VM with VirtoMir inside: [Try VirtoMir without touching your servers](docs/try-in-a-vm.md). |
 | **Debian / Ubuntu** | `sudo apt install ./virtomir_1.2.3_amd64.deb` from the [latest release](https://github.com/onurbaydas/VirtoMir/releases/latest), or the [signed repository](#signed-package-repository-apt--dnf). |
 | **Fedora / RHEL** | `sudo dnf install ./virtomir-1.2.3-1.x86_64.rpm`, or the [signed repository](#signed-package-repository-apt--dnf). |
+| **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir`, built from source on [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/); openSUSE: see [below](#signed-package-repository-apt--dnf). |
 
 The package pulls in libvirt and QEMU/KVM if they are missing, opens port 8420 and starts the service. Nothing else is left to type.
 
@@ -193,6 +194,11 @@ sudo apt update && sudo apt install virtomir
 # Fedora / RHEL 10 (experimental)
 sudo curl -fsSL -o /etc/yum.repos.d/virtomir.repo https://onurbaydas.github.io/VirtoMir/virtomir.repo
 sudo dnf install virtomir
+
+# Fedora 43+, EPEL 10, openSUSE: Fedora Copr, built from source for x86_64 and aarch64
+sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir
+sudo zypper addrepo https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/repo/opensuse-tumbleweed/onurbaydas-virtomir-opensuse-tumbleweed.repo   # Leap 16: opensuse-leap-16.0
+sudo zypper install virtomir
 ```
 
 Then open `https://<host>:8420/` and sign in as `root` or as an administrator (groups `sudo`, `wheel` or `libvirt`). The browser asks you to accept the self-signed certificate once. The first admin to sign in is walked through what the host still needs: storage, a backup location, a first image.
