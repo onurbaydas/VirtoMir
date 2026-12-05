@@ -1,6 +1,7 @@
 # Fedora Copr (onurbaydas/virtomir): built from source, see packaging/copr/make-srpm.sh.
 # The release RPM of the signed repository comes from scripts/build-rpm.sh; keep %post and the
 # files in step with it.
+# Fedora, EPEL 10 and openSUSE (Tumbleweed, Leap 16): package names and the PAM stack differ.
 # Copr builds need network access (npm, Go modules, and the Go toolchain go.mod asks for).
 %global debug_package %{nil}
 
@@ -12,10 +13,25 @@ License:        AGPL-3.0-or-later
 URL:            https://github.com/onurbaydas/VirtoMir
 Source0:        virtomir-%{version}.tar.gz
 
-BuildRequires:  golang, gcc, pam-devel, nodejs, npm, gzip
-Requires:       pam, libvirt-daemon-kvm, libvirt-daemon-config-network, qemu-kvm, qemu-img, systemd
+BuildRequires:  gcc, pam-devel, gzip, systemd-rpm-macros
+Requires:       pam, libvirt-daemon-config-network, qemu-img, systemd
 Requires(post): policycoreutils
-Recommends:     edk2-ovmf, swtpm, swtpm-tools, tcpdump, virtiofsd, restic
+Recommends:     swtpm, tcpdump, virtiofsd, restic
+%if 0%{?suse_version}
+BuildRequires:  go, nodejs-default, npm-default
+Requires:       libvirt-daemon-qemu
+%ifarch x86_64
+Recommends:     qemu-ovmf-x86_64
+%else
+Recommends:     qemu-uefi-aarch64
+%endif
+%global pamstack common
+%else
+BuildRequires:  golang, nodejs, npm
+Requires:       libvirt-daemon-kvm, qemu-kvm
+Recommends:     edk2-ovmf, swtpm-tools
+%global pamstack system
+%endif
 
 %description
 VirtoMir is a web UI and API for libvirt hosts: machines with consoles, snapshots,
@@ -33,7 +49,7 @@ sh scripts/manpage.sh ./virtomird %{version} | gzip -9n >virtomird.8.gz
 sed 's|ExecStart=/usr/local/bin/virtomird -listen 0.0.0.0:8420|EnvironmentFile=-/etc/sysconfig/virtomird\nExecStart=/usr/bin/virtomird $VIRTOMIRD_ARGS|' \
 	packaging/virtomird.service >virtomird.service
 printf '%s\n' '#%%PAM-1.0' '# PAM service for VirtoMir sign-in.' \
-	'auth       include      system-auth' 'account    include      system-auth' >virtomir.pam
+	'auth       include      %{pamstack}-auth' 'account    include      %{pamstack}-account' >virtomir.pam
 printf '%s\n' '# Flags for virtomird (see "virtomird -h"). Restart after changing: systemctl restart virtomird' \
 	'VIRTOMIRD_ARGS="-listen 0.0.0.0:8420"' >virtomird.sysconfig
 
