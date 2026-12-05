@@ -6,7 +6,7 @@ T = dict(
     effortless_t="毫不费力。", effortless_d="不太懂虚拟化，也能创建并运行虚拟机。",
     detailed_t="细致得吓人。", detailed_d="libvirt 的每一项设置都能找到、能修改，当然，也能改坏。",
     single_binary="一个内置 Web 界面的单一二进制文件：不需要专用发行版，没有数据库，虚拟机里也不装代理。在运行 KVM 的主机上安装，打开 `https://<主机>:8420/`，用你的 Linux 账户登录即可。",
-    status_t="状态：1.2。", status_d="已在 Ubuntu 26.04 和 Fedora 44 上测试，包括单台主机和小型集群。高可用尚未在真实的 BMC 硬件上验证，VMware 导入仍属实验性质。从 1.0 起不再添加新功能：精力都放在让单主机的日常使用更可靠。投入生产前请先测试，并在 [#1](https://github.com/onurbaydas/VirtoMir/issues/1) 中告诉我们哪里出了问题。",
+    status_t="状态：1.2。", status_d="已在 Ubuntu 26.04 和 Fedora 44 上测试，包括单台主机和小型集群。它还在一台物理服务器（Ubuntu 22.04、libvirt 8.0、QEMU 6.2、绑定网卡）上的生产环境中运行，管理四台生产虚拟机。高可用尚未在真实的 BMC 硬件上验证，VMware 导入仍属实验性质。从 1.0 起不再添加新功能：精力都放在让单主机的日常使用更可靠。投入生产前请先测试，并在 [#1](https://github.com/onurbaydas/VirtoMir/issues/1) 中告诉我们哪里出了问题。",
     h_try="30 秒上手",
     try_look_t="随便看看", try_look_d="点开[在线演示](https://onurbaydas.github.io/VirtoMir/demo/)：虚构的主机，无需安装。",
     try_vm_t="一次性主机", try_vm_d="一条命令即可得到一台装好 VirtoMir 的测试虚拟机：[不碰你的服务器就能试用 VirtoMir](../try-in-a-vm.md)。",

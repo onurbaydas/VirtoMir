@@ -65,7 +65,7 @@ O VirtoMir tenta ser duas coisas ao mesmo tempo:
 
 Um único binário com a interface web embutida: sem distribuição própria, sem banco de dados, sem agentes dentro das suas máquinas. Instale em um host com KVM, abra `https://<host>:8420/` e entre com sua conta Linux.
 
-> **Situação: 1.2.** Testado no Ubuntu 26.04 e no Fedora 44, em hosts únicos e pequenos clusters. A alta disponibilidade ainda não foi testada em hardware BMC real, e a importação do VMware é experimental. Desde a 1.0 nenhum recurso novo é adicionado: o trabalho vai para tornar o uso diário em um host sólido. Teste antes de confiar a produção a ele e conte o que quebra em [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
+> **Situação: 1.2.** Testado no Ubuntu 26.04 e no Fedora 44, em hosts únicos e pequenos clusters. Também roda em produção em um servidor físico com Ubuntu 22.04 (libvirt 8.0, QEMU 6.2, placas de rede agregadas) com quatro máquinas de produção. A alta disponibilidade ainda não foi testada em hardware BMC real, e a importação do VMware é experimental. Desde a 1.0 nenhum recurso novo é adicionado: o trabalho vai para tornar o uso diário em um host sólido. Teste antes de confiar a produção a ele e conte o que quebra em [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
 
 > [!TIP]
 > **Gostou do rumo? Deixe uma ⭐.** O VirtoMir é feito por uma pessoa: as estrelas fazem outros o encontrarem e mantêm o projeto vivo. Para saber das novas versões: **Watch → Custom → Releases**.

@@ -6,7 +6,7 @@ T = dict(
     effortless_t="手間いらず。", effortless_d="仮想化にあまり詳しくなくても VM を作って動かせます。",
     detailed_t="怖いほど詳細。", detailed_d="libvirt のあらゆる設定にたどり着け、編集でき、そう、壊すこともできます。",
     single_binary="Web UI を内蔵した単一のバイナリです。専用ディストリビューションも、データベースも、VM 内のエージェントもいりません。KVM が動くホストにインストールし、`https://<ホスト>:8420/` を開いて Linux アカウントでサインインするだけです。",
-    status_t="状況: 1.2。", status_d="Ubuntu 26.04 と Fedora 44 で、単一ホストと小規模クラスタでテスト済みです。高可用性はまだ実機の BMC で試しておらず、VMware からのインポートは実験的です。1.0 以降は新機能を追加せず、単一ホストでの日常的な使い勝手を固めることに注力しています。本番で使う前に必ず試し、問題があれば [#1](https://github.com/onurbaydas/VirtoMir/issues/1) で教えてください。",
+    status_t="状況: 1.2。", status_d="Ubuntu 26.04 と Fedora 44 で、単一ホストと小規模クラスタでテスト済みです。さらに、物理サーバーの Ubuntu 22.04（libvirt 8.0、QEMU 6.2、ボンディングした NIC）上で 4 台の本番マシンを動かす本番環境でも稼働しています。高可用性はまだ実機の BMC で試しておらず、VMware からのインポートは実験的です。1.0 以降は新機能を追加せず、単一ホストでの日常的な使い勝手を固めることに注力しています。本番で使う前に必ず試し、問題があれば [#1](https://github.com/onurbaydas/VirtoMir/issues/1) で教えてください。",
     h_try="30 秒で試す",
     try_look_t="見るだけ", try_look_d="[オンラインデモ](https://onurbaydas.github.io/VirtoMir/demo/) を触ってみてください。架空のホストで、インストールは不要です。",
     try_vm_t="使い捨てホスト", try_vm_d="コマンド一つで VirtoMir 入りのテスト VM が手に入ります: [サーバーに触れずに VirtoMir を試す](../try-in-a-vm.md)。",

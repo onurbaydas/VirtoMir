@@ -65,7 +65,7 @@ VirtoMir aynı anda iki şey olmaya çalışır:
 
 Web arayüzü içine gömülü tek bir ikili dosyadır: ayrı bir dağıtım, veritabanı ya da makinelerinin içinde ajan yok. KVM çalışan bir hosta kur, `https://<host>:8420/` adresini aç ve Linux hesabınla giriş yap.
 
-> **Durum: 1.2.** Ubuntu 26.04 ve Fedora 44 üzerinde, tek host ve küçük cluster'larda test edildi. Yüksek erişilebilirlik henüz gerçek BMC donanımında denenmedi, VMware içe aktarma deneyseldir. 1.0'dan beri yeni özellik eklenmiyor: emek, günlük tek host kullanımını sağlamlaştırmaya gidiyor. Üretimde güvenmeden önce test et ve neyin bozulduğunu [#1](https://github.com/onurbaydas/VirtoMir/issues/1)'de anlat.
+> **Durum: 1.2.** Ubuntu 26.04 ve Fedora 44 üzerinde, tek host ve küçük cluster'larda test edildi. Ayrıca çıplak donanım üzerinde bir Ubuntu 22.04 sunucusunda (libvirt 8.0, QEMU 6.2, bond'lanmış ağ kartları) dört production makinesiyle canlı ortamda çalışıyor. Yüksek erişilebilirlik henüz gerçek BMC donanımında denenmedi, VMware içe aktarma deneyseldir. 1.0'dan beri yeni özellik eklenmiyor: emek, günlük tek host kullanımını sağlamlaştırmaya gidiyor. Üretimde güvenmeden önce test et ve neyin bozulduğunu [#1](https://github.com/onurbaydas/VirtoMir/issues/1)'de anlat.
 
 > [!TIP]
 > **Gidişatı beğendin mi? Bir ⭐ ver.** VirtoMir'i tek bir kişi geliştiriyor: başkaları onu yıldızlar sayesinde buluyor ve proje yıldızlarla ayakta kalıyor. Yeni sürümlerden haberdar olmak için **Watch → Custom → Releases**'e tıkla.
