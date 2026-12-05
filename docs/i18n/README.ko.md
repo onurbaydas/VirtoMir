@@ -32,6 +32,7 @@ KVM / QEMU / libvirt를 위한 현대적인 웹 제어판. 이미 쓰고 있는 
   <a href="https://scorecard.dev/viewer/?uri=github.com/onurbaydas/VirtoMir"><img src="https://api.scorecard.dev/projects/github.com/onurbaydas/VirtoMir/badge" alt="OpenSSF Scorecard"></a>
   <a href="https://www.bestpractices.dev/projects/16980"><img src="https://www.bestpractices.dev/projects/16980/badge" alt="OpenSSF Best Practices"></a>
   <a href="https://registry.terraform.io/providers/onurbaydas/virtomir/latest"><img src="https://img.shields.io/badge/Terraform_Registry-onurbaydas%2Fvirtomir-7B42BC?logo=terraform&logoColor=white" alt="Terraform Registry"></a>
+  <a href="https://search.opentofu.org/provider/onurbaydas/virtomir/latest"><img src="https://img.shields.io/badge/OpenTofu_Registry-onurbaydas%2Fvirtomir-FFDA18?logo=opentofu&logoColor=black" alt="OpenTofu Registry"></a>
 </p>
 
 <p align="center">
