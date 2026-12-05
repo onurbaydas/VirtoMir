@@ -44,6 +44,8 @@ func (Exec) Run(ctx context.Context, name string, args ...string) ([]byte, error
 var (
 	ErrInvalid  = errors.New("invalid")
 	ErrNotFound = errors.New("not found")
+	// ErrUnsupported: the tool this needs is not installed on the host.
+	ErrUnsupported = errors.New("unsupported")
 )
 
 func invalidf(format string, a ...any) error {
@@ -53,7 +55,13 @@ func invalidf(format string, a ...any) error {
 // missing turns "command not found" into words for people.
 func missing(err error, what string) error {
 	if errors.Is(err, exec.ErrNotFound) {
-		return fmt.Errorf("%s is not installed on this host", what)
+		return toolMissing(what + " is not installed on this host")
 	}
 	return err
 }
+
+// toolMissing reads as its message alone and matches ErrUnsupported.
+type toolMissing string
+
+func (e toolMissing) Error() string        { return string(e) }
+func (e toolMissing) Is(target error) bool { return target == ErrUnsupported }

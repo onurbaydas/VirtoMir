@@ -253,15 +253,15 @@ func TestCheckSSHVariations(t *testing.T) {
 		}
 	})
 
-	// Missing PermitRootLogin fails
+	// Missing PermitRootLogin passes (OpenSSH defaults to prohibit-password)
 	t.Run("MissingPermitRootLogin", func(t *testing.T) {
 		root := tree(t, map[string]string{
 			"etc/ssh/sshd_config": "Port 22",
 		})
 		r := NewReader(root)
 		res := CheckSSHRootLogin(ctx, r)
-		if res.Status != StatusFail {
-			t.Errorf("missing PermitRootLogin got %s, want fail", res.Status)
+		if res.Status != StatusPass {
+			t.Errorf("missing PermitRootLogin got %s, want pass", res.Status)
 		}
 	})
 

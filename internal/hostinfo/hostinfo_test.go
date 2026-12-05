@@ -182,6 +182,7 @@ func TestInterfaces(t *testing.T) {
 		"sys/class/net/vmbr0/brif/vnet3/x":       "",
 		"sys/class/net/vnet3/operstate":          "unknown",
 		"sys/class/net/vnet3/tun_flags":          "0x1002",
+		"sys/class/net/bonding_masters":          "bond0",
 		"proc/net/vlan/config":                   "VLAN Dev name | VLAN ID\nName-Type: VLAN_NAME_TYPE_RAW_PLUS_VID_NO_PAD\nbond0.100      | 100  | bond0",
 	})
 	r := &Reader{Root: root}
@@ -218,6 +219,9 @@ func TestInterfaces(t *testing.T) {
 		t.Errorf("bridge = %+v", br)
 	}
 	check("vnet3", "tap")
+	if _, ok := got["bonding_masters"]; ok {
+		t.Error("bonding_masters is a file of the bonding driver, not an interface")
+	}
 }
 
 func TestValidInterface(t *testing.T) {

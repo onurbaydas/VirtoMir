@@ -72,6 +72,15 @@ func TestInspectZFS(t *testing.T) {
 	}
 }
 
+// A missing nvme-cli is a refusal the API answers with 409 and a plain message, not a 500.
+func TestMissingNVMeCLIIsUnsupported(t *testing.T) {
+	f := &fakeRunner{missing: true}
+	_, err := List(context.Background(), f, nil)
+	if !errors.Is(err, ErrUnsupported) || err.Error() != "nvme-cli is not installed on this host" {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestSetZFSNeedsDedupConfirmation(t *testing.T) {
 	f := &fakeRunner{}
 	ctx := context.Background()

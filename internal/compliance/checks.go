@@ -63,7 +63,8 @@ func parseSSHDirective(r *Reader, directive string) (string, bool) {
 }
 
 // CheckSSHRootLogin: CIS 5.2.5. Reads /etc/ssh/sshd_config and /etc/ssh/sshd_config.d/*.conf.
-// Pass if 'no' or 'prohibit-password'; Fail if 'yes' or missing.
+// Pass if 'no' or 'prohibit-password', or if unset (OpenSSH 7.0+ defaults to prohibit-password);
+// Fail otherwise.
 func CheckSSHRootLogin(ctx context.Context, r *Reader) CheckResult {
 	const (
 		id          = "cis-5.2.5-ssh-root-login"
@@ -81,8 +82,8 @@ func CheckSSHRootLogin(ctx context.Context, r *Reader) CheckResult {
 			Title:       title,
 			Category:    cat,
 			Severity:    sev,
-			Status:      StatusFail,
-			Detail:      "PermitRootLogin directive is missing in sshd configuration",
+			Status:      StatusPass,
+			Detail:      "PermitRootLogin is not set: OpenSSH defaults to prohibit-password",
 			Remediation: remediation,
 			Benchmark:   benchmark,
 		}

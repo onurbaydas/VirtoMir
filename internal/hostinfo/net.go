@@ -43,6 +43,9 @@ func (r *Reader) Interfaces(addrs func(name string) []string) []Interface {
 	vlans := r.vlanConfig()
 	out := []Interface{}
 	for _, d := range dirs {
+		if st, err := os.Stat(d); err != nil || !st.IsDir() {
+			continue // bonding_masters is a file of the bonding driver, not an interface
+		}
 		name := filepath.Base(d)
 		rel := "sys/class/net/" + name
 		it := Interface{Name: name, MAC: r.read(rel + "/address"), State: r.read(rel + "/operstate")}
