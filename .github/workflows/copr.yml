@@ -1,6 +1,7 @@
 # Builds every release on Fedora Copr (onurbaydas/virtomir) from its tag, from source
 # (packaging/copr, .copr/Makefile). Needs the secrets COPR_LOGIN and COPR_TOKEN (the "login" and
 # "token" lines of https://copr.fedorainfracloud.org/api/); without them it only says so.
+# "spec" is required by the API but unused: make_srpm (.copr/Makefile) writes the spec.
 name: Copr
 on:
   push:
@@ -30,9 +31,10 @@ jobs:
           fi
           api=https://copr.fedorainfracloud.org/api_3
           jq -n --arg ref "$REF" '{package_name:"virtomir", clone_url:"https://github.com/onurbaydas/VirtoMir.git",
-              committish:$ref, scm_type:"git", source_build_method:"make_srpm"}' |
+              committish:$ref, scm_type:"git", source_build_method:"make_srpm", spec:"virtomir.spec"}' |
             curl -sS --fail-with-body -u "$COPR_LOGIN:$COPR_TOKEN" -H 'Content-Type: application/json' \
-              -X POST -d @- "$api/package/edit/onurbaydas/virtomir/virtomir/scm" >/dev/null
+              -X POST -d @- "$api/package/edit/onurbaydas/virtomir/virtomir/scm" -o /tmp/edit.json ||
+            { cat /tmp/edit.json; exit 1; }
           id=$(jq -n '{ownername:"onurbaydas", projectname:"virtomir", package_name:"virtomir"}' |
             curl -sS --fail-with-body -u "$COPR_LOGIN:$COPR_TOKEN" -H 'Content-Type: application/json' \
               -X POST -d @- "$api/package/build" | jq -r .id)
