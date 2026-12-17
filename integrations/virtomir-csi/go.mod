@@ -1,6 +1,6 @@
 module github.com/onurbaydas/virtomir/integrations/virtomir-csi
 
-go 1.27.2
+go 1.27.5
 
 require (
 	github.com/container-storage-interface/spec v1.14.0
@@ -8,7 +8,7 @@ require (
 )
 
 require (
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261123191846-1e707ab9fbc2 // indirect
