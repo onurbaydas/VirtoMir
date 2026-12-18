@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"net/http"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -215,6 +216,11 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			case isPeer:
 				s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": "members do not forward for each other"})
 				return
+			case peerProtocol(inner):
+				// The node-to-node protocol is never forwarded: forward signs the request with
+				// this host's credential, and the member would take it for this host itself.
+				s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "the cluster protocol is not forwarded"})
+				return
 			default:
 				if member, ok = s.cluster.Member(hostID); !ok {
 					s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such host in this cluster"})
@@ -229,6 +235,12 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		switch {
 		case isPeer:
 			id = peerID
+			if peerProtocol(path) && r.Header.Get(cluster.HeaderVia) != "" {
+				// A user's request forwarded by a member is not the member speaking for itself,
+				// even if an older member forwards it (defence in depth for the check above).
+				s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "the cluster protocol is not forwarded"})
+				return
+			}
 			if id.Role == auth.NoAccess && !strings.HasPrefix(path, "/api/v1/cluster/peer/") {
 				// The host itself (not a vouched user) carries content library versions
 				// host-to-host (ADR-0063): the subscriber's sync job downloads with its own
@@ -293,6 +305,13 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			Status: rec.status, Error: rec.errorMessage(),
 		})
 	})
+}
+
+// peerProtocol reports whether p, cleaned, is in the node-to-node namespace
+// /api/v1/cluster/peer/, which only members speaking for themselves may call.
+func peerProtocol(p string) bool {
+	c := path.Clean(p)
+	return c == "/api/v1/cluster/peer" || strings.HasPrefix(c, "/api/v1/cluster/peer/")
 }
 
 // chatter is member-to-member traffic every few seconds (HA heartbeats and definitions):

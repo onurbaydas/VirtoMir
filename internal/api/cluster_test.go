@@ -245,6 +245,51 @@ func TestClusterRefusesForgedIdentity(t *testing.T) {
 	}
 }
 
+// A request for another member's node-to-node protocol is never forwarded: the forward is
+// signed with this host's credential, so the member would take a client for this host.
+func TestClusterDoesNotForwardPeerProtocol(t *testing.T) {
+	a := newTestNode(t, "alpha", []virt.Domain{})
+	b := newTestNode(t, "beta", []virt.Domain{})
+	joinNodes(t, a, b)
+	anon := &browser{t: t, base: a.url, c: &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}}
+	admin := a.signIn(t, "onur")
+	beta := "/api/v1/hosts/" + b.store.SelfID()
+
+	for _, c := range []struct {
+		who  *browser
+		path string
+	}{
+		{anon, beta + "/cluster/peer/hello"},
+		{anon, beta + "/cluster/peer/members"},
+		{admin, beta + "/cluster/peer/members"},
+		{anon, beta + "/cluster/peer"},
+		{anon, beta + "/./cluster/peer/members"},
+		{anon, beta + "//cluster/peer/members"},
+		{anon, beta + "/x/../cluster/peer/members"},
+	} {
+		if resp, body := c.who.req("GET", c.path, ""); resp.StatusCode != http.StatusForbidden {
+			t.Errorf("%s: %d %s", c.path, resp.StatusCode, body)
+		}
+	}
+	if resp, body := anon.req("PUT", beta+"/cluster/peer/members", "{}"); resp.StatusCode != http.StatusForbidden {
+		t.Errorf("PUT members: %d %s", resp.StatusCode, body)
+	}
+
+	// The member refuses it too when an older member forwards it anyway.
+	direct := &browser{t: t, base: b.url, c: anon.c}
+	if resp, body := direct.req("GET", "/api/v1/cluster/peer/members", "", "Authorization", a.store.Credential(),
+		cluster.HeaderVia, "alpha"); resp.StatusCode != http.StatusForbidden {
+		t.Errorf("forwarded peer call: %d %s", resp.StatusCode, body)
+	}
+	// The members themselves still speak the protocol, and forwarding still works.
+	if resp, body := direct.req("GET", "/api/v1/cluster/peer/members", "", "Authorization", a.store.Credential()); resp.StatusCode != http.StatusOK {
+		t.Errorf("peer protocol: %d %s", resp.StatusCode, body)
+	}
+	if resp, body := admin.req("GET", beta+"/domains", ""); resp.StatusCode != http.StatusOK {
+		t.Errorf("forwarded domains: %d %s", resp.StatusCode, body)
+	}
+}
+
 func TestClusterJoinErrors(t *testing.T) {
 	a := newTestNode(t, "alpha", []virt.Domain{})
 	b := newTestNode(t, "beta", []virt.Domain{})
