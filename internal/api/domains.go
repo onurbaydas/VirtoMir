@@ -86,6 +86,15 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &spec) {
 		return
 	}
+	// Files the new machine boots from or uses as is.
+	for _, f := range []*string{&spec.DiskPath, &spec.BaseImage, &spec.ISO, &spec.DriverISO} {
+		p, err := s.confineImage(identity(r), spec.Project, *f)
+		if err != nil {
+			s.writeError(w, err)
+			return
+		}
+		*f = p
+	}
 	if spec.DiskPath == "" && spec.Pool == "" {
 		pool, err := s.policyPool(spec.StoragePolicy)
 		if err != nil {
@@ -502,7 +511,13 @@ func (s *Server) changeMedia(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &b) {
 		return
 	}
-	if err := s.backend.ChangeMedia(r.PathValue("uuid"), b.Target, b.Source); err != nil {
+	uuid := r.PathValue("uuid")
+	source, err := s.confineImage(identity(r), s.projectOf(uuid), b.Source)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	if err := s.backend.ChangeMedia(uuid, b.Target, source); err != nil {
 		s.writeError(w, err)
 		return
 	}
@@ -513,6 +528,14 @@ func (s *Server) attachDisk(w http.ResponseWriter, r *http.Request) {
 	var spec virt.DiskSpec
 	if !s.decode(w, r, &spec) {
 		return
+	}
+	if spec.Path != "" {
+		p, err := s.confineImage(identity(r), s.projectOf(r.PathValue("uuid")), spec.Path)
+		if err != nil {
+			s.writeError(w, err)
+			return
+		}
+		spec.Path = p
 	}
 	if !s.checkRespool(w, "", r.PathValue("uuid"), diskDemand(spec)) {
 		return

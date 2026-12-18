@@ -35,6 +35,8 @@ type fakeBackend struct {
 	calls        []string
 	networks     []virt.NetworkSpec
 	lastCreate   virt.CreateSpec
+	lastDisk     virt.DiskSpec
+	lastMedia    string
 	pools        []virt.Pool     // nil: just "default"
 	netList      []virt.VNetwork // nil: just "default"
 }

@@ -4,6 +4,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -100,7 +101,14 @@ func TestDiskQuota(t *testing.T) {
 	if err := q.Set([]quota.Rule{{Kind: "user", Name: "op", Machines: 5, VCPUs: 8, MemoryMiB: 8192, DiskGiB: &limit}}); err != nil {
 		t.Fatal(err)
 	}
-	b := diskBackend{&fakeBackend{domains: []virt.Domain{mine}}, map[string]uint64{mine.UUID: 30 << 30}}
+	// An operator may only use an existing image that lies in a started pool.
+	poolDir := t.TempDir()
+	existing := filepath.Join(poolDir, "c.qcow2")
+	if err := os.WriteFile(existing, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pools := []virt.Pool{{Name: "default", Type: "dir", Active: true, Path: poolDir, AvailableBytes: 100 << 30}}
+	b := diskBackend{&fakeBackend{domains: []virt.Domain{mine}, pools: pools}, map[string]uint64{mine.UUID: 30 << 30}}
 	h := NewServer(Options{Backend: b, Live: &fakeLive{}, Auth: m, Quotas: q, GroupsOf: func(string) []string { return nil },
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))}).Handler()
 	op := signIn(t, h, "op")
@@ -111,7 +119,7 @@ func TestDiskQuota(t *testing.T) {
 		t.Errorf("over the disk quota: %d %s", rec.Code, rec.Body)
 	}
 	// An existing disk (diskPath) adds nothing.
-	if rec := do(h, "POST", "/api/v1/domains?wait=true", `{"name":"c","vcpus":1,"memoryMiB":1024,"diskPath":"/var/lib/libvirt/images/c.qcow2","diskGiB":99}`, op); rec.Code != http.StatusCreated {
+	if rec := do(h, "POST", "/api/v1/domains?wait=true", `{"name":"c","vcpus":1,"memoryMiB":1024,"diskPath":"`+existing+`","diskGiB":99}`, op); rec.Code != http.StatusCreated {
 		t.Errorf("existing disk: %d %s", rec.Code, rec.Body)
 	}
 	if rec := do(h, "GET", "/api/v1/quotas/mine", "", op); !strings.Contains(rec.Body.String(), `"diskGiB":30`) || !strings.Contains(rec.Body.String(), `"diskGiB":50`) {

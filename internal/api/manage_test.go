@@ -40,6 +40,7 @@ func (f *fakeBackend) CreateDomain(spec virt.CreateSpec) (virt.CreateResult, err
 }
 func (f *fakeBackend) AttachDisk(uuid string, spec virt.DiskSpec) (string, error) {
 	f.call("attach " + spec.Pool)
+	f.lastDisk = spec
 	return "vdb", f.err
 }
 func (f *fakeBackend) ListNetworks() ([]virt.VNetwork, error) {
