@@ -4,35 +4,35 @@ Hash: SHA512
 Architectures: amd64 arm64
 Codename: stable
 Components: main
-Date: Fri, 18 Dec 2026 06:26:06 +0000
+Date: Fri, 18 Dec 2026 18:27:59 +0000
 Description: VirtoMir, a detailed control deck for KVM/QEMU/libvirt
 Label: VirtoMir
 Origin: VirtoMir
 Suite: stable
 MD5Sum:
- ed3d973c945a27430b9631e1b6a4355c             7270 main/binary-amd64/Packages
- d115cdfb73eaf3e15da4fd0d36214141             1768 main/binary-amd64/Packages.gz
- 3b48f2ab1135e621cf20fbe70927b5fc             7270 main/binary-arm64/Packages
- 965fb1a21dce17fba72a2a2f0bb5f830             1760 main/binary-arm64/Packages.gz
+ ab766c7cab9edeb8545f32191d0eb250             7270 main/binary-amd64/Packages
+ 9f9e4188a4eeb654765375ed2cbc64b8             1771 main/binary-amd64/Packages.gz
+ 82f9e015c6f177b0ab168eb340891cdc             7270 main/binary-arm64/Packages
+ 3f4dacf0002a3e0a4041effdc9fadaa3             1763 main/binary-arm64/Packages.gz
 SHA1:
- 6f99517f7b371fb87d6615e91abd96b62426e037             7270 main/binary-amd64/Packages
- 6b26d9ec65c0586cc69984cf020b93d87d49e18d             1768 main/binary-amd64/Packages.gz
- 5df8a4a07520cd972b5757059cc5f50b613edc66             7270 main/binary-arm64/Packages
- 2e890ae0eac2cbd46dbb29001f4a918d4ea6b4f8             1760 main/binary-arm64/Packages.gz
+ e53d2cfd85cdd621dac2da6b735121f676df8dd9             7270 main/binary-amd64/Packages
+ aa1526ba51250825113dc3b52a0c90d0ac468194             1771 main/binary-amd64/Packages.gz
+ 07a979d018f77b63abbf0bd25fc4ba225ef0951d             7270 main/binary-arm64/Packages
+ 19e044359d4bb1065dd4b0610bc576e0b3571409             1763 main/binary-arm64/Packages.gz
 SHA256:
- cd6d68e61e1ddfe21d30b00ac41f73d48de87729489fcb29d62c7499a2ed2775             7270 main/binary-amd64/Packages
- b649b7366da7d380e42ea736cb750b269dd428caf3a07e964203a3574e076fec             1768 main/binary-amd64/Packages.gz
- 942d756b37e3a48f24a8aee47136cb2e1914542577e329cf9692a71a85b915ab             7270 main/binary-arm64/Packages
- 224bacdcc9f4f8d81339c8772406bc3179928cf86c32886f575354eaa61d442e             1760 main/binary-arm64/Packages.gz
+ c7552d35d61f139bc70d5f8245e7f884a0b38fabfed6e7dbe5cca6f5c3f5dc48             7270 main/binary-amd64/Packages
+ 18a11cbad1dd6e523a3678281ffc20f328af0e57eb8b7ef2ec2008c88d922f16             1771 main/binary-amd64/Packages.gz
+ 2301456527166ea69349e968356425cc78861ff2da916d11ab4997a982be6506             7270 main/binary-arm64/Packages
+ f6de4e1b3efdf6ca53a55a83853483b2cc7e9e6db2e0786e04052a7782e672c1             1763 main/binary-arm64/Packages.gz
 SHA512:
- 97c402e07945f4ef1c4c9a3b3e371750054a1b4b042b0679b76e6a9d6f106e496dbc36cd36d41ffca90dbe110647a708edabef37d0c78255abd388a7187001cf             7270 main/binary-amd64/Packages
- 83cb3e3378ea57337c70a4f28abd4a92e7977bc60afd135a4e49459d910b04c577b8cfeeb49098c64f0cb1e28b4c144e683906736fe794bdeef9a671591f2dbd             1768 main/binary-amd64/Packages.gz
- 36430b6d7b779584db482179bbd973f631751ce3a7e34047b97e76fa0b0910ac5e0bbd9aacd4c78ed9f6d954b2d6a6565eb9ec9ea1a4ab9ff5eabf2038d9ad40             7270 main/binary-arm64/Packages
- a6ded60b201b33dae75493055c06cc5ba4eacd309ab9687bcbf9812cb2145f8c6981138d7ad0ac64bde54180307bbd7568deffc30e5e55b251bb2a2862ec8f23             1760 main/binary-arm64/Packages.gz
+ 8368d61ef5c2fc3fa3cd663851e367d48a4eb9f4b4075b7791f9ebe70bbcf35cf57b716fe73d5870943eb43d9a0143d94132520819d51b06101bffd667a8e686             7270 main/binary-amd64/Packages
+ aeda70a825fe9ebabbed26828c6f0d14ac05959853e04e00193e14d9042c6bfd7aeed40c8f755a1405973fd3abf48f6c7b81e7bc5de0d481efa26b14c9bbec74             1771 main/binary-amd64/Packages.gz
+ e0ce8cd2acc4222ba46f98ae80b5333582295d164813b25e8e107e81e69369f9734e0573333620e7fc43f460f1964344d3f4525903ce277d25e04bcb4fe4fe90             7270 main/binary-arm64/Packages
+ 7b49689141f502558ae9a717483d1e562adc603e7cc2f32ce6bc893cc7026049592236555487636a477ecb076f036c1e8c066f740a817a5c3b09c8d0c28211c2             1763 main/binary-arm64/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQT1SwcWokCyLpR7jcbkEHU7/jOp8AUCayTR/gAKCRDkEHU7/jOp
-8B5oAQCfYdMF/r2/8NVUdo5YvH3H8pOPFBVV3JDoXqfszXmNfwD8DrAv3P36HL0F
-MCquJCrbui0Jb3BT400XmnrAsUXllw0=
-=Me4v
+iHUEARYKAB0WIQT1SwcWokCyLpR7jcbkEHU7/jOp8AUCayV7LwAKCRDkEHU7/jOp
+8G3lAQDHszyzHJLOo0HVfSHa3kSRVpzxZAX3wsKwAVitsWKWkQEAlMkqP7pg7D7w
++ygvNOQCmttVVEwBGj1gmrB3AIVWJAY=
+=0EyL
 -----END PGP SIGNATURE-----

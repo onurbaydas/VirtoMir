@@ -1,31 +1,5 @@
 Package: virtomir
 Architecture: amd64
-Version: 1.2.0
-Priority: optional
-Section: admin
-Maintainer: Onur Baydas <41346713+onurbaydas@users.noreply.github.com>
-Installed-Size: 36100
-Depends: libc6 (>= 2.34), libpam0g, libpam-runtime, libvirt-daemon-system, qemu-system-x86 | qemu-system-arm, qemu-utils, adduser
-Recommends: ovmf, swtpm, swtpm-tools, tcpdump, virtiofsd, restic
-Suggests: ipmitool, nfs-common, open-iscsi, ceph-common, openvswitch-switch, lvm2, zfsutils-linux, libvirt-daemon-driver-storage-zfs
-Filename: pool/main/virtomir_1.2.0_amd64.deb
-Size: 9732196
-MD5sum: 8ed9a27e9035fc00de8afe85524c0c9c
-SHA1: b8fa18065ff0dc19af670b3c72013c1c8f8fb2d2
-SHA256: 655e4def473255d7989645e0317068079dfaa198756001ff9acd1b3d6999c7fb
-SHA512: 22b466e2c11ff3f7cced9f24528978f0b8922192896f9bab4ccfe2e7dd033d92dd0c27b157ad44d40891611f7ae72a4bdbd1f083b3ed06f31ccb5911cbb1cb54
-Homepage: https://github.com/onurbaydas/VirtoMir
-Description: detailed web control deck for KVM/QEMU virtual machines
- VirtoMir is a web UI and API for libvirt hosts: machines with consoles, snapshots,
- backups, templates and live metrics; storage, networks and passthrough; several
- hosts as one cluster with live migration and high availability.
- .
- It installs next to an existing libvirt; nothing about the host's distribution
- changes. Open https://<host>:8420/ and sign in as root or an administrator (sudo
- or libvirt group), or as a member of virtomir-operator / virtomir-viewer.
-
-Package: virtomir
-Architecture: amd64
 Version: 1.2.1
 Priority: optional
 Section: admin
@@ -118,6 +92,32 @@ MD5sum: 1905bc0dba1a251b1893f54860d3351f
 SHA1: 897755b363980175973c1a0bc2a8be89fea0f677
 SHA256: 122f11c1efcb4ea658a3b84bb04613b04191742949a6652e6eeb0d0a349dc7f1
 SHA512: 8956ce2f987983cc44ee566af349ca0880b759eaedb88a57fe457821ee3d5b14e47588138cffe74fd7f1197e582621d2a875f7120daf22caa9bef35e27bfe8d8
+Homepage: https://github.com/onurbaydas/VirtoMir
+Description: detailed web control deck for KVM/QEMU virtual machines
+ VirtoMir is a web UI and API for libvirt hosts: machines with consoles, snapshots,
+ backups, templates and live metrics; storage, networks and passthrough; several
+ hosts as one cluster with live migration and high availability.
+ .
+ It installs next to an existing libvirt; nothing about the host's distribution
+ changes. Open https://<host>:8420/ and sign in as root or an administrator (sudo
+ or libvirt group), or as a member of virtomir-operator / virtomir-viewer.
+
+Package: virtomir
+Architecture: amd64
+Version: 1.3.1
+Priority: optional
+Section: admin
+Maintainer: Onur Baydas <41346713+onurbaydas@users.noreply.github.com>
+Installed-Size: 36608
+Depends: libc6 (>= 2.34), libpam0g, libpam-runtime, libvirt-daemon-system, qemu-system-x86 | qemu-system-arm, qemu-utils, adduser
+Recommends: ovmf, swtpm, swtpm-tools, tcpdump, virtiofsd, restic
+Suggests: ipmitool, nfs-common, open-iscsi, ceph-common, openvswitch-switch, lvm2, zfsutils-linux, libvirt-daemon-driver-storage-zfs
+Filename: pool/main/virtomir_1.3.1_amd64.deb
+Size: 9903646
+MD5sum: 0b68cee2d4803cdba138434dc07e3465
+SHA1: e6371f0f8ecbac37801f7e78511de51a28842112
+SHA256: 090216bf6e058fb6b8d7f2046b3d97ccf6f52d288198294f2e22d4f4db6851ae
+SHA512: f02ce56b1b4079d1bf641521975ab58f3d870ea74e47d72d49a8a36c9e5e679e6235987c4b4926d6320e9a46124ae2973df2e194452058db39e218867de78576
 Homepage: https://github.com/onurbaydas/VirtoMir
 Description: detailed web control deck for KVM/QEMU virtual machines
  VirtoMir is a web UI and API for libvirt hosts: machines with consoles, snapshots,
