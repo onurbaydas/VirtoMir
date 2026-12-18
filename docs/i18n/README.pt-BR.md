@@ -80,8 +80,8 @@ Um único binário com a interface web embutida: sem distribuição própria, se
 |---|---|
 | **Só olhar** | Navegue pela [demo online](https://onurbaydas.github.io/VirtoMir/demo/): hosts fictícios, nada para instalar. |
 | **Host descartável** | Um comando cria uma VM de teste com o VirtoMir dentro: [Teste o VirtoMir sem mexer nos seus servidores](../try-in-a-vm.md). |
-| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.2.3_amd64.deb` — [versão mais recente](https://github.com/onurbaydas/VirtoMir/releases/latest) |
-| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.2.3-1.x86_64.rpm` — [versão mais recente](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.3.0_amd64.deb` — [versão mais recente](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.3.0-1.x86_64.rpm` — [versão mais recente](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
 O pacote instala o libvirt e o QEMU/KVM se faltarem, abre a porta 8420 e inicia o serviço. Não sobra mais nada para digitar.
