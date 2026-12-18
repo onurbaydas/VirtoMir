@@ -100,8 +100,8 @@ TEMPLATE = '''<p align="center"><img src="../brand/logo.svg" alt="VirtoMir logo"
 |---|---|
 | **{try_look_t}** | {try_look_d} |
 | **{try_vm_t}** | {try_vm_d} |
-| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.3.0_amd64.deb` — [{latest_release}](https://github.com/onurbaydas/VirtoMir/releases/latest) |
-| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.3.0-1.x86_64.rpm` — [{latest_release}](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.3.1_amd64.deb` — [{latest_release}](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.3.1-1.x86_64.rpm` — [{latest_release}](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
 {try_pkg_note}
