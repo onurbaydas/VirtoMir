@@ -87,7 +87,7 @@ func TestLibvirtDefinitions(t *testing.T) {
 	sys.exists = func(p string) bool { return strings.HasSuffix(p, "CLOUDHV.fd") }
 	for _, c := range []struct{ kind, typ, want string }{
 		{CloudHypervisor, "vm", "<kernel>/usr/share/cloud-hypervisor/CLOUDHV.fd</kernel>"},
-		{Xen, "hvm", `dev="hda"`}, {Xen, "pv", "<bootloader>pygrub</bootloader>"}, {Bhyve, "vm", `master="/dev/nmdm-web.A"`},
+		{Xen, "hvm", `dev="hda"`}, {Xen, "pv", "<bootloader>pygrub</bootloader>"}, {Xen, "pvh", ">xenpvh</type>"}, {Bhyve, "vm", `master="/dev/nmdm-web.A"`},
 	} {
 		addr := ""
 		if c.kind == Bhyve {

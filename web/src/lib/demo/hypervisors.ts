@@ -75,7 +75,7 @@ function options(h: Hypervisor): HvOptions {
     return { ...none, types: [choice('container', 'System container'), choice('vm', 'Virtual machine')], images: [choice('debian/13/cloud', 'Debian 13'), choice('ubuntu/24.04/cloud', 'Ubuntu 24.04 LTS'), choice('fedora/43/cloud', 'Fedora 43'), choice('alpine/3.22/cloud', 'Alpine Linux 3.22')], networks: [choice('incusbr0')], storages: [choice('default', 'default (zfs)')], sshKey: true, autostart: true }
   if (h.kind === 'firecracker')
     return { ...none, types: [choice('microvm', 'MicroVM (Linux)')], images: [choice('ubuntu-24.04.ext4', 'ubuntu-24.04')], kernels: [choice('vmlinux-6.1.155')], networks: [choice('default')], sshKey: true, autostart: true }
-  return { ...none, types: [choice('hvm', 'HVM (any system)'), choice('pv', 'PV (Linux, boots with pygrub)')], images: [choice('default/debian-13.qcow2', 'debian-13.qcow2 (default)')], networks: [choice('default')], storages: [choice('default')], sshKey: false, autostart: true }
+  return { ...none, types: [choice('hvm', 'HVM (any system)'), choice('pvh', 'PVH (Linux, light and isolated by the CPU)'), choice('pv', 'PV (Linux, boots with pygrub)')], images: [choice('default/debian-13.qcow2', 'debian-13.qcow2 (default)')], networks: [choice('default')], storages: [choice('default')], sshKey: false, autostart: true }
 }
 
 /** Answers /api/v1/hypervisors/… (parts after "hypervisors"). */

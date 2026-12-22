@@ -315,7 +315,7 @@ func (h *libvirtDriver) Options(ctx context.Context) (Options, error) {
 	}
 	o := Options{Types: []Choice{{Value: "vm", Label: "Virtual machine"}}, Autostart: h.kind != CloudHypervisor}
 	if h.kind == Xen {
-		o.Types = []Choice{{Value: "hvm", Label: "HVM (any system)"}, {Value: "pv", Label: "PV (Linux, boots with pygrub)"}}
+		o.Types = []Choice{{Value: "hvm", Label: "HVM (any system)"}, {Value: "pvh", Label: "PVH (Linux, light and isolated by the CPU)"}, {Value: "pv", Label: "PV (Linux, boots with pygrub)"}}
 	}
 	if len(firmware[h.kind]) > 0 && h.firmware() == "" {
 		o.Missing = "no firmware for " + kindNames[h.kind] + " on this host: put CLOUDHV.fd from its releases into /usr/share/cloud-hypervisor"
@@ -481,8 +481,11 @@ func (h *libvirtDriver) domain(s Spec, disk string) *libvirtxml.Domain {
 		dk.Driver.Name = "qemu"
 		dk.Target = &libvirtxml.DomainDiskTarget{Dev: "xvda", Bus: "xen"}
 		x.Devices.Consoles = []libvirtxml.DomainConsole{{Source: &libvirtxml.DomainChardevSource{Pty: &libvirtxml.DomainChardevSourcePty{}}, Target: &libvirtxml.DomainConsoleTarget{Type: "xen", Port: &port}}}
-		if s.Type == "pv" {
+		if s.Type == "pv" || s.Type == "pvh" { // both boot the kernel inside the image
 			x.OS.Type = &libvirtxml.DomainOSType{Type: "linux", Machine: "xenpv"}
+			if s.Type == "pvh" {
+				x.OS.Type = &libvirtxml.DomainOSType{Type: "xenpvh", Machine: "xenpvh"}
+			}
 			x.Bootloader = "pygrub"
 			break
 		}
