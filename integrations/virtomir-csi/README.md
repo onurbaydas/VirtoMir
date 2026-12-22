@@ -29,6 +29,15 @@ kubectl apply -f deploy/storageclass.yaml   # set parameters.pool first
 
 The controller must reach the VirtoMir API from inside the cluster. On a NAT network that is the host's address on the network, for example `https://192.168.122.1:8420`.
 
+## Load balancers and node zones
+
+`deploy/virtomir-cloud.yaml` runs the same image as a small cloud controller (optional; apply it after the driver, it uses the same namespace and secret):
+
+- **Services of type LoadBalancer** get a virtual IP on VirtoMir's OVN load balancers, one per port, with the ready nodes behind it. The nodes must be in a subnet of a VPC (Networks → SDN). The addresses come from `100.64.200.1-100.64.200.254`, which every machine of the VPC reaches; set `VIRTOMIR_LB_RANGE` to addresses of the outside network to reach Services from there. A Service asks for one address with the annotation `virtomir.io/vip`.
+- **Nodes** get the VirtoMir host they run on as `topology.kubernetes.io/zone` (it follows a live migration), a provider ID, and their address when the kubelet runs with `--cloud-provider=external`.
+
+On k3s, turn its own load balancer off first (`--disable servicelb`). Services of another `loadBalancerClass` than `virtomir.io/ovn` are left alone.
+
 ## StorageClass parameters
 
 | Parameter | Meaning |

@@ -166,7 +166,7 @@ func (s *Server) getBaremetal(w http.ResponseWriter, _ *http.Request) {
 	s.writeJSON(w, http.StatusOK, map[string]any{
 		"enabled": true, "settings": s.baremetal.Settings(), "hosts": hosts,
 		"status": map[string]any{
-			"installerReady": baremetal.InstallerReady(s.netbootDir()), "listening": listening, "error": nbErr,
+			"installerReady": baremetal.InstallerReady(s.netbootDir(), baremetal.OSDebian), "ubuntuReady": baremetal.InstallerReady(s.netbootDir(), baremetal.OSUbuntu), "listening": listening, "error": nbErr,
 			"ipmitool": ipmiErr == nil,
 		},
 	})
@@ -199,14 +199,34 @@ func (s *Server) fetchInstaller(w http.ResponseWriter, r *http.Request) {
 	if s.noBaremetal(w) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
-	defer cancel()
-	client := &http.Client{Timeout: 10 * time.Minute}
-	if err := baremetal.FetchInstaller(ctx, client, s.baremetal.Settings().Mirror, s.netbootDir()); err != nil {
-		s.writeJSON(w, http.StatusBadGateway, map[string]string{"error": "the installer was not downloaded: " + err.Error()})
+	var b struct {
+		OS string `json:"os"`
+	}
+	if r.ContentLength != 0 && !s.decode(w, r, &b) {
 		return
 	}
-	s.done(w, http.StatusNoContent, nil)
+	if b.OS == "" {
+		b.OS = baremetal.OSDebian
+	}
+	name := baremetal.OSNames[b.OS]
+	if name == "" {
+		s.writeError(w, fmt.Errorf("%w: VirtoMir installs Debian 13 or Ubuntu 24.04", baremetal.ErrInvalid))
+		return
+	}
+	s.writeJSON(w, http.StatusAccepted, s.jobs.Start("installer", "Download the installer of "+name, func(ctx context.Context, report func(string)) (string, error) {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
+		defer cancel()
+		var err error
+		if b.OS == baremetal.OSUbuntu {
+			err = baremetal.FetchUbuntu(ctx, &http.Client{}, baremetal.UbuntuMirror, s.netbootDir(), report)
+		} else {
+			err = baremetal.FetchInstaller(ctx, &http.Client{}, s.baremetal.Settings().Mirror, s.netbootDir())
+		}
+		if err != nil {
+			return "", fmt.Errorf("the installer was not downloaded: %w", err)
+		}
+		return "", nil
+	}))
 }
 
 // hostBody is a host as the API takes it: a password instead of its hash.
@@ -214,6 +234,7 @@ type hostBody struct {
 	Name     string            `json:"name"`
 	MAC      string            `json:"mac"`
 	BMC      baremetal.BMC     `json:"bmc"`
+	OS       string            `json:"os,omitempty"`
 	Disk     string            `json:"disk,omitempty"`
 	Static   *baremetal.Static `json:"static,omitempty"`
 	SSHKeys  []string          `json:"sshKeys,omitempty"`
@@ -222,7 +243,7 @@ type hostBody struct {
 
 // apply puts the body into h; empty passwords keep the stored ones.
 func (b hostBody) apply(h *baremetal.Host) error {
-	h.Name, h.MAC, h.Disk, h.Static, h.SSHKeys = b.Name, b.MAC, b.Disk, b.Static, b.SSHKeys
+	h.Name, h.MAC, h.OS, h.Disk, h.Static, h.SSHKeys = b.Name, b.MAC, b.OS, b.Disk, b.Static, b.SSHKeys
 	keep := h.BMC.Password
 	h.BMC = b.BMC
 	if h.BMC.Password == "" {
@@ -308,12 +329,16 @@ func (s *Server) installBaremetalHost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	set := s.baremetal.Settings()
+	system := baremetal.OSDebian
+	if h, ok := s.baremetal.Host(r.PathValue("id")); ok && h.OS != "" {
+		system = h.OS
+	}
 	switch {
 	case !set.Enabled:
 		s.writeJSON(w, http.StatusConflict, map[string]string{"error": "turn network boot on first (settings)"})
 		return
-	case !baremetal.InstallerReady(s.netbootDir()):
-		s.writeJSON(w, http.StatusConflict, map[string]string{"error": "download the Debian installer first"})
+	case !baremetal.InstallerReady(s.netbootDir(), system):
+		s.writeJSON(w, http.StatusConflict, map[string]string{"error": "download the installer of " + baremetal.OSNames[system] + " first"})
 		return
 	case s.cluster == nil:
 		s.writeJSON(w, http.StatusConflict, map[string]string{"error": "new hosts join a cluster, and this host cannot form one (TLS is off)"})

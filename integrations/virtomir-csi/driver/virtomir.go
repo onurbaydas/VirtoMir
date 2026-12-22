@@ -154,9 +154,10 @@ func (a *API) findMachine(ctx context.Context, uuid string) (string, error) {
 }
 
 type device struct {
-	Kind   string `json:"kind"`
-	Target string `json:"target"`
-	Serial string `json:"serial"`
+	Kind      string   `json:"kind"`
+	Target    string   `json:"target"`
+	Serial    string   `json:"serial"`
+	Addresses []string `json:"addresses"`
 }
 
 func (a *API) devices(ctx context.Context, host, uuid string) ([]device, error) {

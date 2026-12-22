@@ -1,6 +1,7 @@
 package baremetal
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -23,10 +24,14 @@ var installerFiles = []string{"linux", "initrd.gz"}
 
 const installerPath = "/debian/dists/trixie/main/installer-amd64/current/images"
 
-// InstallerReady reports whether the installer files are in dir.
-func InstallerReady(dir string) bool {
-	for _, f := range installerFiles {
-		if st, err := os.Stat(filepath.Join(dir, "debian13", f)); err != nil || st.Size() == 0 {
+// InstallerReady reports whether the installer files of system are in dir.
+func InstallerReady(dir, system string) bool {
+	files := installerFiles
+	if system == OSUbuntu {
+		files = ubuntuFiles
+	}
+	for _, f := range files {
+		if st, err := os.Stat(filepath.Join(dir, system, f)); err != nil || st.Size() == 0 {
 			return false
 		}
 	}
@@ -37,36 +42,9 @@ func InstallerReady(dir string) bool {
 // dir/debian13, each checked against the image's SHA256SUMS.
 func FetchInstaller(ctx context.Context, client *http.Client, mirror, dir string) error {
 	base := "https://" + mirror + installerPath
-	get := func(url string) (*http.Response, error) {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-		if err != nil {
-			return nil, err
-		}
-		res, err := client.Do(req)
-		if err != nil {
-			return nil, err
-		}
-		if res.StatusCode != http.StatusOK {
-			res.Body.Close()
-			return nil, fmt.Errorf("%s: %s", url, res.Status)
-		}
-		return res, nil
-	}
-	res, err := get(base + "/SHA256SUMS")
+	want, err := readSums(ctx, client, base+"/SHA256SUMS")
 	if err != nil {
 		return err
-	}
-	sums, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-	res.Body.Close()
-	if err != nil {
-		return err
-	}
-	want := map[string]string{}
-	for line := range strings.Lines(string(sums)) {
-		f := strings.Fields(line)
-		if len(f) == 2 {
-			want[strings.TrimPrefix(f[1], "./")] = f[0]
-		}
 	}
 	out := filepath.Join(dir, "debian13")
 	if err := os.MkdirAll(out, 0o755); err != nil {
@@ -78,7 +56,7 @@ func FetchInstaller(ctx context.Context, client *http.Client, mirror, dir string
 		if !ok {
 			return fmt.Errorf("SHA256SUMS lists no %s", rel)
 		}
-		res, err := get(base + "/" + rel)
+		res, err := fetch(ctx, client, base+"/"+rel)
 		if err != nil {
 			return err
 		}
@@ -119,6 +97,9 @@ func IPXE(h Host, known bool, s Settings) string {
 		return "#!ipxe\necho This machine boots from its disk: " + why + ".\nexit\n"
 	}
 	b := s.Base()
+	if h.OS == OSUbuntu {
+		return ubuntuIPXE(h, b)
+	}
 	return fmt.Sprintf(`#!ipxe
 echo VirtoMir installs Debian 13 and VirtoMir on %[1]s
 kernel %[2]s/boot/files/debian13/linux auto=true priority=critical preseed/url=%[2]s/boot/%[3]s/preseed.cfg hostname=%[1]s domain= BOOTIF=01-${netX/mac:hexhyp} --- quiet
@@ -208,7 +189,7 @@ usermod -aG libvirt virtomir
 		}
 		b.WriteString("EOF\nchown virtomir:virtomir /home/virtomir/.ssh/authorized_keys\nchmod 0600 /home/virtomir/.ssh/authorized_keys\n")
 	}
-	if st := h.Static; st != nil {
+	if st := h.Static; st != nil && h.OS != OSUbuntu { // Ubuntu's installer sets the address itself
 		p := netip.MustParsePrefix(st.Address)
 		fmt.Fprintf(&b, `IF=$(ip -o -4 route show default | awk '{print $5; exit}')
 [ -n "$IF" ] || IF=$(ip -o link show | awk -F': ' '$2 != "lo" {print $2; exit}')
@@ -305,7 +286,7 @@ func (b *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		id := b.booted[remoteIP(r)]
 		b.mu.Unlock()
 		h, ok := b.Store.Host(id)
-		if !ok || h.State != StateInstalling {
+		if !ok || h.State != StateInstalling || h.OS == OSUbuntu {
 			text(http.StatusNotFound, "this is the iPXE boot script, and no installation booted from "+remoteIP(r)+"\n")
 			return
 		}
@@ -332,12 +313,13 @@ func (b *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && path == "files/virtomir.asc":
 		text(http.StatusOK, string(b.RepoKey))
 		return
-	case r.Method == http.MethodGet && (path == "files/debian13/linux" || path == "files/debian13/initrd.gz"):
-		name := "linux"
-		if path == "files/debian13/initrd.gz" {
-			name = "initrd.gz"
+	case r.Method == http.MethodGet && strings.HasPrefix(path, "files/"):
+		system, name, _ := strings.Cut(strings.TrimPrefix(path, "files/"), "/")
+		if (system == OSDebian && slices.Contains(installerFiles, name)) || (system == OSUbuntu && slices.Contains(ubuntuFiles, name)) {
+			http.ServeFile(w, r, filepath.Join(b.Dir, system, name))
+			return
 		}
-		http.ServeFile(w, r, filepath.Join(b.Dir, "debian13", name))
+		text(http.StatusNotFound, "no such boot file\n")
 		return
 	}
 	token, what, _ := strings.Cut(path, "/")
@@ -352,6 +334,9 @@ func (b *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		states []string
 	}{
 		"preseed.cfg": {http.MethodGet, []string{StateInstalling}},
+		"user-data":   {http.MethodGet, []string{StateInstalling}},
+		"meta-data":   {http.MethodGet, []string{StateInstalling}},
+		"vendor-data": {http.MethodGet, []string{StateInstalling}},
 		"late.sh":     {http.MethodGet, []string{StateInstalling}},
 		"installed":   {http.MethodPost, []string{StateInstalling}},
 		"join":        {http.MethodPost, []string{StateInstalled, StateJoining}},
@@ -374,8 +359,15 @@ func (b *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "preseed.cfg":
 		b.Store.Log(h.ID, false, "the installer fetched its answers; it erases the disk and installs Debian 13")
 		text(http.StatusOK, Preseed(h, s))
+	case "user-data":
+		b.Store.Log(h.ID, false, "the installer fetched its answers; it erases the disk and installs Ubuntu 24.04")
+		text(http.StatusOK, Autoinstall(h, s))
+	case "meta-data":
+		text(http.StatusOK, "instance-id: "+h.ID+"\nlocal-hostname: "+h.Name+"\n")
+	case "vendor-data":
+		text(http.StatusOK, "")
 	case "late.sh":
-		b.Store.Log(h.ID, false, "Debian is installed; installing VirtoMir")
+		b.Store.Log(h.ID, false, OSNames[cmp.Or(h.OS, OSDebian)]+" is installed; installing VirtoMir")
 		text(http.StatusOK, LateScript(h, s))
 	case "installed":
 		_, _ = b.Store.SetState(h.ID, StateInstalled, "installed; it restarts from its disk and joins the cluster")

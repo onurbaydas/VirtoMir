@@ -1,6 +1,6 @@
 // Package baremetal installs new hosts over the network (D17, ADR-0077): a machine that
-// boots from the network gets an iPXE script from VirtoMir, the Debian 13 installer and a
-// preseed that installs VirtoMir from its signed package repository; on its first boot the
+// boots from the network gets an iPXE script from VirtoMir, the installer of Debian 13 or
+// Ubuntu 24.04 and its answers, which also install VirtoMir from its signed package repository; on its first boot the
 // host fetches a join code and joins the cluster. Its BMC (Redfish or IPMI) can switch it
 // on to boot from the network once.
 package baremetal
@@ -78,6 +78,8 @@ type Host struct {
 	Name string `json:"name"` // its hostname, and its name in the cluster
 	MAC  string `json:"mac"`  // of the network card it boots from
 	BMC  BMC    `json:"bmc"`
+	// OS is the system it gets: debian13 (also when empty) or ubuntu2404.
+	OS string `json:"os,omitempty"`
 	// Disk the system goes on ("" = the first disk the installer finds). Everything on it
 	// is erased.
 	Disk    string   `json:"disk,omitempty"`
@@ -191,6 +193,12 @@ func (h *Host) Validate() error {
 	}
 	if h.MAC = NormalizeMAC(h.MAC); h.MAC == "" {
 		return invalidf("give the MAC address of the network card the machine boots from")
+	}
+	if h.OS == "" {
+		h.OS = OSDebian
+	}
+	if OSNames[h.OS] == "" {
+		return invalidf("VirtoMir installs Debian 13 or Ubuntu 24.04")
 	}
 	if h.Disk != "" && !diskRE.MatchString(h.Disk) {
 		return invalidf("the disk is a device like /dev/sda or /dev/nvme0n1")

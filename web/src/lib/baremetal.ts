@@ -1,9 +1,12 @@
 // Bare-metal onboarding (ADR-0077): hosts VirtoMir installs over the network. Types and
 // calls for /api/v1/baremetal; mirrors internal/baremetal and internal/api/baremetal.go.
 
-import { api } from './api'
+import { api, type Job } from './api'
 
 const enc = encodeURIComponent
+
+export type BMSystem = 'debian13' | 'ubuntu2404'
+export const BM_SYSTEMS: Record<BMSystem, string> = { debian13: 'Debian 13', ubuntu2404: 'Ubuntu 24.04 LTS' }
 
 export interface BMC {
   driver: '' | 'redfish' | 'ipmi'
@@ -31,6 +34,7 @@ export interface BMHost {
   name: string
   mac: string
   bmc: BMC
+  os?: BMSystem
   disk?: string
   static?: StaticNet
   sshKeys?: string[]
@@ -45,6 +49,7 @@ export interface HostInput {
   name: string
   mac: string
   bmc: BMC
+  os?: BMSystem
   disk?: string
   static?: StaticNet
   sshKeys?: string[]
@@ -66,13 +71,13 @@ export interface BMView {
   enabled: boolean
   settings: NetbootSettings
   hosts: BMHost[]
-  status: { installerReady: boolean; listening: boolean; error?: string; ipmitool: boolean }
+  status: { installerReady: boolean; ubuntuReady?: boolean; listening: boolean; error?: string; ipmitool: boolean }
 }
 
 export const baremetal = {
   get: () => api.get<BMView>('/api/v1/baremetal'),
   setSettings: (s: NetbootSettings) => api.put<void>('/api/v1/baremetal/settings', s),
-  fetchInstaller: () => api.post<void>('/api/v1/baremetal/installer', {}),
+  fetchInstaller: (os: BMSystem) => api.post<Job>('/api/v1/baremetal/installer', { os }),
   add: (h: HostInput) => api.post<BMHost>('/api/v1/baremetal/hosts', h),
   update: (id: string, h: HostInput) => api.put<BMHost>(`/api/v1/baremetal/hosts/${enc(id)}`, h),
   delete: (id: string) => api.delete<void>(`/api/v1/baremetal/hosts/${enc(id)}`),

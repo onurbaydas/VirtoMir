@@ -1586,24 +1586,31 @@ function k8sDemo(method: string, parts: string[], body: any): Reply {
   return notFound()
 }
 
+let demoUbuntuReady = false
 /** /api/v1/baremetal/<parts…> in the demo (ADR-0077): installs do not really happen. */
 function baremetalDemo(method: string, parts: string[], body: any): Reply {
   const now = () => new Date().toISOString()
   const pub = (h: BMHost) => ({ ...h, bmc: { ...h.bmc, password: undefined } })
   if (parts.length === 0 && method === 'GET') {
-    return json({ enabled: true, settings: w.netboot, hosts: w.bmHosts.map(pub), status: { installerReady: true, listening: w.netboot.enabled, error: '', ipmitool: true } })
+    return json({ enabled: true, settings: w.netboot, hosts: w.bmHosts.map(pub), status: { installerReady: true, ubuntuReady: demoUbuntuReady, listening: w.netboot.enabled, error: '', ipmitool: true } })
   }
   if (parts[0] === 'settings' && method === 'PUT') {
     if (body?.enabled && !/^\d+\.\d+\.\d+\.\d+$/.test(body.address ?? '')) return json({ error: "invalid: give this host's IPv4 address on the boot network" }, 422)
     Object.assign(w.netboot, body)
     return none()
   }
-  if (parts[0] === 'installer' && method === 'POST') return none()
+  if (parts[0] === 'installer' && method === 'POST') {
+    const ubuntu = body?.os === 'ubuntu2404'
+    return json(job('installer', `Download the installer of ${ubuntu ? 'Ubuntu 24.04 LTS' : 'Debian 13'}`, 3000, () => {
+      if (ubuntu) demoUbuntuReady = true
+      return ''
+    }), 202)
+  }
   if (parts[0] !== 'hosts') return notFound()
   if (parts.length === 1 && method === 'POST') {
     if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(body?.name ?? '')) return json({ error: 'invalid: a host name is up to 63 lower-case letters, digits and dashes' }, 422)
     if (w.bmHosts.some((h) => h.name === body.name || h.mac === body.mac?.toLowerCase())) return json({ error: `exists: ${body.name} is registered already` }, 409)
-    const h: BMHost = { id: crypto.randomUUID().replace(/-/g, '').slice(0, 16), name: body.name, mac: body.mac.toLowerCase(), bmc: body.bmc ?? { driver: '' }, disk: body.disk, static: body.static,
+    const h: BMHost = { id: crypto.randomUUID().replace(/-/g, '').slice(0, 16), name: body.name, mac: body.mac.toLowerCase(), os: body.os ?? 'debian13', bmc: body.bmc ?? { driver: '' }, disk: body.disk, static: body.static,
       sshKeys: body.sshKeys, state: 'registered', created: now(), updated: now(), events: [{ at: now(), message: 'registered' }] }
     w.bmHosts.push(h)
     return json(pub(h), 201)
@@ -1619,6 +1626,7 @@ function baremetalDemo(method: string, parts: string[], body: any): Reply {
       w.bmHosts.splice(w.bmHosts.indexOf(h), 1)
       return none()
     case 'POST install':
+      if (h.os === 'ubuntu2404' && !demoUbuntuReady) return json({ error: 'download the installer of Ubuntu 24.04 LTS first' }, 409)
       if (h.state === 'joined') return json({ error: `busy: ${h.name} is a member already; remove it from the cluster before installing it again` }, 409)
       h.state = 'installing'
       log('installation started by demo; its disk will be erased')

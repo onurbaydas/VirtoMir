@@ -249,13 +249,13 @@ func TestFetchInstaller(t *testing.T) {
 	defer srv.Close()
 	dir := t.TempDir()
 	mirror := strings.TrimPrefix(srv.URL, "https://")
-	if InstallerReady(dir) {
+	if InstallerReady(dir, OSDebian) {
 		t.Error("ready before download")
 	}
 	if err := FetchInstaller(context.Background(), srv.Client(), mirror, dir); err != nil {
 		t.Fatal(err)
 	}
-	if !InstallerReady(dir) {
+	if !InstallerReady(dir, OSDebian) {
 		t.Error("not ready after download")
 	}
 	bad = true
@@ -263,7 +263,7 @@ func TestFetchInstaller(t *testing.T) {
 	if err := FetchInstaller(context.Background(), srv.Client(), mirror, dir); err == nil || !strings.Contains(err.Error(), "SHA-256") {
 		t.Errorf("tampered kernel: %v", err)
 	}
-	if InstallerReady(dir) {
+	if InstallerReady(dir, OSDebian) {
 		t.Error("a tampered kernel counts as ready")
 	}
 }

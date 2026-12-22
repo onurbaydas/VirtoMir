@@ -1,0 +1,76 @@
+# Optional: node addresses and zones, and Services of type LoadBalancer through VirtoMir's SDN.
+# It uses the namespace and the secret of virtomir-csi.yaml.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: virtomir-cloud
+  namespace: virtomir-csi
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: virtomir-cloud
+rules:
+  - apiGroups: [""]
+    resources: [nodes, services]
+    verbs: [get, list, patch]
+  - apiGroups: [""]
+    resources: [nodes/status, services/status]
+    verbs: [patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: virtomir-cloud
+subjects:
+  - kind: ServiceAccount
+    name: virtomir-cloud
+    namespace: virtomir-csi
+roleRef:
+  kind: ClusterRole
+  name: virtomir-cloud
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: virtomir-cloud
+  namespace: virtomir-csi
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: virtomir-cloud}
+  template:
+    metadata:
+      labels: {app: virtomir-cloud}
+    spec:
+      serviceAccountName: virtomir-cloud
+      hostNetwork: true # it has to work before the nodes have a pod network
+      tolerations:
+        - {key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule}
+        - {key: node.cloudprovider.kubernetes.io/uninitialized, operator: Exists, effect: NoSchedule}
+        - {key: node.kubernetes.io/not-ready, operator: Exists, effect: NoSchedule}
+      containers:
+        - name: cloud
+          image: ghcr.io/onurbaydas/virtomir-csi:latest
+          args: [-cloud, -token-file=/etc/virtomir/token]
+          env:
+            - name: VIRTOMIR_URL
+              valueFrom: {secretKeyRef: {name: virtomir, key: url}}
+            - name: VIRTOMIR_INSECURE
+              valueFrom: {secretKeyRef: {name: virtomir, key: insecure, optional: true}}
+            # first-last of the addresses Services get; addresses of the outside network make
+            # them reachable from there.
+            # - {name: VIRTOMIR_LB_RANGE, value: 192.0.2.10-192.0.2.40}
+          resources:
+            requests: {cpu: 10m, memory: 24Mi}
+            limits: {memory: 128Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: token, mountPath: /etc/virtomir, readOnly: true}
+      volumes:
+        - name: token
+          secret:
+            secretName: virtomir
+            items: [{key: token, path: token}]

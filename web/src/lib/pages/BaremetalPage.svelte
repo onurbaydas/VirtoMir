@@ -2,7 +2,7 @@
   import InstallFeature from '../components/InstallFeature.svelte'
   import { t } from '../i18n.svelte'
   // Bare-metal onboarding (ADR-0077): register a machine by the MAC it boots from, then
-  // VirtoMir installs Debian 13 and VirtoMir on it over the network and it joins the cluster.
+  // VirtoMir installs Debian 13 or Ubuntu 24.04 and VirtoMir on it over the network and it joins the cluster.
   import '../deck.css'
   import Plus from '@lucide/svelte/icons/plus'
   import Pencil from '@lucide/svelte/icons/pencil'
@@ -15,8 +15,10 @@
   import { toasts } from '../toast.svelte'
   import ConfirmButton from '../components/ConfirmButton.svelte'
   import Dialog from '../components/Dialog.svelte'
-  import { baremetal, hostProblem, moving, type BMHost, type BMView, type HostInput, type NetbootSettings } from '../baremetal'
+  import { track } from '../jobs'
+  import { baremetal, BM_SYSTEMS, hostProblem, moving, type BMHost, type BMSystem, type BMView, type HostInput, type NetbootSettings } from '../baremetal'
 
+  const SYSTEMS = Object.keys(BM_SYSTEMS) as BMSystem[]
   let admin = $derived(session.can('admin'))
   let data = $state<BMView | null>(null)
   let error = $state('')
@@ -74,29 +76,34 @@
 
   // ---- settings ---------------------------------------------------------------------------
   let setForm = $state<NetbootSettings | null>(null)
-  let fetching = $state(false)
-  async function fetchInstaller() {
-    fetching = true
-    await act(() => baremetal.fetchInstaller(), t('Installer downloaded'))
-    fetching = false
+  const ready = (v: BMView, os: BMSystem) => (os === 'ubuntu2404' ? !!v.status.ubuntuReady : v.status.installerReady)
+  let fetching = $state<Partial<Record<BMSystem, boolean>>>({})
+  async function fetchInstaller(os: BMSystem) {
+    fetching[os] = true
+    try {
+      track(await baremetal.fetchInstaller(os), { success: t('Installer downloaded'), onSuccess: () => ((fetching[os] = false), void load()), onFailure: () => (fetching[os] = false) })
+    } catch (e) {
+      fetching[os] = false
+      toasts.push({ kind: 'error', title: t('Failed'), detail: errorText(e) })
+    }
   }
 
   // ---- hosts ------------------------------------------------------------------------------
   type Form = HostInput & { id?: string; keys: string; useStatic: boolean; dnsText: string }
   let form = $state<Form | null>(null)
   function newHost() {
-    form = { name: '', mac: '', bmc: { driver: '' }, disk: '', keys: '', password: '', useStatic: false, static: { address: '', gateway: '' }, dnsText: '' }
+    form = { name: '', mac: '', os: data?.status.ubuntuReady && !data.status.installerReady ? 'ubuntu2404' : 'debian13', bmc: { driver: '' }, disk: '', keys: '', password: '', useStatic: false, static: { address: '', gateway: '' }, dnsText: '' }
   }
   function editHost(h: BMHost) {
     form = {
-      id: h.id, name: h.name, mac: h.mac, bmc: { ...h.bmc, password: '' }, disk: h.disk ?? '', keys: (h.sshKeys ?? []).join('\n'), password: '',
+      id: h.id, name: h.name, mac: h.mac, os: h.os ?? 'debian13', bmc: { ...h.bmc, password: '' }, disk: h.disk ?? '', keys: (h.sshKeys ?? []).join('\n'), password: '',
       useStatic: !!h.static, static: { address: h.static?.address ?? '', gateway: h.static?.gateway ?? '' }, dnsText: (h.static?.dns ?? []).join(', '),
     }
   }
   let body = $derived<HostInput | null>(
     form
       ? {
-          name: form.name.trim(), mac: form.mac.trim(), bmc: form.bmc, disk: form.disk || undefined, password: form.password || undefined,
+          name: form.name.trim(), mac: form.mac.trim(), os: form.os, bmc: form.bmc, disk: form.disk || undefined, password: form.password || undefined,
           sshKeys: form.keys.split('\n').map((k) => k.trim()).filter(Boolean),
           static: form.useStatic ? { address: form.static!.address, gateway: form.static!.gateway || undefined, dns: form.dnsText.split(/[\s,]+/).filter(Boolean) } : undefined,
         }
@@ -133,7 +140,7 @@
   <header class="page-head">
     <div>
       <h1>{t('Bare metal')}</h1>
-      <p class="lead">{t('New hosts from zero: register a machine by the MAC address it boots from, and VirtoMir installs Debian 13 and VirtoMir on it over the network. On its first boot it joins this cluster by itself.')}</p>
+      <p class="lead">{t('New hosts from zero: register a machine by the MAC address it boots from, and VirtoMir installs Debian or Ubuntu and itself on it over the network. On its first boot it joins this cluster by itself.')}</p>
     </div>
     {#if admin && data?.enabled}<button class="ui-btn primary" onclick={newHost}><Plus size={14} /> {t('Register a host')}</button>{/if}
   </header>
@@ -151,13 +158,13 @@
           <h3>{t('Network boot')} <span class="pill" class:drop={!data.status.listening}>{data.settings.enabled ? (data.status.listening ? t('serving') : t('not serving')) : t('off')}</span></h3>
           <p class="muted small">
             {#if data.settings.enabled}<span class="mono">{`http://${data.settings.address}:${data.settings.port}/boot/ipxe`}</span> · {data.settings.mode === 'proxy' ? t('proxy DHCP (experimental)') : t('your DHCP server points machines here')}{:else}{t('Turn it on to install hosts.')}{/if}
-            · {data.status.installerReady ? t('Debian 13 installer ready') : t('Debian 13 installer not downloaded')}
+            · {SYSTEMS.map((os) => (ready(data!, os) ? t('{system}: installer ready', { system: BM_SYSTEMS[os] }) : t('{system}: installer not downloaded', { system: BM_SYSTEMS[os] }))).join(' · ')}
           </p>
           {#if data.status.error}<p class="problem small">{data.status.error}</p>{/if}
         </div>
         {#if admin}
           <div class="right">
-            <button class="ui-btn sm" class:busy={fetching} disabled={fetching} onclick={fetchInstaller}><Download size={13} /> {data.status.installerReady ? t('Download again') : t('Download the installer')}</button>
+            {#each SYSTEMS as os (os)}<button class="ui-btn sm" class:busy={fetching[os]} disabled={fetching[os]} title={os === 'ubuntu2404' ? t('About 3 GB') : t('About 60 MB')} onclick={() => void fetchInstaller(os)}><Download size={13} /> {ready(data, os) ? t('Download {system} again', { system: BM_SYSTEMS[os] }) : t('Download {system}', { system: BM_SYSTEMS[os] })}</button>{/each}
             <button class="ui-btn sm ghost" aria-label={t('Settings')} onclick={() => (setForm = { ...data!.settings })}><Pencil size={13} /></button>
           </div>
         {/if}
@@ -173,7 +180,7 @@
           <div>
             <h3>{h.name} <span class="pill {stateClass(h.state)}">{stateText(h.state)}</span> <span class="mono small muted">{h.mac}</span></h3>
             <p class="muted small">
-              {h.disk ? t('installs on {disk}', { disk: h.disk }) : t('installs on its first disk')}
+              {BM_SYSTEMS[h.os ?? 'debian13']} · {h.disk ? t('installs on {disk}', { disk: h.disk }) : h.os === 'ubuntu2404' ? t('installs on its largest disk') : t('installs on its first disk')}
               · {h.static ? h.static.address : t('DHCP')}
               · {h.bmc.driver ? `${h.bmc.driver} ${h.bmc.endpoint}` : t('no BMC')}
             </p>
@@ -250,7 +257,9 @@
         <label class="ui-field"><span class="label">{t('Host name')}</span><input class="ui-input mono" bind:value={form.name} placeholder="hv3" required /></label>
         <label class="ui-field"><span class="label">{t('MAC of its boot network card')}</span><input class="ui-input mono" bind:value={form.mac} placeholder="3c:ec:ef:12:34:56" required /></label>
       </div>
-      <label class="ui-field"><span class="label">{t('System disk')} <span class="muted">{t('(optional)')}</span></span><input class="ui-input mono" bind:value={form.disk} placeholder={t('the first disk')} /><span class="hint">{t('Everything on it is erased.')}</span></label>
+      <label class="ui-field"><span class="label">{t('System')}</span><select class="ui-input" bind:value={form.os}>{#each SYSTEMS as os (os)}<option value={os}>{BM_SYSTEMS[os]}{data && !ready(data, os) ? ` (${t('installer not downloaded')})` : ''}</option>{/each}</select>
+        {#if form.os === 'ubuntu2404'}<span class="hint">{t('Its installer runs from memory: the host needs at least 6 GB.')}</span>{/if}</label>
+      <label class="ui-field"><span class="label">{t('System disk')} <span class="muted">{t('(optional)')}</span></span><input class="ui-input mono" bind:value={form.disk} placeholder={form.os === 'ubuntu2404' ? t('the largest disk') : t('the first disk')} /><span class="hint">{t('Everything on it is erased.')}</span></label>
       <label class="ui-switch"><input type="checkbox" bind:checked={form.useStatic} /> {t('Fixed address once installed')}</label>
       {#if form.useStatic && form.static}
         <div class="row">
