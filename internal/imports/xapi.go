@@ -49,8 +49,10 @@ func pinned(fingerprint string) *http.Client {
 	conf := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true} // VerifyConnection does it
 	conf.VerifyConnection = func(cs tls.ConnectionState) error {
 		leaf := cs.PeerCertificates[0]
-		if fingerprint != "" && bareHex(fingerprint) == bareHex(fingerprintOf(leaf)) {
-			return nil
+		for _, f := range strings.Split(fingerprint, ",") { // OpenStack's services may have one each
+			if f != "" && bareHex(f) == bareHex(fingerprintOf(leaf)) {
+				return nil
+			}
 		}
 		opts := x509.VerifyOptions{DNSName: cs.ServerName, Intermediates: x509.NewCertPool()}
 		for _, c := range cs.PeerCertificates[1:] {
@@ -143,24 +145,8 @@ func (x *xapi) call(ctx context.Context, method string, into any, params ...any)
 	return json.Unmarshal(answer.Result, into)
 }
 
-// clean keeps the certificate error as it is, and the session out of every other one.
 func (x *xapi) clean(err error) error {
-	var cert *UntrustedCert
-	if errors.As(err, &cert) {
-		return cert
-	}
-	var known *kindError
-	if errors.As(err, &known) {
-		return known
-	}
-	if errors.Is(err, context.Canceled) {
-		return err
-	}
-	var u *url.Error
-	if errors.As(err, &u) {
-		err = u.Err
-	}
-	return sourcef("%s does not answer: %v", strings.TrimPrefix(x.base, "https://"), err)
+	return cleanHTTP(err, strings.TrimPrefix(x.base, "https://"))
 }
 
 // number is an int64, which XAPI writes as a string or as a number.

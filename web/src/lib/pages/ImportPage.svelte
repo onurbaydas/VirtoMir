@@ -8,7 +8,7 @@
   import Server from '@lucide/svelte/icons/server'
   import { api, errorText, type Pool } from '../api'
   import ArchiveImport from '../components/ArchiveImport.svelte'
-  import { IMPORT_NAMES } from '../imports'
+  import { IMPORT_NAMES, importWay, type ImportKind, type ImportWay } from '../imports'
   import { activePools } from '../media'
   import { machineHref, router } from '../router.svelte'
   import { session } from '../session.svelte'
@@ -70,6 +70,8 @@
     }
   }
   const admin = $derived(session.can('admin'))
+  const kinds = Object.keys(IMPORT_NAMES) as ImportKind[]
+  const by = (...ways: ImportWay[]) => kinds.filter((k) => ways.includes(importWay(k)))
 </script>
 
 <svelte:head><title>{t('Import · VirtoMir')}</title></svelte:head>
@@ -157,12 +159,13 @@
 
   <section class="ui-panel card">
     <h2><Server size={16} /> {t('Another platform')} <span class="fmt-pill">{t('experimental')}</span></h2>
-    <p class="hint">{t('Machines straight from Proxmox VE, XCP-ng or XenServer and Hyper-V, or from a VMware Workstation, Fusion or Player folder on this host: disks, processors, memory, firmware and network adapters.')}</p>
-    <div class="actions wrap">
-      {#each Object.entries(IMPORT_NAMES) as [kind, name] (kind)}
-        <a class="ui-btn" href={router.scoped(`/machines/import/${kind}`)} onclick={router.link}>{name}</a>
-      {/each}
-    </div>
+    <p class="hint">{t('Copies machines with their disks, processors, memory, firmware and network adapters. The originals are only read.')}</p>
+    {#each [{ title: t('Servers and clusters'), kinds: by('ssh', 'signin') }, { title: t('Desktop hypervisors'), kinds: by('folder') }, { title: t('Public clouds'), kinds: by('cloud') }] as g (g.title)}
+      <h3>{g.title}</h3>
+      <div class="platforms">
+        {#each g.kinds as kind (kind)}<a class="ui-btn sm" href={router.scoped(`/machines/import/${kind}`)} onclick={router.link}>{IMPORT_NAMES[kind]}</a>{/each}
+      </div>
+    {/each}
   </section>
 </div>
 
@@ -209,8 +212,15 @@
     gap: 8px;
     margin-top: auto;
   }
-  .wrap {
+  .platforms {
+    display: flex;
     flex-wrap: wrap;
+    gap: 8px;
+  }
+  .card h3 {
+    margin: 4px 0 0;
+    font-size: 12.5px;
+    color: var(--text-2);
   }
   .hint {
     margin: 0;

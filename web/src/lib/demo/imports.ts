@@ -1,7 +1,6 @@
-// The demo's Proxmox node, XCP-ng host, Hyper-V server and VMware folder, whatever address is
-// typed.
+// What the demo finds on every other platform, whatever address is typed, and its cloud account.
 
-import type { ImportableMachine, ImportKind, ImportRequest } from '../imports'
+import { type Cloud, CLOUD_NAMES, type ImportableMachine, type ImportKind, type ImportRequest, importWay } from '../imports'
 
 const GiB = 1024 ** 3
 const TPM = "Its TPM starts empty here: have BitLocker's recovery key at hand."
@@ -30,19 +29,53 @@ const SOURCES: Record<ImportKind, ImportableMachine[]> = {
     m('g-02', 'intranet', '', 2, 4, [60], 'LAN', { notes: [RESCUE] }),
     m('g-03', 'sql-01', 'windows', 8, 32, [120, 400], 'LAN (VLAN 30)', { uefi: true, blocked: 'It has checkpoints: delete them in Hyper-V Manager, which merges them into the disk.' }),
   ],
+  libvirt: [m('l-01', 'vme-app-01', 'linux', 4, 8, [80], 'bridge br-mgmt', { host: 'vme-node-1', uefi: true }), m('l-02', 'vme-db-01', 'linux', 8, 32, [40, 300], 'bridge br-mgmt', { host: 'vme-node-1', ...running })],
+  ovirt: [m('o-01', 'satellite', 'linux', 4, 16, [120], 'ovirtmgmt', { host: 'Default' }), m('o-02', 'crm', 'windows', 4, 16, [150], 'prod', { host: 'Default', uefi: true, notes: [RESCUE] })],
+  nutanix: [m('n-01', 'wsus', 'windows', 4, 8, [80, 400], 'vlan10', { host: 'PHX-01' }), m('n-02', 'elk', 'linux', 8, 32, [500], 'vlan10', { host: 'PHX-01', ...running })],
+  openstack: [m('s-01', 'runner', 'linux', 2, 4, [20], 'private', { host: 'nova' }), m('s-02', 'web-blue', 'linux', 2, 2, [20], 'private', { host: 'nova' })],
   vmx: [m('Dev PC/Dev PC.vmx', 'Dev PC', 'windows', 4, 8, [100], 'nat', { uefi: true })],
+  virtualbox: [m('lab/lab.vbox', 'lab', 'linux', 2, 4, [40], 'nat')],
+  parallels: [m('Windows 11.pvm', 'Windows 11', 'windows', 4, 8, [256], 'shared', { uefi: true, tpm: true, notes: [TPM] })],
+  utm: [m('Debian.utm', 'Debian', 'linux', 2, 4, [64], 'shared', { uefi: true })],
+  aws: [m('i-0a11', 'shop-web', 'linux', 2, 4, [30], 'subnet-0c1f', { host: 'eu-central-1a' }), m('i-0a12', 'shop-db', 'linux', 4, 16, [30, 200], 'subnet-0c1f', { host: 'eu-central-1a', ...running })],
+  azure: [m('az-01', 'erp', 'windows', 4, 16, [127, 256], 'prod / servers', { host: 'westeurope', uefi: true, tpm: true, notes: [TPM] })],
+  gcp: [m('gc-01', 'batch-1', 'linux', 4, 15, [50], 'default', { host: 'europe-west3-a', uefi: true })],
+  oci: [m('oc-01', 'app', 'linux', 2, 16, [47], 'public-subnet', { host: 'AD-1', uefi: true })],
 }
 
 const fail = (status: number, error: string) => ({ status, json: { error } })
 
+let clouds: Cloud[] = [{ name: 'Company AWS', kind: 'aws', region: 'eu-central-1', id: 'AKIAEXAMPLE', secret: '••••••••' }]
+
+/** Answers /api/v1/clouds…, undefined: no such call. */
+export function cloudsDemo(method: string, name: string | undefined, body: any): { status: number; json?: unknown } | undefined {
+  if (!name && method === 'GET') return { status: 200, json: { clouds } }
+  if (!name && method === 'PUT') {
+    if (!body?.name || !(body.kind in CLOUD_NAMES) || !body.secret) return fail(422, 'Fill in the secret.')
+    clouds = [...clouds.filter((c) => c.name !== body.name), { ...body, secret: '••••••••' }].sort((a, b) => a.name.localeCompare(b.name))
+    return { status: 200, json: { clouds, machines: SOURCES[body.kind as ImportKind].length } }
+  }
+  if (name && method === 'DELETE') {
+    if (!clouds.some((c) => c.name === name)) return fail(404, 'no such account')
+    clouds = clouds.filter((c) => c.name !== name)
+    return { status: 204 }
+  }
+  return undefined
+}
+export const cloudOf = (name: string) => clouds.find((c) => c.name === name)
+
 /** Answers /api/v1/imports/…; machine is what the import makes. */
 export function importsDemo(path: string, body: any): { status: number; json?: unknown; machine?: { name: string; vcpus: number; memoryMiB: number } } {
-  const all = SOURCES[body?.kind as ImportKind]
-  if (!all) return fail(422, `Machines come from proxmox, xen, hyperv or vmx, not "${body?.kind}".`)
-  if (!body.address) return fail(422, 'Fill in the address.')
+  if (path === 'bundles') return fail(422, 'The demo cannot take uploads; type a folder instead.')
+  const kind = body?.kind as ImportKind
+  const all = SOURCES[kind]
+  if (!all) return fail(422, `VirtoMir does not know the platform "${body?.kind}".`)
+  if (importWay(kind) === 'cloud') {
+    if (cloudOf(body.account)?.kind !== kind) return fail(422, 'Choose a cloud account.')
+  } else if (!body.address) return fail(422, 'Fill in the address.')
   if (path === 'inventory') {
     const fingerprint = '3A:5F:0C:91:77:E2:4B:D8:16:AA:30:C4:59:8E:F1:02:6D:B7:43:9C:E5:28:71:0F:BE:94:5A:D3:67:12:88:CB'
-    if (body.kind === 'xen' && body.fingerprint !== fingerprint) return { status: 200, json: { machines: [], fingerprint } }
+    if (importWay(kind) === 'signin' && kind !== 'openstack' && body.fingerprint !== fingerprint) return { status: 200, json: { machines: [], fingerprint } }
     return { status: 200, json: { machines: all } }
   }
   const r = body as ImportRequest

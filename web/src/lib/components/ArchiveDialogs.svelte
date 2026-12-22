@@ -1,16 +1,19 @@
 <script lang="ts" module>
-  export type ArchiveDialog = 'export' | 'copy' | null
+  export type ArchiveDialog = 'export' | 'copy' | 'cloud' | null
 </script>
 
 <script lang="ts">
-  // A machine leaves this host: as one file, or straight to another VirtoMir installation.
+  // A machine leaves this host: as one file, straight to another VirtoMir installation, or to
+  // a public cloud.
   import { untrack } from 'svelte'
   import { errorText } from '../api'
   import { archiveProblem, archives, ARCHIVE_EXT, freeName, matchNetwork, SECRET, type ArchiveOptions, type ArchiveTargets, type Remote } from '../archives'
   import { formatBytes } from '../format'
   import { t } from '../i18n.svelte'
+  import { imports } from '../imports'
   import { track } from '../jobs'
   import ArchiveOptionsForm from './ArchiveOptions.svelte'
+  import CloudAccounts from './CloudAccounts.svelte'
   import ConfirmButton from './ConfirmButton.svelte'
   import Dialog from './Dialog.svelte'
 
@@ -123,6 +126,13 @@
     track(await archives.copyTo(uuid, remote, $state.snapshot(options)), { success: t('{name} is on {place}', { name: options.name, place: remote }) })
     onclose()
   }
+
+  // ---- To a cloud ------------------------------------------------------------------------
+  let account = $state('')
+  async function doCloud() {
+    track(await imports.copyToCloud(uuid, account), { success: t('{name} is on {place}', { name, place: account }) })
+    onclose()
+  }
 </script>
 
 <Dialog open={which === 'export'} title={t('Export {name}', { name })} subtitle={t('Disks, firmware settings, TPM and definition in one file')} {onclose}>
@@ -192,6 +202,22 @@
       <button class="ui-btn ghost" onclick={onclose}>{t('Cancel')}</button>
       <button class="ui-btn primary" form="archive-copy" disabled={busy || !there || !!problem} title={problem}>{t('Copy')}</button>
     {/if}
+  {/snippet}
+</Dialog>
+
+<Dialog open={which === 'cloud'} title={t('Copy {name} to a cloud', { name })} subtitle={t('As an image, from which you start an instance there')} width={560} {onclose}>
+  <div class="form">
+    {#if which === 'cloud'}<CloudAccounts bind:account />{/if}
+    <ul class="facts">
+      <li>{active ? t('It keeps running: the disks are copied as they are at this moment, and the copy starts as after a power cut.') : t('The machine stays as it is; it cannot be started until the copy is made.')}</li>
+      <li>{t('The cloud’s network and disk drivers have to be in the machine already: current Linux distributions have them, Windows needs those of the cloud first.')}</li>
+      <li>{t('The cloud charges for the image and for what passes through on the way.')}</li>
+    </ul>
+    {#if error}<div class="ui-error-box">{error}</div>{/if}
+  </div>
+  {#snippet footer()}
+    <button class="ui-btn ghost" onclick={onclose}>{t('Cancel')}</button>
+    <button class="ui-btn primary" disabled={busy || !account} title={account ? '' : t('Choose an account, or add one.')} onclick={() => run(doCloud)}>{t('Copy')}</button>
   {/snippet}
 </Dialog>
 

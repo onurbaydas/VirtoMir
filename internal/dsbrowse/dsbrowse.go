@@ -132,10 +132,10 @@ func reserve(total uint64) uint64 {
 	return min(total/50, 2<<30)
 }
 
-// room refuses a file of need bytes (0: unknown, only the reserve is checked) that would not
+// Room refuses a file of need bytes (0: unknown, only the reserve is checked) that would not
 // fit in the pool at root with the reserve left. A pool whose room cannot be read is not
 // refused: the write itself fails when it is full.
-func room(root string, need int64) error {
+func Room(root string, need int64) error {
 	free, total, err := freeSpace(root)
 	if err != nil {
 		return nil
@@ -369,7 +369,7 @@ func Upload(root, rel string, src io.Reader, size int64) (int64, error) {
 	if _, err := r.Lstat(rel); err == nil {
 		return 0, fmt.Errorf("%w: %s already exists", ErrInvalid, rel)
 	}
-	if err := room(root, size); err != nil {
+	if err := Room(root, size); err != nil {
 		return 0, err
 	}
 	part := path.Join(path.Dir(rel), "."+path.Base(rel)+".part")
@@ -377,7 +377,7 @@ func Upload(root, rel string, src io.Reader, size int64) (int64, error) {
 	if err != nil {
 		return 0, partError(err, part, path.Dir(rel))
 	}
-	n, err := sparseCopy(context.Background(), f, src, -1, nil, func() error { return room(root, 0) })
+	n, err := sparseCopy(context.Background(), f, src, -1, nil, func() error { return Room(root, 0) })
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -433,7 +433,7 @@ func Copy(ctx context.Context, srcRoot, src, dstRoot, dst string, move bool, use
 	if sys, ok := st.Sys().(*syscall.Stat_t); ok && sys.Blocks*512 < need {
 		need = sys.Blocks * 512 // a thin image stays thin
 	}
-	if err := room(dstRoot, need); err != nil {
+	if err := Room(dstRoot, need); err != nil {
 		return err
 	}
 	part := path.Join(path.Dir(dst), "."+path.Base(dst)+".part")
@@ -441,7 +441,7 @@ func Copy(ctx context.Context, srcRoot, src, dstRoot, dst string, move bool, use
 	if err != nil {
 		return partError(err, part, path.Dir(dst))
 	}
-	_, err = sparseCopy(ctx, out, in, st.Size(), report, func() error { return room(dstRoot, 0) })
+	_, err = sparseCopy(ctx, out, in, st.Size(), report, func() error { return Room(dstRoot, 0) })
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}

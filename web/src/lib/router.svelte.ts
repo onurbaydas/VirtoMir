@@ -4,6 +4,8 @@
 // In a cluster, "/hosts/<id>" in front of any page shows it for that member (ADR-0020); without
 // the prefix the page is about the host the browser is connected to.
 
+import { isImportKind, type ImportKind } from './imports'
+
 export type Route =
   | { name: 'overview' }
   | { name: 'machines' }
@@ -11,7 +13,7 @@ export type Route =
   | { name: 'new' }
   | { name: 'import' }
   | { name: 'vmware-import' }
-  | { name: 'platform-import'; kind: 'proxmox' | 'xen' | 'hyperv' | 'vmx' }
+  | { name: 'platform-import'; kind: ImportKind }
   | { name: 'containers'; tab: string }
   | { name: 'container'; engine: string; id: string; tab: string }
   | { name: 'hypervisors'; tab: string }
@@ -49,8 +51,8 @@ function parse(path: string, hash: string): Route {
   if (path === '/machines') return { name: 'machines' }
   if (path === '/machines/new') return { name: 'new' }
   if (path === '/machines/import') return { name: 'import' }
-  const from = /^\/machines\/import\/(proxmox|xen|hyperv|vmx)$/.exec(path)
-  if (from) return { name: 'platform-import', kind: from[1] as 'proxmox' | 'xen' | 'hyperv' | 'vmx' }
+  const from = /^\/machines\/import\/([a-z]+)$/.exec(path)
+  if (from && isImportKind(from[1])) return { name: 'platform-import', kind: from[1] }
   if (path === '/machines/import/vmware' || path === '/machines/vmware-import') return { name: 'vmware-import' }
   if (path === '/storage') return { name: 'storage', pool: decodeURIComponent(hash.replace(/^#/, '')) }
   if (path === '/containers') return { name: 'containers', tab: hash.replace(/^#/, '') }

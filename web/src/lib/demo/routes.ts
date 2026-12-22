@@ -30,7 +30,7 @@ import type { K8sCluster, K8sNode } from '../k8s'
 import type { BMHost } from '../baremetal'
 import { containersDemo, engineInstalled, enginesDemo, enginesOf } from './containers'
 import { archivesDemo } from './archives'
-import { importsDemo } from './imports'
+import { cloudOf, cloudsDemo, importsDemo } from './imports'
 import { hypervisorsDemo, hypervisorsOf } from './hypervisors'
 import * as w from './world'
 
@@ -1721,6 +1721,17 @@ export function handle(method: string, url: URL, body: any): Reply {
     const m = a.machine
     if (w.machines.some((x) => x.host === host.id && x.name === m.name)) return json({ error: `A machine named ${m.name} already exists.` }, 409)
     return json(job('import', `Import ${m.name}`, 4000, () => addMachine(host.id, m).uuid), a.status)
+  }
+  if (parts[0] === 'clouds') {
+    const a = cloudsDemo(method, parts[1] === undefined ? undefined : decodeURIComponent(parts[1]), body)
+    return a ? json(a.json, a.status) : notFound()
+  }
+  if (parts[0] === 'domains' && parts[2] === 'copy-to-cloud') {
+    const from = w.machines.find((x) => x.uuid === parts[1])
+    if (!from) return notFound()
+    const to = cloudOf(body?.account)
+    if (!to) return json({ error: 'Choose a cloud account.' }, 422)
+    return json(job('copy', `Copy ${from.name} to ${to.name}`, 6000, () => `Image ${from.name}-20261222`), 202)
   }
   if (parts[0] === 'hypervisors') {
     const a = hypervisorsDemo(hypervisorsOf(host.id, host.id === w.SELF.id), method, parts.slice(1), body, { memoryMiB: Math.floor((host.info.memoryKiB ?? 0) / 1024), cpus: host.info.cpus ?? 0 })

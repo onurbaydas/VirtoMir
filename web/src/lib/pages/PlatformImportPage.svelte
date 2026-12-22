@@ -1,11 +1,11 @@
 <script lang="ts">
-  // Machines from Proxmox VE, XCP-ng and XenServer, Hyper-V or a VMware Workstation folder:
-  // where they are, which ones, and what their networks become here (ADR-0085).
+  // Machines from another platform, a desktop hypervisor's folder or a public cloud: where they are, which ones, and what their networks become here (ADR-0085).
   import '../deck.css'
   import ArrowLeft from '@lucide/svelte/icons/arrow-left'
+  import CloudAccounts from '../components/CloudAccounts.svelte'
   import { api, errorText, type Pool } from '../api'
   import { ent } from '../enterprise'
-  import { diskBytes, guessNetwork, IMPORT_NAMES, importName, imports, networksOf, type ImportableMachine, type ImportConnection, type ImportKind, type ImportRequest } from '../imports'
+  import { addFingerprint, diskBytes, guessNetwork, IMPORT_NAMES, importName, imports, importWay, networksOf, type CloudKind, type ImportableMachine, type ImportConnection, type ImportKind, type ImportRequest } from '../imports'
   import { formatBytes } from '../format'
   import { t } from '../i18n.svelte'
   import { track } from '../jobs'
@@ -17,19 +17,39 @@
 
   let { kind }: { kind: ImportKind } = $props()
   let admin = $derived(session.can('admin'))
+  const way = $derived(importWay(kind))
+  // What people see of a source of each kind.
+  const ADDRESS: Partial<Record<ImportKind, string>> = {
+    proxmox: 'root@pve-01.example.com', hyperv: 'Administrator@hyperv-01.example.com', libvirt: 'root@kvm-01.example.com',
+    xen: 'xcp-01.example.com', ovirt: 'engine.example.com', nutanix: 'prism.example.com:9440', openstack: 'https://cloud.example.com:5000/v3',
+    vmx: '/srv/vmware', virtualbox: '/srv/VirtualBox VMs', parallels: '/srv/parallels', utm: '/srv/utm',
+  }
+  const PACK: Partial<Record<ImportKind, string>> = { vmx: '.vmwarevm', parallels: '.pvm', utm: '.utm' }
 
   // ---- 1: the source --------------------------------------------------------------------
   let address = $state('')
-  let username = $state('root')
+  // svelte-ignore state_referenced_locally
+  let username = $state(({ xen: 'root', ovirt: 'admin@internal', nutanix: 'admin' } as Partial<Record<ImportKind, string>>)[kind] ?? '')
   let password = $state('')
+  let region = $state('')
+  let account = $state('')
   let fingerprint = $state('')
   let trusted = $state('')
   let reading = $state(false)
   let error = $state('')
-  let conn = $derived<ImportConnection>({ kind, address: address.trim(), ...(kind === 'xen' ? { username: username.trim(), password, fingerprint: trusted } : {}) })
+  let conn = $derived<ImportConnection>(
+    way === 'cloud' ? { kind, address: '', account }
+    : {
+        kind,
+        address: address.trim(),
+        ...(way === 'signin' ? { username: username.trim(), password, fingerprint: trusted } : {}),
+        ...(kind === 'openstack' && region.trim() ? { region: region.trim() } : {}),
+      },
+  )
   let problem = $derived(
-    !address.trim() ? t('Fill in the address.')
-    : kind === 'xen' && (!username.trim() || !password) ? t('Fill in the user and the password.') : '',
+    way === 'cloud' ? (account ? '' : t('Choose an account, or add one.'))
+    : !address.trim() ? t('Fill in the address.')
+    : way === 'signin' && (!username.trim() || !password) ? t('Fill in the user and the password.') : '',
   )
   let found = $state<ImportableMachine[] | null>(null)
   // What was read belongs to the source it was read from.
@@ -37,7 +57,7 @@
 
   async function read(trust = '') {
     if (problem || reading) return
-    if (trust) trusted = trust
+    if (trust) trusted = addFingerprint(trusted, trust)
     reading = true
     error = ''
     fingerprint = ''
@@ -46,7 +66,6 @@
       const r = await imports.inventory(c)
       if (r.fingerprint) {
         fingerprint = r.fingerprint
-        trusted = ''
         return
       }
       found = r.machines
@@ -60,6 +79,26 @@
       reading = false
     }
   }
+  // ---- A folder sent from this computer ---------------------------------------------------
+  let sent = $state<number | null>(null)
+  let abort: AbortController | null = null
+  async function upload(file: File | undefined) {
+    if (!file || sent !== null) return
+    error = ''
+    sent = 0
+    abort = new AbortController()
+    try {
+      address = await imports.upload(file, pool, (f) => (sent = f), abort.signal)
+      sent = null
+      await read()
+    } catch (e) {
+      error = errorText(e)
+    } finally {
+      sent = null
+      abort = null
+    }
+  }
+
   function another() {
     found = null
     readFrom = null
@@ -148,20 +187,33 @@
     <section class="ui-panel card">
       <h3>{t('Where they are')}</h3>
       <form class="deck-form source" onsubmit={(e) => (e.preventDefault(), void read())}>
-        {#if kind === 'vmx'}
-          <label class="ui-field"><span class="label">{t('Folder on this host')}</span><input class="ui-input mono" bind:value={address} placeholder="/srv/vmware" autocapitalize="off" spellcheck="false" />
+        {#if way === 'cloud'}
+          <CloudAccounts kind={kind as CloudKind} bind:account />
+        {:else if way === 'folder'}
+          <label class="ui-field"><span class="label">{t('Send it from this computer')}</span>
+            <input class="ui-input" type="file" accept=".zip,.tar,.tgz,.gz,.zst" disabled={!admin || !pool || sent !== null || reading} onchange={(e) => void upload(e.currentTarget.files?.[0])} />
+            <span class="hint">{PACK[kind] ? t('Shut the machine down, then pack its folder ({ext} on a Mac: right-click, Compress) as a zip or tar.', { ext: PACK[kind] ?? '' }) : t('Shut the machine down, then pack its folder as a zip or tar.')} {t('It goes to pool {pool}, and is deleted once it is imported, or after a day.', { pool: pool || '–' })}</span></label>
+          {#if sent !== null}
+            <div class="sending"><progress value={sent} max="1"></progress><span class="hint">{sent < 1 ? t('Uploading… {pct} %', { pct: Math.round(sent * 100) }) : t('Unpacking…')}</span>{#if sent < 1}<button type="button" class="ui-btn sm ghost" onclick={() => abort?.abort()}>{t('Cancel')}</button>{/if}</div>
+          {/if}
+          <label class="ui-field"><span class="label">{t('Or a folder on this host')}</span><input class="ui-input mono" bind:value={address} placeholder={ADDRESS[kind]} autocapitalize="off" spellcheck="false" />
             <span class="hint">{t('Copy the machines’ folders there first, or mount the share they are on. Split disks and snapshots are fine.')}</span></label>
-        {:else if kind === 'xen'}
-          <label class="ui-field"><span class="label">{t('Address')}</span><input class="ui-input mono" bind:value={address} placeholder="xcp-01.example.com" autocapitalize="off" spellcheck="false" />
-            <span class="hint">{t('The host itself, or the master of its pool; not Xen Orchestra.')}</span></label>
+        {:else if way === 'signin'}
+          <label class="ui-field"><span class="label">{t('Address')}</span><input class="ui-input mono" bind:value={address} oninput={() => ((trusted = ''), (fingerprint = ''))} placeholder={ADDRESS[kind]} autocapitalize="off" spellcheck="false" />
+            <span class="hint">{kind === 'xen' ? t('The host itself, or the master of its pool; not Xen Orchestra.')
+              : kind === 'ovirt' ? t('The engine, not one of its hosts.')
+              : kind === 'nutanix' ? t('Prism Central, or Prism Element of the cluster.')
+              : t('The Identity address (auth_url), as in the openrc file Horizon offers under API Access.')}</span></label>
           <div class="row">
-            <label class="ui-field"><span class="label">{t('User')}</span><input class="ui-input" bind:value={username} autocapitalize="off" spellcheck="false" autocomplete="off" /></label>
-            <label class="ui-field"><span class="label">{t('Password')}</span><input class="ui-input" type="password" bind:value={password} autocomplete="off" /><span class="hint">{t('It is not kept.')}</span></label>
+            <label class="ui-field"><span class="label">{kind === 'openstack' ? t('Application credential ID') : t('User')}</span><input class="ui-input" bind:value={username} autocapitalize="off" spellcheck="false" autocomplete="off" />{#if kind === 'openstack'}<span class="hint">{t('Horizon makes one under Identity → Application Credentials.')}</span>{/if}</label>
+            <label class="ui-field"><span class="label">{kind === 'openstack' ? t('Its secret') : t('Password')}</span><input class="ui-input" type="password" bind:value={password} autocomplete="off" /><span class="hint">{t('It is not kept.')}</span></label>
           </div>
+          {#if kind === 'openstack'}<label class="ui-field"><span class="label">{t('Region')} <span class="opt">{t('(optional)')}</span></span><input class="ui-input mono" bind:value={region} autocapitalize="off" spellcheck="false" /><span class="hint">{t('Only when the cloud has several.')}</span></label>{/if}
         {:else}
-          <label class="ui-field"><span class="label">{t('Address')}</span><input class="ui-input mono" bind:value={address} placeholder={kind === 'proxmox' ? 'root@pve-01.example.com' : 'Administrator@hyperv-01.example.com'} autocapitalize="off" spellcheck="false" />
+          <label class="ui-field"><span class="label">{t('Address')}</span><input class="ui-input mono" bind:value={address} placeholder={ADDRESS[kind]} autocapitalize="off" spellcheck="false" />
             <span class="hint">{t('This host’s root signs in with its SSH key, so that key has to be in the other host’s authorized_keys, and the host has to be known (ssh-copy-id does both).')}
-              {#if kind === 'hyperv'}{t('On Windows that is C:\\ProgramData\\ssh\\administrators_authorized_keys, and the OpenSSH Server feature has to run.')}{/if}</span></label>
+              {#if kind === 'hyperv'}{t('On Windows that is C:\\ProgramData\\ssh\\administrators_authorized_keys, and the OpenSSH Server feature has to run.')}{/if}
+              {#if kind === 'libvirt'}{t('This is also the way for HPE VM Essentials: name the host its machines are on.')}{/if}</span></label>
         {/if}
         {#if fingerprint}
           <div class="trust">
@@ -176,7 +228,7 @@
     </section>
   {:else}
     <section class="ui-panel card">
-      <header class="card-head"><h3>{readFrom?.address}</h3><button class="ui-btn sm ghost" onclick={another}>{t('Another source')}</button></header>
+      <header class="card-head"><h3>{readFrom?.account || readFrom?.address}</h3><button class="ui-btn sm ghost" onclick={another}>{t('Another source')}</button></header>
       <table class="t">
         <thead><tr><th></th><th>{t('Machine')}</th><th>{t('CPUs')}</th><th>{t('Memory')}</th><th>{t('Disks')}</th><th>{t('Name here')}</th><th>{t('System')}</th></tr></thead>
         <tbody>
@@ -237,6 +289,19 @@
   }
   .trust code {
     overflow-wrap: anywhere;
+  }
+  .sending {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .sending progress {
+    flex: 1;
+    accent-color: var(--accent);
+  }
+  .opt {
+    color: var(--text-3);
+    font-weight: 400;
   }
   .off strong {
     color: var(--text-3);

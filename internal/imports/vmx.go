@@ -23,7 +23,11 @@ import (
 	"github.com/onurbaydas/virtomir/internal/virt"
 )
 
-type vmxFolder struct{ root string }
+// vmxFolder is a folder with machines of desktop hypervisors; desktop.go has the other ones.
+type vmxFolder struct {
+	root  string
+	plans map[string]plan
+}
 
 func (v *vmxFolder) close() {}
 
@@ -38,7 +42,7 @@ func openVMX(dir string) (source, error) {
 	if st, err := os.Stat(root); err != nil || !st.IsDir() {
 		return nil, invalidf("%s is not a folder.", dir)
 	}
-	return &vmxFolder{root}, nil
+	return &vmxFolder{root: root}, nil
 }
 
 func (v *vmxFolder) list(ctx context.Context) ([]Machine, error) {
@@ -55,17 +59,19 @@ func (v *vmxFolder) list(ctx context.Context) ([]Machine, error) {
 			return nil // a folder that cannot be read hides nothing else
 		}
 		rel, _ := filepath.Rel(v.root, p)
+		if m, bundle, err := v.machineAt(p, d); err == nil {
+			m.ID = rel
+			ms = append(ms, m)
+			if bundle {
+				return fs.SkipDir
+			}
+			return nil
+		}
 		if d.IsDir() {
 			if strings.Count(rel, "/") >= 4 {
 				return fs.SkipDir
 			}
 			return nil
-		}
-		if strings.EqualFold(filepath.Ext(p), ".vmx") && d.Type().IsRegular() {
-			if m, err := readVMX(p); err == nil {
-				m.ID = rel
-				ms = append(ms, m)
-			}
 		}
 		return nil
 	})
@@ -327,7 +333,10 @@ func checkOpened(ctx context.Context, path, dir string) error {
 	return nil
 }
 
-func (v *vmxFolder) fetch(ctx context.Context, ref, _ string, _ func(string)) (virt.ImportSource, error) {
+func (v *vmxFolder) fetch(ctx context.Context, ref, dir string, report func(string)) (virt.ImportSource, error) {
+	if p := v.plans[ref]; p != nil {
+		return p(ctx, dir, report)
+	}
 	// Again, right before it is read: ref comes from the list a moment ago.
 	if _, err := checkVMDK(ref, filepath.Dir(ref), 0); err != nil {
 		return virt.ImportSource{}, err

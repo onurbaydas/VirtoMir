@@ -41,6 +41,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/hostnet"
 	"github.com/onurbaydas/virtomir/internal/hypervisors"
 	"github.com/onurbaydas/virtomir/internal/images"
+	"github.com/onurbaydas/virtomir/internal/imports"
 	"github.com/onurbaydas/virtomir/internal/insights"
 	"github.com/onurbaydas/virtomir/internal/jobs"
 	"github.com/onurbaydas/virtomir/internal/k8s"
@@ -524,6 +525,9 @@ func run(c config, log *slog.Logger) error {
 	remoteStore, err := remotes.Open(filepath.Join(c.stateDir, "remotes.json"))
 	logStoreErr(log, "other installations", err)
 	opts.Remotes = remoteStore
+	clouds, err := imports.OpenAccounts(filepath.Join(c.stateDir, "clouds.enc"))
+	logStoreErr(log, "cloud accounts", err)
+	opts.Clouds = clouds
 	opts.Images = images.Catalog{Extra: c.imageCatalog}
 	apiServer := api.NewServer(opts)
 	if c.otelEndpoint != "" {

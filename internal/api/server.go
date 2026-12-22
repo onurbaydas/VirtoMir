@@ -39,6 +39,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/hostsetup"
 	"github.com/onurbaydas/virtomir/internal/hypervisors"
 	"github.com/onurbaydas/virtomir/internal/images"
+	"github.com/onurbaydas/virtomir/internal/imports"
 	"github.com/onurbaydas/virtomir/internal/insights"
 	"github.com/onurbaydas/virtomir/internal/jobs"
 	"github.com/onurbaydas/virtomir/internal/k8s"
@@ -270,6 +271,8 @@ type Options struct {
 	GuestExecOff bool
 	// Remotes are other installations machines can be copied to; nil: none can be set up.
 	Remotes *remotes.Store
+	// Clouds are the public cloud accounts; nil: none can be set up.
+	Clouds *imports.Accounts
 	// Images is the catalogue of cloud images new machines can start from (-image-catalog).
 	Images images.Catalog
 }
@@ -321,6 +324,7 @@ type Server struct {
 	stateDir        string
 	hostnet         *hostnet.Manager
 	offsite         *offsite.Store
+	clouds          *imports.Accounts
 	importSlots     chan struct{} // one for each machine copied at the same time
 	vmwareStore     ConnectionStorer
 	vmwareWaves     WaveRunner
@@ -420,7 +424,7 @@ func NewServer(o Options) *Server {
 	if cs == nil {
 		cs = compliance.NewScanner(nil)
 	}
-	s := &Server{guestExecOff: o.GuestExecOff, images: o.Images, remotes: o.Remotes, backend: o.Backend, live: o.Live, jobs: o.Jobs, auth: o.Auth, ui: o.UI, version: o.Version, log: o.Log,
+	s := &Server{guestExecOff: o.GuestExecOff, images: o.Images, remotes: o.Remotes, clouds: o.Clouds, backend: o.Backend, live: o.Live, jobs: o.Jobs, auth: o.Auth, ui: o.UI, version: o.Version, log: o.Log,
 		history: o.History, tokens: o.Tokens, activity: o.Activity, alerts: o.Alerts, schedules: o.Schedules, fipsInfo: o.FIPSInfo,
 		complianceScanner: cs,
 		cluster:           o.Cluster, fingerprint: o.Fingerprint, hostName: o.HostName, listenPort: o.ListenPort,
@@ -522,6 +526,7 @@ func (s *Server) Handler() http.Handler {
 	s.backupSessionRoutes(mux)
 	s.vmwareRoutes(mux)
 	s.platformImportRoutes(mux)
+	s.cloudRoutes(mux)
 	s.hostdevRoutes(mux)
 	s.extraDeviceRoutes(mux)
 	s.hostSetupRoutes(mux)

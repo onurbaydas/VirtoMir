@@ -1,6 +1,6 @@
 package api
 
-// Machines from Proxmox VE, XCP-ng and XenServer, Hyper-V and VMware Workstation folders
+// Machines from Proxmox VE, XCP-ng and XenServer, Hyper-V and the others of internal/imports
 // (ADR-0085). Admins only: the default of requiredRole for a POST.
 
 import (
@@ -33,6 +33,10 @@ func (s *Server) importsError(w http.ResponseWriter, err error) {
 func (s *Server) importInventory(w http.ResponseWriter, r *http.Request) {
 	var c imports.Connection
 	if !s.decode(w, r, &c) {
+		return
+	}
+	if err := s.withCloud(&c); err != nil {
+		s.writeError(w, err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
@@ -72,6 +76,10 @@ func (s *Server) importMachine(w http.ResponseWriter, r *http.Request) {
 		s.importsError(w, err)
 		return
 	}
+	if err := s.withCloud(&req.Connection); err != nil {
+		s.writeError(w, err)
+		return
+	}
 	job := s.jobs.Start("import", "Import "+req.Name, func(ctx context.Context, report func(string)) (string, error) {
 		report("Waiting for the copies before it…")
 		select {
@@ -80,7 +88,9 @@ func (s *Server) importMachine(w http.ResponseWriter, r *http.Request) {
 		case <-ctx.Done():
 			return "", ctx.Err()
 		}
+		done := s.useBundle(ctx, req.Connection)
 		uuid, err := imports.Import(ctx, to, req, report)
+		done(err == nil)
 		if err == nil {
 			s.recordOwner(r, uuid)
 			s.live.Refresh()

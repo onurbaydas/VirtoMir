@@ -1,5 +1,6 @@
 // Package imports brings machines over from other hypervisors (ADR-0085): Proxmox VE, XCP-ng and
-// XenServer, Hyper-V, and the folders of VMware Workstation, Fusion and Player. A Source lists
+// XenServer, Hyper-V, oVirt, Nutanix, OpenStack, any KVM host with libvirt, and the folders of
+// VMware Workstation, VirtualBox, Parallels and UTM. A Source lists
 // what is there and makes one disk after the other readable; internal/virt writes them to a pool
 // and defines the machine. The source is only read, and a machine has to be off for it.
 //
@@ -24,10 +25,17 @@ import (
 
 // The kinds of source.
 const (
-	Proxmox = "proxmox"
-	Xen     = "xen"    // XCP-ng, XenServer, Citrix Hypervisor
-	HyperV  = "hyperv" // Windows Server, Azure Local, Windows with Hyper-V
-	VMX     = "vmx"    // a folder with .vmx files on this host
+	Proxmox   = "proxmox"
+	Xen       = "xen"        // XCP-ng, XenServer, Citrix Hypervisor
+	HyperV    = "hyperv"     // Windows Server, Azure Local, Windows with Hyper-V
+	VMX       = "vmx"        // a folder on this host with machines of VMware Workstation …
+	VBox      = "virtualbox" // … or of these; every one of the four finds all of them
+	PVM       = "parallels"
+	UTM       = "utm"
+	KVM       = "libvirt" // any host with libvirt, over SSH: HPE VM Essentials, virt-manager …
+	OVirt     = "ovirt"   // also Red Hat Virtualization and Oracle Linux Virtualization Manager
+	Nutanix   = "nutanix"
+	OpenStack = "openstack"
 )
 
 // ErrInvalid marks input to correct, ErrSource a source that does not answer as it should.
@@ -61,10 +69,14 @@ func (e *UntrustedCert) Error() string {
 type Connection struct {
 	Kind string `json:"kind"`
 	// Address: user@host[:port] for Proxmox and Hyper-V (over SSH, with root's key), a host name
-	// for XCP-ng, a folder for VMware files.
-	Address     string `json:"address"`
-	Username    string `json:"username,omitempty"`
-	Password    string `json:"password,omitempty"`
+	// for XCP-ng, oVirt and Prism, the auth_url for OpenStack, a folder for desktop hypervisors.
+	Address  string `json:"address"`
+	Username string `json:"username,omitempty"`
+	Password string `json:"password,omitempty"`
+	Region   string `json:"region,omitempty"` // OpenStack, when the cloud has several
+	// Account is the name of a public cloud account saved on this host; the caller puts it in Cloud.
+	Account     string `json:"account,omitempty"`
+	Cloud       *Cloud `json:"-"`
 	Fingerprint string `json:"fingerprint,omitempty"`
 }
 
@@ -138,10 +150,21 @@ func open(ctx context.Context, c Connection) (source, error) {
 		return &hyperV{address: c.Address, run: run}, nil
 	case Xen:
 		return dialXAPI(ctx, c)
-	case VMX:
+	case VMX, VBox, PVM, UTM:
 		return openVMX(c.Address)
+	case KVM:
+		return openLibvirt(c.Address, run)
+	case OVirt:
+		return dialOVirt(ctx, c)
+	case Nutanix:
+		return dialNutanix(ctx, c)
+	case OpenStack:
+		return dialOpenStack(ctx, c)
 	}
-	return nil, invalidf("Machines come from proxmox, xen, hyperv or vmx, not %q.", c.Kind)
+	if c.Cloud != nil && c.Cloud.Kind == c.Kind {
+		return c.Cloud.open()
+	}
+	return nil, invalidf("VirtoMir does not know the platform %q.", c.Kind)
 }
 
 // List reads what the source has.

@@ -34,6 +34,7 @@
   import Dialog from '../components/Dialog.svelte'
   import ArchiveDialogs, { type ArchiveDialog } from '../components/ArchiveDialogs.svelte'
   import FileDown from '@lucide/svelte/icons/file-down'
+  import CloudUpload from '@lucide/svelte/icons/cloud-upload'
   import Send from '@lucide/svelte/icons/send'
   import ManageDialogs, { type ManageDialog } from '../components/ManageDialogs.svelte'
   import ChangesPanel from '../components/ChangesPanel.svelte'
@@ -158,6 +159,7 @@
       items.push(
         { label: t('Export…'), icon: FileDown, run: () => (archiveDlg = 'export'), disabled: admin },
         { label: t('Copy to another VirtoMir…'), icon: Send, run: () => (archiveDlg = 'copy'), disabled: admin },
+        { label: t('Copy to a cloud…'), icon: CloudUpload, run: () => (archiveDlg = 'cloud'), disabled: admin },
         dom?.template
           ? { label: t('Turn into a normal machine'), icon: LayoutTemplate, run: () => void setTemplate(false), disabled: admin }
           : { label: t('Make template…'), icon: LayoutTemplate, run: () => (dlg = 'template'), disabled: admin },

@@ -272,7 +272,7 @@ func TestVMX(t *testing.T) {
 	if m.Name != "Old PC" || m.OS != "windows" || !m.UEFI || m.Blocked != "" || m.Disks[0].CapacityBytes != 1<<20 || m.NICs[0] != (NIC{"nat", "00:0c:29:01:02:03", false}) {
 		t.Fatalf("%+v", m)
 	}
-	src, err := (&vmxFolder{root}).fetch(ctx, m.Disks[0].ref, "", nil)
+	src, err := (&vmxFolder{root: root}).fetch(ctx, m.Disks[0].ref, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +293,7 @@ func TestVMX(t *testing.T) {
 	} {
 		p := filepath.Join(dir, name+".vmdk")
 		write(t, p, text)
-		if _, err := (&vmxFolder{root}).fetch(ctx, p, "", nil); !errors.Is(err, ErrInvalid) {
+		if _, err := (&vmxFolder{root: root}).fetch(ctx, p, "", nil); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 		if err := checkOpened(ctx, p, dir); err == nil {
