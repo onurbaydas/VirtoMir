@@ -3,11 +3,12 @@
   // "Add image": an installer ISO or a disk image into a storage pool, either uploaded from
   // this computer (the upload keeps going on other pages, see uploads.svelte.ts) or fetched
   // by the host from a URL, so nothing passes through the browser; with a SHA-256 checksum a
-  // corrupt or tampered download is deleted again.
+  // corrupt or tampered download is deleted again. Official cloud images are picked by name.
   import Dialog from './Dialog.svelte'
   import Download from '@lucide/svelte/icons/download'
+  import Library from '@lucide/svelte/icons/library'
   import Upload from '@lucide/svelte/icons/upload'
-  import { api, errorText, type Pool } from '../api'
+  import { api, CATALOG, errorText, type CatalogImage, type Pool } from '../api'
   import { ent } from '../enterprise'
   import { formatBytes } from '../format'
   import { track } from '../jobs'
@@ -21,7 +22,9 @@
     onsuccess,
   }: { open: boolean; poolName: string; mode?: 'file' | 'url'; onclose: () => void; onsuccess: () => void } = $props()
 
-  let mode = $state<'file' | 'url'>('file')
+  let mode = $state<'file' | 'url' | 'catalog'>('file')
+  let catalog = $state<CatalogImage[]>([])
+  let image = $state('')
   let pools = $state<Pool[]>([])
   let pool = $state('')
   let url = $state('')
@@ -36,6 +39,13 @@
     error = ''
     mode = initialMode
     file = null
+    void api
+      .catalogImages()
+      .then((r) => {
+        catalog = r.images
+        image ||= catalog[0]?.id ?? ''
+      })
+      .catch(() => {}) // the other two ways still work
     void api
       .pools()
       .then((p) => {
@@ -66,8 +76,9 @@
     busy = true
     error = ''
     try {
-      const job = await ent.download(pool, url.trim(), name.trim(), sha256.trim())
-      track(job, { success: t('{name} is in {pool}', { name, pool }), onSuccess: onsuccess })
+      const picked = mode === 'catalog' ? catalog.find((i) => i.id === image) : undefined
+      const job = picked ? await ent.download(pool, CATALOG + picked.id, picked.name, '') : await ent.download(pool, url.trim(), name.trim(), sha256.trim())
+      track(job, { success: t('{name} is in {pool}', { name: picked?.name ?? name, pool }), onSuccess: onsuccess })
       onclose()
       url = ''
       sha256 = ''
@@ -99,6 +110,7 @@
     <div class="seg" role="radiogroup" aria-label={t('Where the image comes from')}>
       <label class:on={mode === 'file'}><input type="radio" bind:group={mode} value="file" /> <Upload size={14} /> {t('From this computer')}</label>
       <label class:on={mode === 'url'}><input type="radio" bind:group={mode} value="url" /> <Download size={14} /> {t('From a URL')}</label>
+      {#if catalog.length}<label class:on={mode === 'catalog'}><input type="radio" bind:group={mode} value="catalog" /> <Library size={14} /> {t('Official image')}</label>{/if}
     </div>
     {#if error}<div class="ui-error-box">{error}</div>{/if}
     <label class="ui-field"><span class="label">{t('Storage pool')}</span>
@@ -109,6 +121,12 @@
         {#if file}<span class="hint">{t('{name}, {size}. The upload keeps going if you open other pages; closing the tab stops it.', { name: volumeName(file), size: formatBytes(file.size) })}</span>{/if}
         {#if tooBig && target}<span class="error">{t('{pool} has only {free} free; the file needs {size}.', { pool: target.name, free: formatBytes(target.availableBytes), size: formatBytes(file?.size ?? 0) })}</span>{/if}
       </label>
+    {:else if mode === 'catalog'}
+      <label class="ui-field"><span class="label">{t('Cloud image')}</span>
+        <select class="ui-input" bind:value={image}>
+          {#each catalog as i (i.id)}<option value={i.id}>{i.name}{i.pools.includes(pool) ? ` — ${t('already here')}` : ''}</option>{/each}
+        </select>
+        <span class="hint">{t('The newest build, straight from the publisher and checked against its published checksum. New machines can also pick it by name and fetch it themselves.')}</span></label>
     {:else}
       <p class="hint">{t('The host fetches it; progress shows under Tasks.')}</p>
       <label class="ui-field"><span class="label">{t('Address')}</span>
@@ -125,7 +143,7 @@
     {#if mode === 'file'}
       <button class="ui-btn primary" disabled={!file || !pool || tooBig} onclick={upload}><Upload size={14} /> {t('Upload')}</button>
     {:else}
-      <button class="ui-btn primary" disabled={busy || !url.trim() || !name.trim() || !pool || !shaOK} onclick={download}><Download size={14} /> {t('Download')}</button>
+      <button class="ui-btn primary" disabled={busy || !pool || (mode === 'catalog' ? !image : !url.trim() || !name.trim() || !shaOK)} onclick={download}><Download size={14} /> {t('Download')}</button>
     {/if}
   {/snippet}
 </Dialog>

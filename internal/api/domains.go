@@ -21,6 +21,7 @@ import (
 func (s *Server) domainRoutes(mux *routeMux) {
 	mux.HandleFunc("GET /api/v1/domains", s.listDomains)
 	mux.HandleFunc("GET /api/v1/containers/images", s.containerImages)
+	mux.HandleFunc("GET /api/v1/images", s.listImages)
 	mux.HandleFunc("GET /api/v1/host/confidential", s.confidentialKinds)
 	mux.HandleFunc("POST /api/v1/domains", s.createDomain)
 	mux.HandleFunc("GET /api/v1/domains/{uuid}", s.getDomain)
@@ -86,8 +87,17 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &spec) {
 		return
 	}
+	img, fromCatalog, err := s.catalogImage(r.Context(), spec.BaseImage)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
 	// Files the new machine boots from or uses as is.
-	for _, f := range []*string{&spec.DiskPath, &spec.BaseImage, &spec.ISO, &spec.DriverISO} {
+	files := []*string{&spec.DiskPath, &spec.ISO, &spec.DriverISO}
+	if !fromCatalog {
+		files = append(files, &spec.BaseImage)
+	}
+	for _, f := range files {
 		p, err := s.confineImage(identity(r), spec.Project, *f)
 		if err != nil {
 			s.writeError(w, err)
@@ -185,7 +195,14 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 	// above and CheckCreate already answered every mistake the caller can make.
 	var res virt.CreateResult
 	var createErr error
-	job := s.jobs.Start("create", "Create machine "+spec.Name, func(ctx context.Context, _ func(string)) (string, error) {
+	job := s.jobs.Start("create", "Create machine "+spec.Name, func(ctx context.Context, report func(string)) (string, error) {
+		if fromCatalog {
+			if spec.BaseImage, createErr = s.imageInPool(ctx, img, orDefault(spec.Pool, "default"), report); createErr != nil {
+				s.dropAddress(spec.IP, addr)
+				return "", createErr
+			}
+			report("Creating the machine")
+		}
 		res, createErr = s.finishCreate(r.WithContext(ctx), spec.CreateSpec, spec.GPU, spec.IP, addr, ovnNIC, startAfter, rp, spec.Project)
 		if createErr != nil {
 			return "", createErr

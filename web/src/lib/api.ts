@@ -653,6 +653,19 @@ export interface ContainerImage {
   label: string
 }
 
+/** An official cloud image of the catalogue; baseImage takes it as "catalog:<id>". */
+export interface CatalogImage {
+  id: string
+  name: string
+  pools: string[]
+}
+
+export const CATALOG = 'catalog:'
+
+/** A volume that is a kept build of a catalogue image ("debian-13.0123456789ab.qcow2"). */
+export const isCatalogBuild = (images: CatalogImage[], volume: string) =>
+  /\.[0-9a-f]{12}\.qcow2$/.test(volume) && images.some((i) => volume.slice(0, -19) === i.id)
+
 export interface CreateSpec {
   name: string
   /** GPUs from a GPU pool (ADR-0071). */
@@ -1779,6 +1792,10 @@ export const api = {
     request<Job>('POST', `/api/v1/domains${respool ? `?respool=${enc(respool)}` : ''}`, spec),
   /** Memory encryption this host can give new machines (sev, sev-snp, tdx). */
   confidentialKinds: async () => list((await request<{ kinds?: string[] | null }>('GET', '/api/v1/host/confidential')).kinds),
+  catalogImages: async () => {
+    const r = await request<{ images?: CatalogImage[] | null; warning?: string }>('GET', '/api/v1/images')
+    return { images: list(r.images), warning: r.warning }
+  },
   containerImages: () => request<{ images: ContainerImage[]; available: boolean; reason?: string }>('GET', '/api/v1/containers/images'),
   setTemplate: (uuid: string, template: boolean) => request<void>('PUT', `${domainPath(uuid)}/template`, { template }),
   /** Makes a running machine anonymous through its guest agent, shuts it down and makes it a template (a job). */

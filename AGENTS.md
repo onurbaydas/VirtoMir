@@ -68,6 +68,8 @@ internal/hypervisors/ ← machines of other hypervisors (ADR-0084): libvirt.go (
 internal/imports/    ← machines from other platforms (ADR-0085): proxmox.go (SSH + qemu-nbd), xapi.go (XCP-ng, XenServer), hyperv.go (PowerShell
                        + SFTP over SSH), vmx.go (Workstation folders); internal/virt/importmachine.go writes the disks and defines the
                        machine. API: internal/api/platformimports.go; TestLive needs an SSH server (see its comment)
+internal/images/      ← the image catalogue: catalog.json (official cloud images and where their checksums are), resolving the newest build;
+                       downloads and caching in internal/api/images.go; `VIRTOMIR_LIVE_IMAGES=1 go test -run Live ./internal/images` asks every site
 internal/live/       ← 1 s sampling hub + 60 s backlog, per-VM bulk stats, host /proc I/O (SSE)
 internal/api/        ← HTTP/JSON API (/api/v1), sign-in guard, SSE stream, serves the embedded UI
 internal/auth/       ← PAM (build tag `pam`), sessions, lockout, self-signed TLS (ADR-0010), roles + API tokens (ADR-0015),

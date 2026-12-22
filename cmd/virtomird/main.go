@@ -39,6 +39,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/hostinfo"
 	"github.com/onurbaydas/virtomir/internal/hostnet"
 	"github.com/onurbaydas/virtomir/internal/hypervisors"
+	"github.com/onurbaydas/virtomir/internal/images"
 	"github.com/onurbaydas/virtomir/internal/insights"
 	"github.com/onurbaydas/virtomir/internal/jobs"
 	"github.com/onurbaydas/virtomir/internal/k8s"
@@ -80,6 +81,7 @@ type config struct {
 	updateRepo               string
 	drExperimental           bool
 	guestExec                bool
+	imageCatalog             string
 	ovnNorthbound            string
 	otelEndpoint             string
 }
@@ -104,6 +106,7 @@ func main() {
 	flag.StringVar(&c.stateDir, "state-dir", "/var/lib/virtomir", "where virtomird keeps its own files (TLS certificate)")
 	flag.StringVar(&c.name, "name", "", "how this host is called in a cluster (default: its hostname)")
 	flag.StringVar(&c.updateRepo, "update-repo", "onurbaydas/VirtoMir", `GitHub repository whose releases the Updates card offers ("" turns the check off); a private one needs VIRTOMIR_GITHUB_TOKEN`)
+	flag.StringVar(&c.imageCatalog, "image-catalog", "", "`file` or https:// address with your own entries for the image catalogue (docs/image-catalog.md), e.g. a local mirror")
 	flag.BoolVar(&c.guestExec, "guest-exec", true, "let administrators run programs and copy files in machines through the guest agent (Kubernetes clusters need it); -guest-exec=false refuses both")
 	flag.BoolVar(&c.drExperimental, "dr-experimental", false, "turn on disaster recovery (protection groups, recovery plans, failover); not tested on real hosts yet")
 	flag.StringVar(&c.ovnNorthbound, "ovn-nb", "", `OVN northbound database for the SDN, e.g. "tcp:10.0.0.11:6641" (default: the local one); the SDN is experimental`)
@@ -445,6 +448,7 @@ func run(c config, log *slog.Logger) error {
 		opts.K8s = st
 	}
 	opts.GuestExecOff = !c.guestExec
+	opts.Images = images.Catalog{Extra: c.imageCatalog}
 	apiServer := api.NewServer(opts)
 	if c.otelEndpoint != "" {
 		sent, err := apiServer.EnableOTel(ctx, c.otelEndpoint, os.Getenv("OTEL_EXPORTER_OTLP_HEADERS"))

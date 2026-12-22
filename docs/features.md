@@ -78,6 +78,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 
 ### Storage & networks
 
+- **Image catalogue**: pick Debian, Ubuntu, Fedora, AlmaLinux, Rocky Linux, Alpine, Arch or openSUSE by name; the host downloads the newest official build, checks it against the published checksum and keeps it ([details](image-catalog.md))
 - Storage pools and volumes, **ISO / cloud image upload** with progress, grow volumes
 - **Bridged networks on any host interface** (wired, Wi-Fi, bonds, VLANs, internal bridges): a wired port gets a bridge made for it; on **Wi-Fi** machines are bridged the way VirtualBox and VMware Workstation do it: they get their address from the LAN's own DHCP server and are seen on the LAN by it, while their frames go out with the host's MAC address (IPv4 only; the host watches its gateway and removes the bridge if it ever loses it)
 - Virtual networks (NAT, isolated, routed, bridged) with **IPv4 and IPv6** (SLAAC, DHCPv6, NAT66), DHCP leases with machine names, **reserved addresses**

@@ -13,7 +13,7 @@
   import LayoutTemplate from '@lucide/svelte/icons/layout-template'
   import BookOpen from '@lucide/svelte/icons/book-open'
   import { openDeploy } from '../deploy.svelte'
-  import { api, errorText, type ContainerImage, type CreateSpec, type Pool, type VNetwork, type Volume } from '../api'
+  import { api, errorText, type ContainerImage, type CreateSpec, type Pool, type VNetwork, type Volume, CATALOG, isCatalogBuild, type CatalogImage } from '../api'
   import { policies, type StoragePolicy } from '../ceph'
   import { physnet, type IPPool } from '../physnet'
   import { sdn, type SecurityGroup, type Subnet, type VPC } from '../sdn'
@@ -114,6 +114,17 @@
   let isos = $state<{ pool: string; vol: Volume }[]>([])
   /** Unused disk images: candidates for cloud images and "use existing disk". */
   let images = $state<{ pool: string; vol: Volume }[]>([])
+  // Official cloud images by name; the host downloads one when the first machine needs it.
+  let catalog = $state<CatalogImage[]>([])
+  let catalogWarning = $state('')
+  $effect(() => {
+    void api
+      .catalogImages()
+      .then((r) => ([catalog, catalogWarning] = [r.images, r.warning ?? '']))
+      .catch((e) => (catalogWarning = errorText(e)))
+  })
+  let fromCatalog = $derived(baseImage.startsWith(CATALOG) ? catalog.find((i) => i.id === baseImage.slice(CATALOG.length)) : undefined)
+  let ownImages = $derived(images.filter((i) => !isCatalogBuild(catalog, i.vol.name)))
   let networks = $state<VNetwork[]>([])
   let loadErr = $state('')
 
@@ -146,7 +157,7 @@
   $effect(() => {
     const from = source === 'iso' ? iso : source === 'cloud' ? baseImage : existingDisk
     if (nameTouched || !from) return
-    const base = from.split('/').pop() ?? ''
+    const base = from.replace(CATALOG, '').split('/').pop() ?? ''
     const m = /^([a-z]+)[-_]?(\d+)?/i.exec(base)
     if (m) name = uniqueName(m[2] ? `${m[1]}-${m[2]}`.toLowerCase() : m[1].toLowerCase())
   })
@@ -531,12 +542,24 @@
           <span class="label">{t('Cloud image')}</span>
           <select class="ui-input" bind:value={baseImage}>
             <option value="" disabled>{t('Choose an image…')}</option>
-            {#each images as i (i.vol.path)}
-              <option value={i.vol.path}>{i.vol.name} — {i.pool}, {formatBytes(i.vol.capacityBytes)}</option>
-            {/each}
+            {#if catalog.length}
+              <optgroup label={t('Official images')}>
+                {#each catalog as i (i.id)}<option value={CATALOG + i.id}>{i.name}</option>{/each}
+              </optgroup>
+            {/if}
+            {#if ownImages.length}
+              <optgroup label={t('In your storage pools')}>
+                {#each ownImages as i (i.vol.path)}
+                  <option value={i.vol.path}>{i.vol.name} — {i.pool}, {formatBytes(i.vol.capacityBytes)}</option>
+                {/each}
+              </optgroup>
+            {/if}
           </select>
+          {#if catalogWarning}<span class="hint warn">{catalogWarning}</span>{/if}
           <span class="hint">
-            {t('Copied, so the original stays clean.')}
+            {#if fromCatalog}
+              {fromCatalog.pools.includes(pool) ? t('{pool} already has it; a newer build is fetched if there is one.', { pool }) : t('The host downloads the newest build from the publisher into {pool}, checks it against the published checksum and keeps it for the next machine.', { pool })}
+            {:else}{t('Copied, so the original stays clean.')}{/if}
             <a href="/storage" onclick={router.link}>{t('Upload one')}</a> {t('in Storage.')}
           </span>
         </label>
@@ -630,7 +653,7 @@
           <label class="ui-field">
             <span class="label">{t('Grow to (GiB)')}</span>
             <input class="ui-input" type="number" min={baseCapGiB || 1} max="65536" bind:value={diskGiB} />
-            <span class="hint">{t('The image is {v} GiB; cloud-init grows the file system on first boot.', { v: baseCapGiB || '?' })}</span>
+            <span class="hint">{baseCapGiB ? t('The image is {v} GiB; cloud-init grows the file system on first boot.', { v: baseCapGiB }) : t('cloud-init grows the file system to this size on first boot.')}</span>
           </label>
           <label class="ui-field">
             <span class="label">{t('Storage pool')}</span>
@@ -792,7 +815,7 @@
       <dt>{t('Network')}</dt><dd>{netLabel}</dd>
       {:else}
       <dt>{t('System')}</dt><dd>{OSES.find((o) => o.key === os)?.label}</dd>
-      <dt>{t('Source')}</dt><dd class="mono small">{(source === 'iso' ? iso : source === 'cloud' ? baseImage : existingDisk).split('/').pop() || (source === 'iso' && withDisk ? 'Empty disk' : '—')}</dd>
+      <dt>{t('Source')}</dt><dd class="mono small">{(source === 'iso' ? iso : source === 'cloud' ? (fromCatalog?.name ?? baseImage) : existingDisk).split('/').pop() || (source === 'iso' && withDisk ? 'Empty disk' : '—')}</dd>
       <dt>{t('CPU / RAM')}</dt><dd>{t('{vcpus} vCPU · {memGiB} GiB', { vcpus: vcpus, memGiB: memGiB })}</dd>
       <dt>{t('Disk')}</dt><dd>{source === 'disk' ? t('Existing image') : source === 'cloud' ? t('{v} GiB copy in {pool}', { v: Math.max(diskGiB, baseCapGiB), pool: pool }) : withDisk ? t('{diskGiB} GiB in {pool}', { diskGiB, pool }) : t('None')}</dd>
       {#if source === 'cloud'}<dt>{t('Sign-in')}</dt><dd class="mono small">{ciUser}{ciPassword ? ' · password' : ''}{keys.length ? ` · ${keys.length} key${keys.length > 1 ? 's' : ''}` : ''}</dd>{/if}

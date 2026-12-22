@@ -20,6 +20,8 @@ var (
 	virtomirKey []byte
 	//go:embed keys/lxc-images.asc
 	lxcKey []byte
+	//go:embed keys/ubuntu-cloud.asc
+	ubuntuCloudKey []byte
 )
 
 // ErrBadSignature: the data is not signed by the expected key, or was changed after signing.
@@ -39,6 +41,9 @@ func VirtoMirArmored() []byte { return virtomirKey }
 
 // LXCImages is the key of the Linux Containers image server (images.linuxcontainers.org).
 func LXCImages() *Keyring { return mustKeyring("Linux Containers image", lxcKey) }
+
+// UbuntuCloud is the key Ubuntu's cloud images (cloud-images.ubuntu.com) are signed with.
+func UbuntuCloud() *Keyring { return mustKeyring("Ubuntu cloud image", ubuntuCloudKey) }
 
 // NewKeyring reads armored public keys.
 func NewKeyring(name string, armored []byte) (*Keyring, error) {

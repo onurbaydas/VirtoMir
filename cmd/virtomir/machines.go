@@ -130,14 +130,14 @@ func (a *app) power(ctx context.Context, c *Client, action string, args []string
 func (a *app) create(ctx context.Context, c *Client, args []string) error {
 	fs := flag.NewFlagSet("create", flag.ContinueOnError)
 	fs.Usage = func() {
-		fmt.Fprint(a.err, "Usage: virtomir create NAME [flags]\n\nFrom a cloud image, ready to sign in:\n  virtomir create web-1 --image debian-13.qcow2 --user admin --ssh-key ~/.ssh/id_ed25519.pub --start\nFrom an installation CD:\n  virtomir create web-1 --iso debian-13.iso --disk 40 --start\n\n")
+		fmt.Fprint(a.err, "Usage: virtomir create NAME [flags]\n\nFrom a cloud image, ready to sign in:\n  virtomir create web-1 --image debian-13 --user admin --ssh-key ~/.ssh/id_ed25519.pub --start\nFrom an installation CD:\n  virtomir create web-1 --iso debian-13.iso --disk 40 --start\n\n")
 		fs.PrintDefaults()
 	}
 	cpus := fs.Int("cpus", 2, "virtual CPUs")
 	memory := fs.Uint64("memory", 2048, "memory in `MiB`")
 	disk := fs.Uint64("disk", 20, "disk in `GiB`")
 	pool := fs.String("pool", "", "storage pool (default: the host's default policy, or its only pool)")
-	image := fs.String("image", "", "cloud image: a `file` in one of the pools, or its path")
+	image := fs.String("image", "", "cloud image: a `name` of the catalogue such as debian-13, a file in one of the pools, or its path")
 	iso := fs.String("iso", "", "installation CD: a `file` in one of the pools, or its path")
 	osName := fs.String("os", "linux", "linux, windows or other")
 	firmware := fs.String("firmware", "", "uefi (default) or bios")
@@ -181,6 +181,14 @@ func (a *app) create(ctx context.Context, c *Client, args []string) error {
 	}
 	put("pool", *pool)
 	for k, v := range map[string]string{"baseImage": *image, "iso": *iso} {
+		if k == "baseImage" && v != "" {
+			var known struct{ Images []struct{ ID string } }
+			_ = c.call(ctx, http.MethodGet, at.path("/images"), nil, &known) // older servers have no catalogue
+			if slices.ContainsFunc(known.Images, func(i struct{ ID string }) bool { return i.ID == v }) {
+				put(k, "catalog:"+v)
+				continue
+			}
+		}
 		if v, err = c.imagePath(ctx, at, pools, v); err != nil {
 			return err
 		}

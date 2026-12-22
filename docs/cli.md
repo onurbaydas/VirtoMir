@@ -30,7 +30,7 @@ In a script or a CI job, set `VIRTOMIR_URL`, `VIRTOMIR_TOKEN` and, for a self-si
 
 ```bash
 virtomir list                                   # every machine of every host
-virtomir create web-1 --image debian-13.qcow2 --user admin --ssh-key ~/.ssh/id_ed25519.pub --start
+virtomir create web-1 --image debian-13 --user admin --ssh-key ~/.ssh/id_ed25519.pub --start
 virtomir console web-1                          # Ctrl+] leaves
 virtomir exec web-1 -- systemctl status nginx   # through the guest agent; exits with the program's code
 virtomir snapshot create web-1 before-upgrade
@@ -43,7 +43,8 @@ virtomir delete web-1 --disks
 
 - One connection covers the whole cluster. When two hosts have a machine of the same name, write
   `HOST/NAME`.
-- `--image` and `--iso` take the name of a file in one of the storage pools.
+- `--image` takes a name of the [image catalogue](image-catalog.md) (`debian-13`, `ubuntu-24.04` …), which the
+  host downloads by itself, or, like `--iso`, the name of a file in one of the storage pools.
 - Backups, migrations and new machines are followed to their end; Ctrl+C stops waiting, not the work.
 - What cannot be undone asks first. Without a terminal it is refused unless you add `--yes`.
 

@@ -70,6 +70,8 @@ func newFake(t *testing.T) *fake {
 			reply(w, 200, map[string]any{"pools": []any{map[string]any{"name": "default", "active": true}}})
 		case "GET /storage/pools/default/volumes":
 			reply(w, 200, map[string]any{"volumes": []any{map[string]any{"name": "debian.qcow2", "path": "/img/debian.qcow2"}}})
+		case "GET /images":
+			reply(w, 200, map[string]any{"images": []any{map[string]any{"id": "debian-13", "name": "Debian 13"}}})
 		case "POST /domains", "POST /domains/u2/move":
 			f.jobs = 0
 			reply(w, 202, running)
@@ -222,6 +224,9 @@ func TestCreate(t *testing.T) {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("%s missing in %s", want, raw)
 		}
+	}
+	if _, e, code = runCLI(t, "", "create", "db", "--image", "debian-13", "--ssh-key", key); code != 0 || f.body["baseImage"] != "catalog:debian-13" {
+		t.Errorf("catalogue image: %d %s %v", code, e, f.body)
 	}
 	if _, e, code := runCLI(t, "", "create", "db", "--iso", "missing.iso"); code != 3 {
 		t.Errorf("missing iso: %d %s", code, e)

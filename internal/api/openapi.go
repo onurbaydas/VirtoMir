@@ -353,6 +353,14 @@ var responseSchemas = map[string]any{
 	"GET /api/v1/projects": map[string]any{"type": "object", "properties": map[string]any{
 		"projects": map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/Project"}},
 	}},
+	"GET /api/v1/images": map[string]any{"type": "object", "properties": map[string]any{
+		"images": map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": map[string]any{
+			"id":    map[string]any{"type": "string", "description": "baseImage takes it as catalog:<id>"},
+			"name":  map[string]any{"type": "string"},
+			"pools": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "pools that already hold a build of it"},
+		}}},
+		"warning": map[string]any{"type": "string", "description": "why the list given with -image-catalog could not be read"},
+	}},
 	"GET /api/v1/projects/{id}": map[string]any{"$ref": "#/components/schemas/Project"},
 	"GET /api/v1/gpu/pools": map[string]any{"type": "object", "properties": map[string]any{
 		"pools": map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/GPUPoolView"}},

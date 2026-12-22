@@ -1008,11 +1008,34 @@ function unplugSDN(vmUuid: string) {
   for (const g of w.sdnGroups) g.memberPorts = g.memberPorts.filter((id) => !gone.has(id))
 }
 
+const CATALOG_IMAGES = [
+  { id: 'debian-13', name: 'Debian 13 (trixie)' },
+  { id: 'debian-12', name: 'Debian 12 (bookworm)' },
+  { id: 'ubuntu-26.04', name: 'Ubuntu 26.04 LTS' },
+  { id: 'ubuntu-24.04', name: 'Ubuntu 24.04 LTS' },
+  { id: 'fedora-45', name: 'Fedora Cloud 45' },
+  { id: 'almalinux-10', name: 'AlmaLinux 10' },
+  { id: 'rocky-10', name: 'Rocky Linux 10' },
+  { id: 'alpine-3.24', name: 'Alpine Linux 3.24' },
+  { id: 'arch', name: 'Arch Linux' },
+  { id: 'opensuse-leap-16.1', name: 'openSUSE Leap 16.1' },
+]
+
+/** Pools that hold a build of a catalogue image already. */
+const keptImages: Record<string, string[]> = { 'debian-13': ['default'] }
+function keepImage(ref: string | undefined, pool: string) {
+  if (!ref?.startsWith('catalog:')) return
+  const have = (keptImages[ref.slice(8)] ??= [])
+  if (!have.includes(pool)) have.push(pool)
+}
+
 function createMachine(host: w.DemoHost, spec: CreateSpec): Reply {
   if (w.machines.some((m) => m.host === host.id && m.name === spec.name)) return json({ error: `A machine named ${spec.name} already exists.` }, 409)
   const hostMiB = host.info.memoryKiB / 1024
   if (spec.memoryMiB > hostMiB) return json({ error: `The host has ${hostMiB / 1024} GiB of memory; give the machine at most that much.` }, 422)
+  if (spec.baseImage?.startsWith('catalog:') && !CATALOG_IMAGES.some((i) => 'catalog:' + i.id === spec.baseImage)) return json({ error: 'The image catalogue has no such image for this host.' }, 422)
   return json(job('create', `Create machine ${spec.name}`, 2500, () => {
+    keepImage(spec.baseImage, spec.pool)
     const m = addMachine(host.id, {
       name: spec.name,
       os: spec.os === 'windows' ? 'windows' : 'ubuntu',
@@ -1759,6 +1782,8 @@ export function handle(method: string, url: URL, body: any): Reply {
       return json({ code: 'VMJ1-DEMO-7Q4K-PX2M-9WTE', address: 'https://10.20.0.11:8420', expires: new Date(Date.now() + 15 * 60e3).toISOString() })
     case 'POST /api/v1/cluster/join':
       return json({ error: DEMO_ONLY }, 422)
+    case 'GET /api/v1/images':
+      return json({ images: CATALOG_IMAGES.map((i) => ({ ...i, pools: keptImages[i.id] ?? [] })) })
     case 'GET /api/v1/containers/images':
       return json({
         available: true,
@@ -2423,7 +2448,7 @@ export function handle(method: string, url: URL, body: any): Reply {
     if (!p) return notFound('no such pool')
     if (method === 'GET' && parts[3] === 'volumes') return json({ volumes: w.volumes(p.name) })
     if (method === 'GET' && parts[3] === 'xml') return xml(w.poolXML(p))
-    if (method === 'POST' && parts[3] === 'download') return json(job('download', `Download ${body?.name ?? 'image'} into ${p.name}`, 6000))
+    if (method === 'POST' && parts[3] === 'download') return json(job('download', `Download ${body?.name ?? 'image'} into ${p.name}`, 6000, () => keepImage(body?.url, p.name)))
     if (method === 'POST' && (parts[3] === 'upload' || parts[3] === 'import-ova')) return json({ error: DEMO_ONLY }, 422)
     return method === 'GET' ? notFound() : json({ restartNeeded: false })
   }
