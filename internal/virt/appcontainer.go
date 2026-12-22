@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"debug/elf"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -95,11 +96,15 @@ type appInfo struct {
 var initBinary = func() (string, error) {
 	self, _ := os.Executable()
 	for _, p := range []string{filepath.Join(filepath.Dir(self), "virtomir"), "/usr/local/bin/virtomir", "/usr/bin/virtomir"} {
-		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
-			return p, nil
+		if f, err := elf.Open(p); err == nil {
+			static := !slices.ContainsFunc(f.Progs, func(p *elf.Prog) bool { return p.Type == elf.PT_INTERP })
+			f.Close()
+			if static { // the image has no libraries for a dynamic one
+				return p, nil
+			}
 		}
 	}
-	return "", refusedf("The command-line client (virtomir) is not installed on this host; application containers need it as their first process. Install this version's package again.")
+	return "", refusedf("The command-line client (virtomir, a static program) is not installed on this host; application containers need it as their first process. Install this version's package again.")
 }
 
 // RegistryAuth answers a registry's saved user name and password (set by the daemon).
@@ -318,8 +323,11 @@ func (c *Client) takeAddress(network, mac, name string, want netip.Addr) (netip.
 	}
 	release := func() {}
 	if dhcp {
-		if err := c.AddDHCPHost(network, DHCPHost{MAC: mac, IP: free.String(), Name: name}); err != nil {
-			return netip.Prefix{}, "", nil, err
+		err := c.AddDHCPHost(network, DHCPHost{MAC: mac, IP: free.String(), Name: name})
+		if err != nil { // a machine removed by other means left the name behind; it is only a label
+			if e := c.AddDHCPHost(network, DHCPHost{MAC: mac, IP: free.String()}); e != nil {
+				return netip.Prefix{}, "", nil, err
+			}
 		}
 		release = func() { _ = c.DeleteDHCPHost(network, mac) }
 	}
