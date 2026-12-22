@@ -509,6 +509,8 @@ export interface ActivityEntry {
   path: string
   status: number
   error?: string
+  /** What the path does not say: the command run in a guest, the file copied. */
+  detail?: string
 }
 
 export interface SIEMConfig {
@@ -1858,6 +1860,13 @@ export const api = {
   resizeDisk: (uuid: string, target: string, sizeGiB: number) =>
     request<void>('POST', `${domainPath(uuid)}/disks/${enc(target)}/resize`, { sizeGiB }),
   guestInfo: (uuid: string) => request<GuestInfo>('GET', `${domainPath(uuid)}/guest`),
+  guestExec: (uuid: string, argv: string[]) =>
+    request<{ exitCode: number; stdout: string; stderr: string }>('POST', `${domainPath(uuid)}/guest/exec`, { argv }),
+  guestReadFile: async (uuid: string, path: string) =>
+    (await send('GET', `${domainPath(uuid)}/guest/files?path=${enc(path)}`)).blob(),
+  guestWriteFile: async (uuid: string, path: string, file: Blob, overwrite: boolean) => {
+    await send('PUT', `${domainPath(uuid)}/guest/files?path=${enc(path)}${overwrite ? '&overwrite=true' : ''}`, { body: file })
+  },
   setGuestPassword: (uuid: string, user: string, password: string) =>
     request<void>('POST', `${domainPath(uuid)}/guest/password`, { user, password }),
   setInterfaceBandwidth: (uuid: string, mac: string, bw: NICBandwidth) =>

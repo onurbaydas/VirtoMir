@@ -88,6 +88,9 @@ func entryFields(e Entry, host string) fields {
 // Summary is the entry as one readable line.
 func (e Entry) Summary() string {
 	msg := fmt.Sprintf("%s %s by %s: %d", e.Method, e.Path, e.User, e.Status)
+	if e.Detail != "" {
+		msg += ": " + e.Detail
+	}
 	if e.Error != "" {
 		msg += fmt.Sprintf(" (%s)", e.Error)
 	}

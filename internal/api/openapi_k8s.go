@@ -17,6 +17,7 @@ func init() {
 	responseSchemas["GET /api/v1/k8s/clusters/{id}"] = schemaRef("KubernetesCluster")
 	responseSchemas["GET /api/v1/k8s/clusters/{id}/kubeconfig"] = map[string]any{"type": "string", "description": "an admin kubeconfig (YAML) with a new client certificate"}
 	responseSchemas["POST /api/v1/domains/{uuid}/guest/exec"] = schemaRef("GuestExecResult")
+	responseSchemas["GET /api/v1/domains/{uuid}/guest/files"] = map[string]any{"type": "string", "format": "binary", "description": "the file ?path= names in the machine"}
 }
 
 func k8sBody(p string) (map[string]any, bool) {
@@ -24,6 +25,8 @@ func k8sBody(p string) (map[string]any, bool) {
 		return map[string]any{"type": "object", "properties": props}
 	}
 	switch {
+	case strings.HasSuffix(p, "/guest/files"):
+		return map[string]any{"type": "string", "format": "binary", "description": "the file; ?path= names it in the machine, ?overwrite=true replaces one that is there"}, true
 	case strings.HasSuffix(p, "/guest/exec"):
 		return obj(map[string]any{"argv": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}}), true
 	case !strings.HasPrefix(p, "/api/v1/k8s/"):

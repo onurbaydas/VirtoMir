@@ -79,6 +79,7 @@ type config struct {
 	name                     string
 	updateRepo               string
 	drExperimental           bool
+	guestExec                bool
 	ovnNorthbound            string
 	otelEndpoint             string
 }
@@ -103,6 +104,7 @@ func main() {
 	flag.StringVar(&c.stateDir, "state-dir", "/var/lib/virtomir", "where virtomird keeps its own files (TLS certificate)")
 	flag.StringVar(&c.name, "name", "", "how this host is called in a cluster (default: its hostname)")
 	flag.StringVar(&c.updateRepo, "update-repo", "onurbaydas/VirtoMir", `GitHub repository whose releases the Updates card offers ("" turns the check off); a private one needs VIRTOMIR_GITHUB_TOKEN`)
+	flag.BoolVar(&c.guestExec, "guest-exec", true, "let administrators run programs and copy files in machines through the guest agent (Kubernetes clusters need it); -guest-exec=false refuses both")
 	flag.BoolVar(&c.drExperimental, "dr-experimental", false, "turn on disaster recovery (protection groups, recovery plans, failover); not tested on real hosts yet")
 	flag.StringVar(&c.ovnNorthbound, "ovn-nb", "", `OVN northbound database for the SDN, e.g. "tcp:10.0.0.11:6641" (default: the local one); the SDN is experimental`)
 	flag.StringVar(&c.otelEndpoint, "otel-endpoint", "", `push metrics, the activity log, alerts and traces to this OpenTelemetry collector over OTLP/HTTP, e.g. "http://collector:4318"; headers such as a token come from OTEL_EXPORTER_OTLP_HEADERS`)
@@ -442,6 +444,7 @@ func run(c config, log *slog.Logger) error {
 	} else {
 		opts.K8s = st
 	}
+	opts.GuestExecOff = !c.guestExec
 	apiServer := api.NewServer(opts)
 	if c.otelEndpoint != "" {
 		sent, err := apiServer.EnableOTel(ctx, c.otelEndpoint, os.Getenv("OTEL_EXPORTER_OTLP_HEADERS"))

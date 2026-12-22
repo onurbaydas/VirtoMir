@@ -267,6 +267,7 @@ The installer puts `virtomird` in `/usr/local/bin`, adds a PAM service (`/etc/pa
 | `-libvirt-socket` | `/var/run/libvirt/libvirt-sock` | libvirt UNIX socket; left at this default, modular libvirt daemons are reached on their own sockets |
 | `-update-repo` | `onurbaydas/VirtoMir` | GitHub repository whose releases the Updates card offers (`""` turns the check off; a private one needs `VIRTOMIR_GITHUB_TOKEN`) |
 | `-ovn-nb` | the local one | OVN northbound database for the SDN, e.g. `tcp:10.0.0.11:6641` (the SDN is experimental) |
+| `-guest-exec` | on | administrators may run programs and copy files in machines through the guest agent (Kubernetes clusters need it); `-guest-exec=false` refuses both |
 | `-dr-experimental` | off | turns on disaster recovery (protection groups, recovery plans, failover); not tested on real hosts yet |
 | `-otel-endpoint` | — | push metrics, the activity log, alerts and traces to an OpenTelemetry collector over OTLP/HTTP, e.g. `http://collector:4318` (headers such as a token: `OTEL_EXPORTER_OTLP_HEADERS`) |
 | `-log-format` | `text` | the daemon's own log: `text` or `json` (one object per line, for [Vector, Fluent Bit or Promtail](contrib/logs/README.md)) |

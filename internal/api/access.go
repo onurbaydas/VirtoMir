@@ -20,7 +20,10 @@ import (
 
 type ctxKey int
 
-const identityKey ctxKey = 0
+const (
+	identityKey ctxKey = iota
+	detailKey          // *string: noteDetail
+)
 
 // identity is who made the request (always set behind guard; Admin "dev" without sign-in).
 func identity(r *http.Request) auth.Identity {
@@ -133,6 +136,7 @@ func requiredRole(method, path string) auth.Role {
 		strings.HasPrefix(path, "/api/v1/twofactor/"),
 		path == "/api/v1/host/capture", // other people's network traffic
 		strings.HasPrefix(path, "/api/v1/vmware"),
+		strings.HasSuffix(path, "/guest/files"),                                           // any file of the machine, read as root
 		strings.HasSuffix(path, "/files/download"),                                        // the contents of disk images
 		strings.HasPrefix(path, "/api/v1/k8s/") && strings.HasSuffix(path, "/kubeconfig"): // cluster-admin of a Kubernetes cluster
 		return auth.Admin // who may sign in and who may create what is the admins' business
@@ -306,6 +310,8 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		// Anything changed outside VirtoMir since the last look is recorded as such first,
 		// so this user's version shows only this user's change.
 		s.captureConfig(path, "")
+		var detail string
+		r = r.WithContext(context.WithValue(r.Context(), detailKey, &detail))
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(rec, r)
 		if rec.Header().Get("Idempotent-Replayed") != "" {
@@ -316,9 +322,19 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		}
 		s.record(activity.Entry{
 			User: id.Name, Token: id.Token, Remote: r.RemoteAddr, Method: r.Method, Path: path,
-			Status: rec.status, Error: rec.errorMessage(),
+			Status: rec.status, Error: rec.errorMessage(), Detail: detail,
 		})
 	})
+}
+
+// noteDetail adds to this request's activity entry what its path does not say.
+func noteDetail(r *http.Request, detail string) {
+	if d, ok := r.Context().Value(detailKey).(*string); ok {
+		if len(detail) > 500 {
+			detail = strings.ToValidUTF8(detail[:500], "") + "…"
+		}
+		*d = detail
+	}
 }
 
 // peerProtocol reports whether p, cleaned, is in the node-to-node namespace

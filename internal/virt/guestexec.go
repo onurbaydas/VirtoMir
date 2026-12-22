@@ -63,44 +63,34 @@ func (c *Client) GuestExec(ctx context.Context, uuid string, argv []string) (Gue
 	if err != nil {
 		return GuestExecResult{}, err
 	}
-	l, d, err := c.lookup(uuid)
+	call, name, err := c.guestAgentCall(uuid)
 	if err != nil {
 		return GuestExecResult{}, err
 	}
-	x, err := c.parseDomain(l, d, false)
+	answer, err := call(cmd)
 	if err != nil {
 		return GuestExecResult{}, err
-	}
-	if !agentConnected(x) {
-		return GuestExecResult{}, refusedf("%s has no connected guest agent: start the machine and install qemu-guest-agent in it.", d.Name)
-	}
-	answer, err := l.QEMUDomainAgentCommand(d, cmd, 10, 0)
-	if err != nil {
-		return GuestExecResult{}, fmt.Errorf("guest-exec: %w", classify(err))
 	}
 	var started struct {
 		Return struct {
 			PID int `json:"pid"`
 		} `json:"return"`
 	}
-	if len(answer) == 0 || json.Unmarshal([]byte(answer[0]), &started) != nil {
+	if json.Unmarshal([]byte(answer), &started) != nil {
 		return GuestExecResult{}, fmt.Errorf("guest-exec: unexpected answer")
 	}
 	status := fmt.Sprintf(`{"execute":"guest-exec-status","arguments":{"pid":%d}}`, started.Return.PID)
 	for wait := 100 * time.Millisecond; ; wait = min(wait*2, 2*time.Second) {
 		select {
 		case <-ctx.Done():
-			return GuestExecResult{}, fmt.Errorf("%s inside %s: %w", argv[0], d.Name, ctx.Err())
+			return GuestExecResult{}, fmt.Errorf("%s inside %s: %w", argv[0], name, ctx.Err())
 		case <-time.After(wait):
 		}
-		a, err := l.QEMUDomainAgentCommand(d, status, 10, 0)
+		a, err := call(status)
 		if err != nil {
-			return GuestExecResult{}, fmt.Errorf("guest-exec-status: %w", classify(err))
+			return GuestExecResult{}, err
 		}
-		if len(a) == 0 {
-			continue
-		}
-		res, done, err := parseExecStatus(a[0])
+		res, done, err := parseExecStatus(a)
 		if err != nil || done {
 			return res, err
 		}

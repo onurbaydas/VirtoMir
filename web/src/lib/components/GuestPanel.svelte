@@ -6,6 +6,7 @@
   import { formatBytes } from '../format'
   import { session } from '../session.svelte'
   import { toasts } from '../toast.svelte'
+  import GuestTools from './GuestTools.svelte'
   import PropList from './PropList.svelte'
 
   let { uuid, running }: { uuid: string; running: boolean } = $props()
@@ -92,6 +93,11 @@
     </form>
   {:else}
     <button class="ui-btn sm" disabled={!session.can('admin')} title={session.why('admin')} onclick={() => (pwOpen = true)}>{t('Set a password…')}</button>
+  {/if}
+  {#if session.can('admin')}
+    {#key uuid}
+      <GuestTools {uuid} windows={info.os.toLowerCase().includes('windows')} />
+    {/key}
   {/if}
 {/if}
 

@@ -37,6 +37,7 @@ type Entry struct {
 	Path     string    `json:"path"`
 	Status   int       `json:"status"`
 	Error    string    `json:"error,omitempty"`
+	Detail   string    `json:"detail,omitempty"` // what the path does not say: the command run in a guest, the file copied
 }
 
 // OK reports whether the request succeeded.
@@ -47,6 +48,9 @@ func ComputeHash(e Entry) string {
 	canonical := fmt.Sprintf("%s|%d|%s|%s|%s|%s|%s|%s|%d|%s",
 		e.PrevHash, e.Seq, e.Time.UTC().Format(time.RFC3339Nano),
 		e.User, e.Token, e.Remote, e.Method, e.Path, e.Status, e.Error)
+	if e.Detail != "" { // entries from before it existed keep their hash
+		canonical += fmt.Sprintf("|detail:%q", e.Detail)
+	}
 	sum := sha256.Sum256([]byte(canonical))
 	return hex.EncodeToString(sum[:])
 }
@@ -520,7 +524,7 @@ func (l *Log) Export(w io.Writer, format string) error {
 		}
 
 		cw := csv.NewWriter(w)
-		if err := cw.Write([]string{"seq", "prevHash", "hash", "time", "user", "token", "remote", "method", "path", "status", "error"}); err != nil {
+		if err := cw.Write([]string{"seq", "prevHash", "hash", "time", "user", "token", "remote", "method", "path", "status", "error", "detail"}); err != nil {
 			return err
 		}
 		for _, e := range entries {
@@ -536,6 +540,7 @@ func (l *Log) Export(w io.Writer, format string) error {
 				sanitizeCSVCell(e.Path),
 				strconv.Itoa(e.Status),
 				sanitizeCSVCell(e.Error),
+				sanitizeCSVCell(e.Detail),
 			}
 			if err := cw.Write(row); err != nil {
 				return err

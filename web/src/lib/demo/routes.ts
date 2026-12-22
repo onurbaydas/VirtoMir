@@ -826,6 +826,10 @@ function domainRoute(host: w.DemoHost, method: string, rest: string[], q: URLSea
       )
     case op === 'POST guest/password':
       return none()
+    case op === 'POST guest/exec':
+    case op === 'GET guest/files':
+    case op === 'PUT guest/files':
+      return json({ error: 'The demo has no real machine inside: running programs and copying files needs a real host.' }, 422)
     case op === 'POST settings/preview': {
       const before = w.domainXML(m)
       const after = before

@@ -164,10 +164,10 @@
 
   // Audit export: what is listed (all hosts in a cluster), as CSV with a sentence per row.
   function exportCSV() {
-    const rows = [['time', 'host', 'user', 'token', 'what', 'method', 'path', 'status', 'error', 'remote']]
+    const rows = [['time', 'host', 'user', 'token', 'what', 'method', 'path', 'status', 'error', 'detail', 'remote']]
     for (const e of entries ?? []) {
       const d = describe(e, names)
-      rows.push([e.time, e.hostName ?? '', e.user, e.token ?? '', d.before + (d.machineName ?? '') + d.after, e.method, e.path, String(e.status), e.error ?? '', e.remote ?? ''])
+      rows.push([e.time, e.hostName ?? '', e.user, e.token ?? '', d.before + (d.machineName ?? '') + d.after, e.method, e.path, String(e.status), e.error ?? '', e.detail ?? '', e.remote ?? ''])
     }
     downloadCSV('virtomir-activity', rows)
   }
@@ -236,6 +236,7 @@
                 {info.before}{#if info.machine}{#if names.has(info.machine)}<a href={machineLink(info.machine).href} onclick={(ev) => open(ev, info.machine!)}>{info.machineName}</a>{:else}<span class="gone">{info.machineName}</span>{/if}{/if}{info.after}
                 {#if e.token}<span class="tok" title={t('Through the API token “{token}”', { token: e.token })}><KeyRound size={12} /> {e.token}</span>{/if}
               </span>
+              {#if e.detail}<span class="mono detail">{e.detail}</span>{/if}
               {#if e.error}<span class="err">{e.error}</span>{/if}
             </div>
             <span class="meta mono" title={e.remote}>{when(e.time).split(', ').pop()}</span>
@@ -419,6 +420,11 @@
     background: var(--surface-2);
     color: var(--text-3);
     font-size: 11.5px;
+  }
+  .detail {
+    color: var(--text-2);
+    font-size: 12.5px;
+    overflow-wrap: anywhere;
   }
   .err {
     color: var(--danger);
