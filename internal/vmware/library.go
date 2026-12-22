@@ -133,6 +133,7 @@ func packLibrary(ctx context.Context, m *library.Manager, rc *rest.Client, sessi
 				return err
 			}
 			if got.Status == "PREPARED" && got.DownloadEndpoint != nil {
+				got.Size = max(got.Size, f.Size)
 				f = *got
 				break
 			}
@@ -162,6 +163,9 @@ func fetchLibrary(ctx context.Context, rc *rest.Client, f library.DownloadFile, 
 		size := res.ContentLength
 		if size < 0 {
 			size = f.Size
+		}
+		if size <= 0 && res.ContentLength < 0 {
+			return refusedf("vCenter does not say how large the file %s is", f.Name)
 		}
 		if err := t.WriteHeader(&tar.Header{Name: path.Base(f.Name), Mode: 0o600, Size: size, Typeflag: tar.TypeReg}); err != nil {
 			return err
