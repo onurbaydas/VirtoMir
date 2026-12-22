@@ -89,6 +89,10 @@ if [ "$SKIP_CHECKS" = 0 ]; then
 			dnf install -y @virtualization qemu-img edk2-ovmf swtpm || die "could not install libvirt"
 		elif command -v zypper >/dev/null; then
 			zypper --non-interactive install -t pattern kvm_server kvm_tools || die "could not install libvirt"
+		elif command -v pacman >/dev/null; then # Arch Linux, Manjaro
+			# iptables or iptables-nft is part of every Arch install; dnsmasq serves the default network.
+			pacman -S --needed --noconfirm qemu-full libvirt edk2-ovmf swtpm dnsmasq ||
+				die "could not install libvirt (if packages were not found, bring the system up to date first: pacman -Syu)"
 		else
 			die "install libvirt and QEMU/KVM with your package manager, then run this again"
 		fi
