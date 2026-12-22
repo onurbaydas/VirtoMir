@@ -172,6 +172,7 @@ type Engine struct {
 	notify func(Event) // nil: no notifications (tests)
 
 	mu      sync.Mutex
+	onEvent func(Event)
 	cfg     Config
 	alerts  []Alert // oldest first
 	pending map[pendingKey]time.Time
@@ -479,6 +480,13 @@ func (e *Engine) Observe(o Observation) {
 	e.publishLocked(events)
 }
 
+// OnEvent sets a function that hears of every alert that opens or resolves, besides the channels.
+func (e *Engine) OnEvent(fn func(Event)) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.onEvent = fn
+}
+
 // publishLocked stores new and resolved alerts and sends their events. It is called with
 // e.mu held and releases it.
 func (e *Engine) publishLocked(events []Event) {
@@ -493,8 +501,14 @@ func (e *Engine) publishLocked(events []Event) {
 		e.saveLocked()
 	}
 	channels, smtp := slices.Clone(e.cfg.Channels), e.cfg.SMTP
-	notify := e.notify
+	notify, onEvent := e.notify, e.onEvent
 	e.mu.Unlock()
+
+	if onEvent != nil {
+		for _, ev := range events {
+			onEvent(ev)
+		}
+	}
 
 	if notify == nil {
 		return

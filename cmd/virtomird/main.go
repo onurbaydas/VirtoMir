@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -78,6 +79,7 @@ type config struct {
 	updateRepo               string
 	drExperimental           bool
 	ovnNorthbound            string
+	otelEndpoint             string
 }
 
 func main() {
@@ -102,6 +104,8 @@ func main() {
 	flag.StringVar(&c.updateRepo, "update-repo", "onurbaydas/VirtoMir", `GitHub repository whose releases the Updates card offers ("" turns the check off); a private one needs VIRTOMIR_GITHUB_TOKEN`)
 	flag.BoolVar(&c.drExperimental, "dr-experimental", false, "turn on disaster recovery (protection groups, recovery plans, failover); not tested on real hosts yet")
 	flag.StringVar(&c.ovnNorthbound, "ovn-nb", "", `OVN northbound database for the SDN, e.g. "tcp:10.0.0.11:6641" (default: the local one); the SDN is experimental`)
+	flag.StringVar(&c.otelEndpoint, "otel-endpoint", "", `push metrics, the activity log, alerts and traces to this OpenTelemetry collector over OTLP/HTTP, e.g. "http://collector:4318"; headers such as a token come from OTEL_EXPORTER_OTLP_HEADERS`)
+	logFormat := flag.String("log-format", "text", `the daemon's own log: "text" or "json" (one object per line, for Vector, Fluent Bit or Promtail)`)
 	debug := flag.Bool("debug", false, "verbose logging")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	witness := flag.String("witness", "", `run only as the HA lease witness of a two-member cluster, listening on this address (e.g. ":8421"); members name it "lease://<this host>:8421"`)
@@ -115,7 +119,11 @@ func main() {
 	if *debug {
 		level = slog.LevelDebug
 	}
-	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+	log, err := newLogger(os.Stderr, *logFormat, level)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "virtomird:", err)
+		os.Exit(2)
+	}
 	slog.SetDefault(log) // helpers without a logger of their own log the same way
 
 	if *witness != "" {
@@ -137,6 +145,18 @@ func main() {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
 	}
+}
+
+// newLogger is the daemon's log in the format -log-format names.
+func newLogger(w io.Writer, format string, level slog.Level) (*slog.Logger, error) {
+	opts := &slog.HandlerOptions{Level: level}
+	switch format {
+	case "text":
+		return slog.New(slog.NewTextHandler(w, opts)), nil
+	case "json":
+		return slog.New(slog.NewJSONHandler(w, opts)), nil
+	}
+	return nil, fmt.Errorf(`-log-format %q: use "text" or "json"`, format)
 }
 
 func run(c config, log *slog.Logger) error {
@@ -416,9 +436,21 @@ func run(c config, log *slog.Logger) error {
 		opts.K8s = st
 	}
 	apiServer := api.NewServer(opts)
+	if c.otelEndpoint != "" {
+		sent, err := apiServer.EnableOTel(ctx, c.otelEndpoint, os.Getenv("OTEL_EXPORTER_OTLP_HEADERS"))
+		if err != nil {
+			return err
+		}
+		defer func() { stop(); <-sent }() // the last entries, before the process ends
+		jobManager.OnFinish(apiServer.JobFinished)
+		if alertEngine != nil {
+			alertEngine.OnEvent(apiServer.AlertChanged)
+		}
+	}
 	safeGo(ctx, log, "cluster sync", func(ctx context.Context) { syncCluster(ctx, apiServer) })
 	safeGo(ctx, log, "report schedules", apiServer.RunReportSchedules)
 	safeGo(ctx, log, "DRS", apiServer.RunDRS)
+	safeGo(ctx, log, "heartbeat", apiServer.RunHeartbeat)
 	safeGo(ctx, log, "DR RPO", apiServer.RunDRRPO)
 	apiServer.RunLCM(ctx)
 	apiServer.RunK8s(ctx)

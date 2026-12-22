@@ -1,0 +1,13 @@
+# Elastic: Metricbeat's prometheus module reads VirtoMir's metrics.
+# Copy to /etc/metricbeat/modules.d/virtomir.yml. For the activity log use
+# Activity -> Forward the log... -> Elasticsearch in VirtoMir itself.
+
+- module: prometheus
+  metricsets: ["collector"]
+  period: 15s
+  hosts: ["https://virtomir.example.org:8420"]
+  metrics_path: /api/v1/metrics
+  bearer_token_file: /etc/metricbeat/virtomir.token
+  ssl.certificate_authorities: ["/etc/metricbeat/virtomir.crt"]
+  metrics_filters:
+    include: ["^virtomir_.*"]

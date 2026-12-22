@@ -445,6 +445,9 @@ function applyDRS(id: string): Reply {
 // ---- Background jobs ------------------------------------------------------------------------
 
 const jobs = new Map<string, Job>()
+let siem: Record<string, unknown> = { enabled: false, target: '', facility: 1, tag: 'virtomir', hostname: '' }
+let heartbeat: Record<string, unknown> = { enabled: false, url: '' }
+
 let jobSeq = 0
 let reqSeq = 0
 
@@ -1751,7 +1754,19 @@ export function handle(method: string, url: URL, body: any): Reply {
     case 'GET /api/v1/host/ksm':
       return json({ supported: true, active: true, pagesShared: 81234, pagesSharing: 412870, pagesUnshared: 96120, pagesVolatile: 2210, savedBytes: 412870 * 4096, sleepMillisecs: 20, pagesToScan: 100 })
     case 'GET /api/v1/activity/siem':
-      return json({ enabled: false, target: '', facility: 1, tag: 'virtomir', hostname: '' })
+      return json(siem)
+    case 'PUT /api/v1/activity/siem': {
+      const { secret, ...rest } = body as Record<string, unknown>
+      if (rest.enabled && !/^(udp|tcp|tls|https?):\/\/[^/]+/.test(String(rest.target))) return json({ error: 'target must look like udp://host:514, tcp://host:514 or tls://host:6514' }, 422)
+      siem = { ...rest, hasSecret: !!secret || !!rest.hasSecret }
+      return json(siem)
+    }
+    case 'GET /api/v1/heartbeat':
+      return json(heartbeat)
+    case 'PUT /api/v1/heartbeat':
+      if (body?.enabled && !/^https?:\/\/[^/]+/.test(String(body.url))) return json({ error: 'the address must look like https://hc-ping.com/your-check' }, 422)
+      heartbeat = { enabled: !!body?.enabled, url: String(body?.url ?? ''), ...(body?.enabled ? { lastPing: new Date().toISOString() } : {}) }
+      return json(heartbeat)
     case 'GET /api/v1/storage/zfs/replications':
       return json({
         replications: [

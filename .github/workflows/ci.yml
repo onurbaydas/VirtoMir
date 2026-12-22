@@ -60,6 +60,15 @@ jobs:
           python3 -m json.tool contrib/grafana/virtomir-overview.json > /dev/null
           python3 -m json.tool contrib/grafana/virtomir-machine.json > /dev/null
 
+      - name: Monitoring configs
+        run: |
+          python3 - <<'EOF'
+          import glob, yaml
+          for f in glob.glob('contrib/**/*.y*ml', recursive=True) + ['contrib/netdata/virtomir.conf']:
+              assert yaml.safe_load(open(f)), f
+              print('ok', f)
+          EOF
+
       - name: Terraform provider
         working-directory: integrations/terraform-provider-virtomir
         run: |

@@ -1,0 +1,13 @@
+# Datadog Agent: VirtoMir through the OpenMetrics check.
+# Copy to /etc/datadog-agent/conf.d/openmetrics.d/conf.yaml and restart the agent.
+
+instances:
+  - openmetrics_endpoint: https://virtomir.example.org:8420/api/v1/metrics
+    namespace: virtomir
+    metrics:
+      - ^virtomir_(.+)$: { name: "\\1" }
+    headers:
+      Authorization: Bearer vmt_YOUR_TOKEN_HERE
+    tls_ca_cert: /etc/datadog-agent/virtomir.crt
+    # Only on a trusted network:
+    # tls_verify: false

@@ -129,6 +129,7 @@ func requiredRole(method, path string) auth.Role {
 	case path == "/api/v1/activity/verify", path == "/api/v1/compliance/checks/run":
 		return auth.Operator
 	case strings.HasPrefix(path, "/api/v1/activity"), path == "/api/v1/signin-config", path == "/api/v1/quotas",
+		path == "/api/v1/heartbeat", // the address is the check's key
 		strings.HasPrefix(path, "/api/v1/twofactor/"),
 		path == "/api/v1/host/capture", // other people's network traffic
 		strings.HasPrefix(path, "/api/v1/vmware"),
@@ -355,6 +356,7 @@ func (s *Server) record(e activity.Entry) {
 			s.log.Warn("activity log", "err", err)
 		}
 	}
+	s.traceChange(e)
 }
 
 // statusRecorder keeps the status and (for failures) the JSON error message.
@@ -492,7 +494,7 @@ func (s *Server) getSIEMConfig(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusOK, activity.SIEMConfig{})
 		return
 	}
-	s.writeJSON(w, http.StatusOK, s.activity.SIEM().Config())
+	s.writeJSON(w, http.StatusOK, s.activity.SIEM().Config().Public())
 }
 
 func (s *Server) saveSIEMConfig(w http.ResponseWriter, r *http.Request) {
@@ -508,6 +510,19 @@ func (s *Server) saveSIEMConfig(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
 		return
 	}
+	// The secret is never sent to the browser, so "unchanged" comes back as hasSecret. It
+	// stays only for the server it was entered for.
+	if cfg.HasSecret && cfg.Secret == "" {
+		if f := s.activity.SIEM(); f != nil {
+			old := f.Config()
+			if old.Target != cfg.Target || old.Username != cfg.Username {
+				s.writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "enter the password or token again: the address or the user name changed"})
+				return
+			}
+			cfg.Secret = old.Secret
+		}
+	}
+	cfg.HasSecret = false
 	if s.stateDir != "" {
 		if err := activity.SaveSIEMConfig(filepath.Join(s.stateDir, SIEMConfigFile), cfg); err != nil {
 			s.writeError(w, err)
@@ -521,7 +536,7 @@ func (s *Server) saveSIEMConfig(w http.ResponseWriter, r *http.Request) {
 	} else {
 		f.SetConfig(cfg)
 	}
-	s.writeJSON(w, http.StatusOK, f.Config())
+	s.writeJSON(w, http.StatusOK, f.Config().Public())
 }
 
 // SIEMConfigFile holds the audit forwarding settings in -state-dir.

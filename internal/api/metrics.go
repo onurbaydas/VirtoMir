@@ -10,6 +10,7 @@ import (
 
 	"github.com/onurbaydas/virtomir/internal/hostinfo"
 	"github.com/onurbaydas/virtomir/internal/live"
+	"github.com/onurbaydas/virtomir/internal/otlp"
 )
 
 // Prometheus / OpenMetrics text exposition of the newest live snapshot, the storage pools and
@@ -34,6 +35,7 @@ type metricWriter struct {
 	order    []string
 	help     map[string]string
 	families map[string]*strings.Builder
+	samples  []otlp.Sample // the same values for the OpenTelemetry export
 }
 
 func newMetricWriter() *metricWriter {
@@ -48,6 +50,11 @@ func (m *metricWriter) gauge(name, help string, value float64, labels ...string)
 		m.order = append(m.order, name)
 	}
 	fmt.Fprintf(b, "%s%s %g\n", name, labelText(labels), value)
+	attrs := otlp.Attrs{}
+	for i := 0; i+1 < len(labels); i += 2 {
+		attrs[labels[i]] = labels[i+1]
+	}
+	m.samples = append(m.samples, otlp.Sample{Name: name, Help: help, Value: value, Attrs: attrs})
 }
 
 func (m *metricWriter) writeTo(w io.Writer) {
@@ -82,11 +89,13 @@ func boolValue(b bool) float64 {
 }
 
 func (s *Server) metrics(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+	s.collectMetrics().writeTo(w)
+}
+
+// collectMetrics reads every value VirtoMir exports, for Prometheus and OpenTelemetry alike.
+func (s *Server) collectMetrics() *metricWriter {
 	m := newMetricWriter()
-	defer func() {
-		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-		m.writeTo(w)
-	}()
 	m.gauge("virtomir_up", "VirtoMir answers.", 1, "version", s.version, "host", s.hostName)
 
 	var snap live.Snapshot
@@ -122,6 +131,7 @@ func (s *Server) metrics(w http.ResponseWriter, _ *http.Request) {
 			m.gauge("virtomir_alerts_open", "Alerts that have not resolved yet.", float64(open[sev]), "severity", sev)
 		}
 	}
+	return m
 }
 
 // sensorFamilies: the hardware sensor kinds hostinfo reads, as Prometheus families.

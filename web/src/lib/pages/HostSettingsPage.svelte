@@ -7,6 +7,7 @@
   import { session } from '../session.svelte'
   import QuotasCard from '../components/QuotasCard.svelte'
   import SigninCard from '../components/SigninCard.svelte'
+  import HeartbeatCard from '../components/HeartbeatCard.svelte'
   import IntegrationsCard from '../components/IntegrationsCard.svelte'
   import UpdatesCard from '../components/UpdatesCard.svelte'
 </script>
@@ -36,6 +37,7 @@
   <UpdatesCard />
   <SigninCard />
   <QuotasCard />
+  <HeartbeatCard />
   <IntegrationsCard />
 {/if}
 

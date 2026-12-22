@@ -1,0 +1,50 @@
+# OpenTelemetry Collector: takes what "virtomird -otel-endpoint" pushes, or scrapes VirtoMir
+# itself, and passes it on. Keep the exporter you need:
+#   Dynatrace  otlphttp, endpoint https://<environment>.live.dynatrace.com/api/v2/otlp,
+#              header Authorization: "Api-Token <token>" (metrics.ingest, logs.ingest, openTelemetryTrace.ingest)
+#   Splunk     splunk_hec (contrib distribution), or the Splunk distribution of the collector
+#   New Relic  otlphttp, endpoint https://otlp.nr-data.net, header api-key
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+  # Only when virtomird does not push (-otel-endpoint):
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: virtomir
+          scheme: https
+          metrics_path: /api/v1/metrics
+          scrape_interval: 15s
+          authorization:
+            credentials_file: /etc/otelcol/virtomir.token
+          tls_config:
+            ca_file: /etc/otelcol/virtomir.crt
+          static_configs:
+            - targets: ["virtomir.example.org:8420"]
+
+processors:
+  batch: {}
+
+exporters:
+  otlphttp:
+    endpoint: https://otlp.example.com
+    headers:
+      Authorization: ${env:OTLP_AUTHORIZATION}
+
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp, prometheus]
+      processors: [batch]
+      exporters: [otlphttp]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp]
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp]

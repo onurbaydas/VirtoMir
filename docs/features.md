@@ -56,7 +56,9 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - **Insights**: capacity forecasts (when a host or pool runs full), right-sizing suggestions for machines that ask for more than they use, and alerts when a machine's metrics leave their usual range
 - **Compliance**: security checks of every host (sVirt confinement, SSH root login, host firewall, kernel pointer hiding, core dumps, time sync) with the FIPS mode shown, and a tamper-evident activity log that can be verified
 - **Transparent Memory Deduplication (KSM)**: monitor and control Kernel Samepage Merging (`/sys/kernel/mm/ksm`), automatically sharing identical memory pages across virtual machines and displaying live saved GiB
-- **Distributed SIEM / Syslog Forwarding**: stream audit trail and security events in real time to enterprise SIEM platforms (Splunk, Graylog, ELK) in standard **RFC 5424** format over UDP, TCP, or TLS
+- **Log forwarding**: every entry of the activity log also goes to syslog / a SIEM (**RFC 5424** over UDP, TCP or TLS: Splunk, QRadar, rsyslog), **Graylog** (GELF), **Grafana Loki** or **Elasticsearch / OpenSearch**, with host, user, action and machine as searchable fields
+- **Uptime checks**: `GET /readyz` (no sign-in) says whether libvirt answers, the state directory is writable and, with high availability, whether there is quorum; a heartbeat to **Healthchecks.io**, **Better Stack** or **Uptime Kuma** every minute lets them notice a dead host that nothing can reach
+- **OpenTelemetry**: `-otel-endpoint` pushes the metrics, the activity log, alerts, and traces of API requests and background jobs (a slow migration or backup shows in Jaeger or Tempo) to any OTLP/HTTP collector; configs for Telegraf, Netdata, Datadog, New Relic, Elastic and Grafana Cloud are in [`contrib/`](../contrib/README.md)
 
 ### Storage & networks
 

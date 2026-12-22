@@ -1,0 +1,33 @@
+// Grafana Cloud: Grafana Alloy scrapes VirtoMir and writes to your stack.
+// The dashboards in contrib/grafana (26096 and 26097 on grafana.com) work on it.
+// GRAFANA_URL, GRAFANA_USER and GRAFANA_TOKEN: Grafana Cloud -> your stack -> Prometheus -> Details.
+
+local.file "virtomir_token" {
+  filename  = "/etc/alloy/virtomir.token"
+  is_secret = true
+}
+
+prometheus.scrape "virtomir" {
+  targets         = [{"__address__" = "virtomir.example.org:8420"}]
+  job_name        = "virtomir"
+  scheme          = "https"
+  metrics_path    = "/api/v1/metrics"
+  scrape_interval = "15s"
+  bearer_token    = local.file.virtomir_token.content
+  forward_to      = [prometheus.remote_write.cloud.receiver]
+
+  tls_config {
+    ca_file = "/etc/alloy/virtomir.crt"
+  }
+}
+
+prometheus.remote_write "cloud" {
+  endpoint {
+    url = sys.env("GRAFANA_URL")
+
+    basic_auth {
+      username = sys.env("GRAFANA_USER")
+      password = sys.env("GRAFANA_TOKEN")
+    }
+  }
+}

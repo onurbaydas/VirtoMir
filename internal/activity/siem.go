@@ -15,14 +15,20 @@ import (
 	"github.com/onurbaydas/virtomir/internal/atomicfile"
 )
 
-// SIEMConfig configures remote syslog / SIEM log forwarding.
+// SIEMConfig configures where the activity log is forwarded to: syslog / a SIEM, Graylog,
+// Grafana Loki or Elasticsearch / OpenSearch.
 type SIEMConfig struct {
 	Enabled     bool   `json:"enabled"`
-	Target      string `json:"target"`      // e.g. "udp://siem.example.com:514", "tcp://...", "tls://..."
-	Facility    int    `json:"facility"`    // 1 = user-level, 16 = local0
-	Tag         string `json:"tag"`         // e.g. "virtomir"
-	Hostname    string `json:"hostname"`    // host name or empty for os.Hostname
-	TLSInsecure bool   `json:"tlsInsecure"` // skip cert verification if self-signed
+	Format      string `json:"format,omitempty"`   // FormatSyslog ("" too), FormatGELF, FormatLoki or FormatElastic
+	Target      string `json:"target"`             // "udp://siem.example.com:514", "tcp://…", "tls://…"; "https://…" for Loki and Elasticsearch
+	Facility    int    `json:"facility"`           // 1 = user-level, 16 = local0
+	Tag         string `json:"tag"`                // e.g. "virtomir"
+	Hostname    string `json:"hostname"`           // host name or empty for os.Hostname
+	TLSInsecure bool   `json:"tlsInsecure"`        // skip cert verification if self-signed
+	Index       string `json:"index,omitempty"`    // Elasticsearch: the index (or data stream) written to
+	Username    string `json:"username,omitempty"` // Loki, Elasticsearch: basic auth with Secret as the password
+	Secret      string `json:"secret,omitempty"`   // password, or an API token when there is no user name; never returned
+	HasSecret   bool   `json:"hasSecret,omitempty"`
 	// LastError is the outcome of the latest delivery ("" when it worked); set on reads only.
 	LastError string `json:"lastError,omitempty"`
 }
@@ -42,11 +48,20 @@ func (c SIEMConfig) withDefaults() SIEMConfig {
 			c.Hostname = "localhost"
 		}
 	}
-	c.LastError = ""
+	if c.Index == "" && c.format() == FormatElastic {
+		c.Index = "virtomir-activity"
+	}
+	c.LastError, c.HasSecret = "", false
 	return c
 }
 
-// Validate checks the target is udp://, tcp:// or tls:// with a host and port.
+// Public is the configuration without its secret.
+func (c SIEMConfig) Public() SIEMConfig {
+	c.HasSecret, c.Secret = c.Secret != "", ""
+	return c
+}
+
+// Validate checks that the target fits the format.
 func (c SIEMConfig) Validate() error {
 	if c.Facility < 0 || c.Facility > 23 {
 		return fmt.Errorf("facility must be between 0 and 23")
@@ -54,14 +69,18 @@ func (c SIEMConfig) Validate() error {
 	if !c.Enabled && c.Target == "" {
 		return nil
 	}
+	switch c.format() {
+	case FormatLoki, FormatElastic:
+		return c.validateHTTP()
+	case FormatSyslog, FormatGELF:
+	default:
+		return fmt.Errorf("unknown format %q: use syslog, gelf, loki or elasticsearch", c.Format)
+	}
 	u, err := url.Parse(c.Target)
 	if err != nil || (u.Scheme != "udp" && u.Scheme != "tcp" && u.Scheme != "tls") {
 		return fmt.Errorf("target must look like udp://host:514, tcp://host:514 or tls://host:6514")
 	}
-	if _, port, err := net.SplitHostPort(u.Host); err != nil || port == "" {
-		return fmt.Errorf("target %q needs a host and a port", c.Target)
-	}
-	return nil
+	return checkHostPort(u, c.Target)
 }
 
 // LoadSIEMConfig reads the saved forwarding settings; ok is false when none were saved.
@@ -81,7 +100,7 @@ func LoadSIEMConfig(path string) (cfg SIEMConfig, ok bool, err error) {
 
 // SaveSIEMConfig writes the settings so forwarding survives a restart.
 func SaveSIEMConfig(path string, cfg SIEMConfig) error {
-	cfg.LastError = ""
+	cfg.LastError, cfg.HasSecret = "", false
 	raw, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
@@ -188,10 +207,7 @@ func FormatRFC5424(e Entry, cfg SIEMConfig) string {
 	sd := fmt.Sprintf(`[audit@virtomir user="%s" remote="%s" method="%s" path="%s" status="%d"]`,
 		escapeSD(e.User), escapeSD(e.Remote), escapeSD(e.Method), escapeSD(e.Path), e.Status)
 
-	msg := fmt.Sprintf("%s %s by %s: %d", e.Method, e.Path, e.User, e.Status)
-	if e.Error != "" {
-		msg += fmt.Sprintf(" (%s)", e.Error)
-	}
+	msg := e.Summary()
 
 	return fmt.Sprintf("<%d>1 %s %s %s - audit %s %s\n", pri, ts, hostname, tag, sd, msg)
 }
@@ -204,6 +220,8 @@ func escapeSD(s string) string {
 }
 
 func (f *Forwarder) worker() {
+	var web *httpTarget // kept while the settings stay the same
+	var webCfg SIEMConfig
 	for {
 		select {
 		case <-f.closed:
@@ -217,16 +235,51 @@ func (f *Forwarder) worker() {
 				continue
 			}
 
-			msg := FormatRFC5424(e, cfg)
-			err := sendToTarget(cfg.Target, []byte(msg), cfg.TLSInsecure)
+			var err error
+			switch {
+			case cfg.overHTTP():
+				if web == nil || webCfg != cfg {
+					if web != nil {
+						web.client.CloseIdleConnections()
+					}
+					web, webCfg = newHTTPTarget(cfg), cfg
+				}
+				err = web.send(f.waiting(e), cfg)
+			case cfg.format() == FormatGELF:
+				var msg []byte
+				if msg, err = gelfMessage(e, cfg); err == nil {
+					if !strings.HasPrefix(cfg.Target, "udp://") {
+						msg = append(msg, 0) // GELF over TCP ends each message with a null byte
+					}
+					err = sendToTarget(cfg.Target, msg, cfg.TLSInsecure)
+				}
+			default:
+				err = sendToTarget(cfg.Target, []byte(FormatRFC5424(e, cfg)), cfg.TLSInsecure)
+			}
 			f.mu.Lock()
-			f.lastErr = ""
-			if err != nil {
-				f.lastErr = err.Error()
+			if f.cfg == cfg { // not the outcome of settings replaced meanwhile
+				f.lastErr = ""
+				if err != nil {
+					f.lastErr = err.Error()
+				}
 			}
 			f.mu.Unlock()
 		}
 	}
+}
+
+// waiting is first and the entries queued behind it, for one request.
+func (f *Forwarder) waiting(first Entry) []Entry {
+	batch := []Entry{first}
+	for len(batch) < batchSize {
+		select {
+		case e := <-f.queue:
+			batch = append(batch, e)
+		default:
+			return batch
+		}
+	}
+	return batch
 }
 
 func sendToTarget(rawURL string, data []byte, tlsInsecure bool) error {

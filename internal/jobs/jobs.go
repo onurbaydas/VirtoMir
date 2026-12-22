@@ -44,12 +44,20 @@ type Manager struct {
 	Log *slog.Logger
 
 	mu   sync.Mutex
+	done func(Job)
 	jobs []*Job         // oldest first
 	wg   sync.WaitGroup // the jobs that have not returned yet
 }
 
 // New returns a manager whose jobs are cancelled when ctx ends (daemon shutdown).
 func New(ctx context.Context) *Manager { return &Manager{ctx: ctx} }
+
+// OnFinish sets a function that hears of every job that ended.
+func (m *Manager) OnFinish(fn func(Job)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.done = fn
+}
 
 // Start runs fn in the background and returns its job right away.
 func (m *Manager) Start(kind, title string, fn Func) Job {
@@ -65,14 +73,18 @@ func (m *Manager) Start(kind, title string, fn Func) Job {
 		defer m.wg.Done()
 		res, err := m.run(j, fn)
 		m.mu.Lock()
-		defer m.mu.Unlock()
 		now := time.Now().UTC()
 		j.Finished = &now
 		if err != nil {
 			j.State, j.Message = Failed, err.Error()
-			return
+		} else {
+			j.State, j.Message, j.Result = Succeeded, "", res
 		}
-		j.State, j.Message, j.Result = Succeeded, "", res
+		ended, done := *j, m.done
+		m.mu.Unlock()
+		if done != nil {
+			done(ended)
+		}
 	}()
 	return snap
 }

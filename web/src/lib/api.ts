@@ -510,15 +510,29 @@ export interface ActivityEntry {
 
 export interface SIEMConfig {
   enabled: boolean
+  /** Absent: syslog. */
+  format?: 'syslog' | 'gelf' | 'loki' | 'elasticsearch'
   target: string
   facility: number
   tag: string
   hostname: string
   tlsInsecure?: boolean
+  index?: string
+  username?: string
+  /** Only sent, never returned; hasSecret says one is stored (send it back to keep it). */
+  secret?: string
+  hasSecret?: boolean
   /** Outcome of the latest delivery; absent when it worked. */
   lastError?: string
 }
 
+/** Pings an outside uptime service every minute, so a dead host is noticed. */
+export interface Heartbeat {
+  enabled: boolean
+  url: string
+  lastPing?: string
+  lastError?: string
+}
 
 // ---- Compliance & audit integrity (mirror internal/compliance, internal/activity) ----
 
@@ -1689,6 +1703,8 @@ export const api = {
     p.set('limit', String(q.limit ?? 300))
     return list((await request<{ entries?: ActivityEntry[] | null }>('GET', at(host, `/api/v1/activity?${p}`))).entries)
   },
+  heartbeat: () => request<Heartbeat>('GET', '/api/v1/heartbeat'),
+  saveHeartbeat: (h: Heartbeat) => request<Heartbeat>('PUT', '/api/v1/heartbeat', h),
   siemConfig: () => request<SIEMConfig>('GET', '/api/v1/activity/siem'),
   saveSiemConfig: (cfg: SIEMConfig) => request<SIEMConfig>('PUT', '/api/v1/activity/siem', cfg),
   /** Re-runs the tamper-evident chain check over the whole audit log (operator). */

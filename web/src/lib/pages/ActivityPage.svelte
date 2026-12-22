@@ -32,7 +32,24 @@
   let siemBusy = $state(false)
   let siemError = $state('')
   let siemEnabled = $state(false)
+  type Format = NonNullable<SIEMConfig['format']>
+  let siemFormat = $state<Format>('syslog')
   let siemTarget = $state('udp://')
+  let siemIndex = $state('')
+  let siemUsername = $state('')
+  let siemSecret = $state('')
+  let siemHasSecret = $state(false)
+  let siemHTTP = $derived(siemFormat === 'loki' || siemFormat === 'elasticsearch')
+  const SIEM_EXAMPLE: Record<Format, string> = {
+    syslog: 'udp://siem.example.com:514',
+    gelf: 'udp://graylog.example.com:12201',
+    loki: 'https://loki.example.com:3100',
+    elasticsearch: 'https://elastic.example.com:9200',
+  }
+  // An address of the other kind is of no use: start again from the right scheme.
+  function siemFormatChanged() {
+    if (siemHTTP !== /^https?:/.test(siemTarget)) siemTarget = siemHTTP ? 'https://' : 'udp://'
+  }
   let siemFacility = $state(1)
   let siemTag = $state('virtomir')
   let siemHostname = $state('')
@@ -44,7 +61,12 @@
     try {
       const cfg = await api.siemConfig()
       siemEnabled = cfg.enabled
+      siemFormat = cfg.format || 'syslog'
       siemTarget = cfg.target || 'udp://'
+      siemIndex = cfg.index ?? ''
+      siemUsername = cfg.username ?? ''
+      siemSecret = ''
+      siemHasSecret = !!cfg.hasSecret
       siemFacility = cfg.facility || 1
       siemTag = cfg.tag || 'virtomir'
       siemHostname = cfg.hostname || ''
@@ -63,7 +85,12 @@
     try {
       await api.saveSiemConfig({
         enabled: siemEnabled,
+        format: siemFormat,
         target: siemTarget.trim(),
+        index: siemFormat === 'elasticsearch' ? siemIndex.trim() : '',
+        username: siemHTTP ? siemUsername.trim() : '',
+        secret: siemHTTP ? siemSecret : '',
+        hasSecret: siemHTTP && siemHasSecret && !siemSecret,
         facility: Number(siemFacility),
         tag: siemTag.trim() || 'virtomir',
         hostname: siemHostname.trim(),
@@ -71,8 +98,8 @@
       })
       toasts.push({
         kind: 'info',
-        title: t('SIEM / Syslog forwarding updated'),
-        detail: siemEnabled ? t('Audit entries are now streamed via RFC 5424 to {target}', { target: siemTarget }) : t('Syslog forwarding disabled.'),
+        title: t('Log forwarding saved'),
+        detail: siemEnabled ? t('New entries go to {target}', { target: siemTarget }) : t('Nothing is forwarded.'),
       })
       siemOpen = false
     } catch (e) {
@@ -174,7 +201,7 @@
     <button class="ui-btn ghost" onclick={load} title={t('Reload')}><RefreshCw size={15} /></button>
     <button class="ui-btn" disabled={!entries?.length} onclick={exportCSV} title={t('Download what is listed as a CSV file')}><Download size={15} /> {t('Export')}</button>
     {#if session.can('admin')}
-      <button class="ui-btn" onclick={openSIEM} title={t('Configure remote SIEM / Syslog forwarding')}><Radio size={15} /> {t('SIEM / Syslog…')}</button>
+      <button class="ui-btn" onclick={openSIEM} title={t('Send the activity log to syslog, Graylog, Loki or Elasticsearch')}><Radio size={15} /> {t('Forward the log…')}</button>
     {/if}
   </div>
 
@@ -219,19 +246,50 @@
   {/each}
 {/if}
 
-<Dialog open={siemOpen} title={t('Remote SIEM / Syslog Forwarding')} subtitle={t('Stream audit trail in RFC 5424 syslog format to enterprise SIEM (Splunk, Graylog, ELK).')} onclose={() => (siemOpen = false)}>
+<Dialog open={siemOpen} title={t('Forward the activity log')} subtitle={t('Every new entry also goes to your log server or SIEM.')} onclose={() => (siemOpen = false)}>
   <form id="siem" class="form" onsubmit={(e) => (e.preventDefault(), saveSIEM())}>
     <label class="ui-switch">
       <input type="checkbox" bind:checked={siemEnabled} />
-      <span>{t('Enable live SIEM log streaming')}</span>
+      <span>{t('Forward new entries')}</span>
     </label>
 
     <label class="ui-field">
-      <span class="label">{t('Target Collector URI')}</span>
-      <input class="ui-input mono" bind:value={siemTarget} placeholder="udp://siem.corp.internal:514" />
-      <span class="hint">{t('Supported schemes: udp://, tcp://, tls://')}</span>
+      <span class="label">{t('Send to')}</span>
+      <select class="ui-input" bind:value={siemFormat} onchange={siemFormatChanged}>
+        <option value="syslog">{t('Syslog / SIEM (RFC 5424: Splunk, QRadar, rsyslog)')}</option>
+        <option value="gelf">Graylog (GELF)</option>
+        <option value="loki">Grafana Loki</option>
+        <option value="elasticsearch">Elasticsearch / OpenSearch</option>
+      </select>
     </label>
 
+    <label class="ui-field">
+      <span class="label">{t('Address')}</span>
+      <input class="ui-input mono" bind:value={siemTarget} placeholder={SIEM_EXAMPLE[siemFormat]} />
+      <span class="hint">{siemHTTP ? t('http:// or https://, without a path') : t('udp://, tcp:// or tls://, with the port')}</span>
+    </label>
+
+    {#if siemHTTP}
+      <div class="row">
+        <label class="ui-field">
+          <span class="label">{t('User name')} <span class="muted">{t('(optional)')}</span></span>
+          <input class="ui-input mono" bind:value={siemUsername} autocomplete="off" />
+        </label>
+        <label class="ui-field">
+          <span class="label">{siemUsername ? t('Password') : t('API token')} <span class="muted">{t('(optional)')}</span></span>
+          <input class="ui-input mono" type="password" bind:value={siemSecret} autocomplete="new-password" placeholder={siemHasSecret ? t('unchanged') : ''} />
+        </label>
+      </div>
+      {#if siemFormat === 'elasticsearch'}
+        <label class="ui-field">
+          <span class="label">{t('Index')}</span>
+          <input class="ui-input mono" bind:value={siemIndex} placeholder="virtomir-activity" />
+          <span class="hint">{t('Its field types are set up by an index template on the first delivery.')}</span>
+        </label>
+      {/if}
+    {/if}
+
+    {#if siemFormat === 'syslog'}
     <div class="row">
       <label class="ui-field">
         <span class="label">{t('Syslog Facility')}</span>
@@ -253,12 +311,14 @@
       </label>
     </div>
 
+    {/if}
+
     <label class="ui-field">
       <span class="label">{t('Hostname identifier')} <span class="muted">{t('(optional)')}</span></span>
       <input class="ui-input mono" bind:value={siemHostname} placeholder={t('default: host system name')} />
     </label>
 
-    {#if siemTarget.startsWith('tls://')}
+    {#if /^(tls|https):/.test(siemTarget)}
       <label class="ui-switch">
         <input type="checkbox" bind:checked={siemTLSInsecure} />
         <span>{t('Skip TLS certificate verification (insecure/self-signed)')}</span>

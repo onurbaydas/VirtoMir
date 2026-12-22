@@ -227,7 +227,7 @@ Same service and port; flags go in `/etc/sysconfig/virtomird`. Update with `dnf`
 <details>
 <summary><b>Tarball (any Linux with systemd)</b></summary>
 
-If libvirt and QEMU/KVM are missing, the installer adds them with apt or dnf. On openSUSE Leap and Tumbleweed, it installs the `kvm_server` and `kvm_tools` patterns with zypper.
+If libvirt and QEMU/KVM are missing, the installer adds them with apt or dnf. On openSUSE Leap and Tumbleweed, it installs the `kvm_server` and `kvm_tools` patterns with zypper; on Arch Linux and Manjaro, `qemu-full`, `libvirt`, `edk2-ovmf`, `swtpm` and `dnsmasq` with pacman (not tried on a fresh Arch install yet).
 
 ```sh
 tar xzf virtomir_v1.3.1_linux_amd64.tar.gz
@@ -267,6 +267,8 @@ The installer puts `virtomird` in `/usr/local/bin`, adds a PAM service (`/etc/pa
 | `-update-repo` | `onurbaydas/VirtoMir` | GitHub repository whose releases the Updates card offers (`""` turns the check off; a private one needs `VIRTOMIR_GITHUB_TOKEN`) |
 | `-ovn-nb` | the local one | OVN northbound database for the SDN, e.g. `tcp:10.0.0.11:6641` (the SDN is experimental) |
 | `-dr-experimental` | off | turns on disaster recovery (protection groups, recovery plans, failover); not tested on real hosts yet |
+| `-otel-endpoint` | — | push metrics, the activity log, alerts and traces to an OpenTelemetry collector over OTLP/HTTP, e.g. `http://collector:4318` (headers such as a token: `OTEL_EXPORTER_OTLP_HEADERS`) |
+| `-log-format` | `text` | the daemon's own log: `text` or `json` (one object per line, for [Vector, Fluent Bit or Promtail](contrib/logs/README.md)) |
 | `-debug` | off | verbose logging |
 | `-version` | — | print the version and exit |
 </details>
@@ -300,7 +302,7 @@ VirtoMir is built by one person, together with AI coding agents (their working r
 | **An evening** | An alert channel: [Telegram](https://github.com/onurbaydas/VirtoMir/issues/115) · [Matrix](https://github.com/onurbaydas/VirtoMir/issues/116) · [Gotify](https://github.com/onurbaydas/VirtoMir/issues/117) · [Pushover](https://github.com/onurbaydas/VirtoMir/issues/118) · [Teams](https://github.com/onurbaydas/VirtoMir/issues/114) | Go, one function and a test |
 | **An evening** | The datastore browser: [sort](https://github.com/onurbaydas/VirtoMir/issues/95) · [filter](https://github.com/onurbaydas/VirtoMir/issues/96) · [drop files to upload](https://github.com/onurbaydas/VirtoMir/issues/97) | Svelte |
 | **An evening** | [A `-version` flag](https://github.com/onurbaydas/VirtoMir/issues/100) · [machine list as CSV](https://github.com/onurbaydas/VirtoMir/issues/102) · [a man page](https://github.com/onurbaydas/VirtoMir/issues/104) | Go or docs |
-| **A weekend** | install.sh on [Arch / Manjaro](https://github.com/onurbaydas/VirtoMir/issues/122) or [openSUSE](https://github.com/onurbaydas/VirtoMir/issues/123) · [an AUR package](https://github.com/onurbaydas/VirtoMir/issues/124) | shell, packaging |
+| **A weekend** | install.sh on [openSUSE](https://github.com/onurbaydas/VirtoMir/issues/123) · [an AUR package](https://github.com/onurbaydas/VirtoMir/issues/124) | shell, packaging |
 | **Any time** | Tests for the risky paths: [atomic files](https://github.com/onurbaydas/VirtoMir/issues/125) · [systemd watchdog](https://github.com/onurbaydas/VirtoMir/issues/126) · [reports](https://github.com/onurbaydas/VirtoMir/issues/127) · [ZFS replication](https://github.com/onurbaydas/VirtoMir/issues/128) | Go tests |
 
 Not a coder? That helps just as much:

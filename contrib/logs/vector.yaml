@@ -1,0 +1,31 @@
+# Vector: the daemon's own log from journald, parsed, to Loki.
+# Start virtomird with "-log-format json" (VIRTOMIRD_ARGS in /etc/default/virtomird).
+
+sources:
+  virtomird:
+    type: journald
+    include_units: [virtomird.service]
+
+transforms:
+  virtomird_json:
+    type: remap
+    inputs: [virtomird]
+    source: |
+      .host = .host || get_hostname!()
+      parsed, err = parse_json(string!(.message))
+      if err == null && is_object(parsed) {
+        . = merge!(., parsed)
+        .message = del(.msg)
+        .level = downcase(string(.level) ?? "info")
+      }
+
+sinks:
+  loki:
+    type: loki
+    inputs: [virtomird_json]
+    endpoint: http://loki.example.org:3100
+    encoding: { codec: json }
+    labels:
+      job: virtomird
+      host: "{{ host }}"
+      level: "{{ level }}"

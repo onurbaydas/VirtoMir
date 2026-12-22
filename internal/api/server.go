@@ -40,6 +40,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/k8s"
 	"github.com/onurbaydas/virtomir/internal/lcm"
 	"github.com/onurbaydas/virtomir/internal/offsite"
+	"github.com/onurbaydas/virtomir/internal/otlp"
 	"github.com/onurbaydas/virtomir/internal/physnet"
 	"github.com/onurbaydas/virtomir/internal/placement"
 	"github.com/onurbaydas/virtomir/internal/project"
@@ -321,6 +322,9 @@ type Server struct {
 	lcmRun          lcmState
 	upgrader        SystemUpgrader
 	engines         *engines.Manager
+	ready           readyCache
+	heartbeat       heartbeatState
+	otel            *otlp.Exporter // nil: off
 	// inner is the API without the sign-in guard: in-process calls that already carry an
 	// identity (the rolling upgrade acting on this host).
 	inner  http.Handler
@@ -419,6 +423,8 @@ func (s *Server) FIPSInfo() compliance.FIPSInfo {
 func (s *Server) Handler() http.Handler {
 	mux := newRouteMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
+	mux.HandleFunc("GET /readyz", s.readyz)
+	s.heartbeatRoutes(mux)
 	mux.HandleFunc("GET /api/v1/version", s.getVersion)
 	mux.HandleFunc("GET /api/v1/host", s.getHost)
 	mux.HandleFunc("GET /api/v1/stream", s.stream)
@@ -495,7 +501,7 @@ func (s *Server) Handler() http.Handler {
 	if s.ui != nil {
 		mux.Handle("GET /", spaHandler(s.ui))
 	}
-	return secureHeaders(s.guard(s.replay(mux)))
+	return secureHeaders(s.guard(s.trace(s.replay(mux))))
 }
 
 // sameOrigin: browsers send Origin (or Sec-Fetch-Site) with every cross-site write;

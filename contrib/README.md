@@ -11,6 +11,24 @@ graph and alert on them out of the box:
 | `grafana/virtomir-machine.json` | One machine (CPU, memory, disks, network) |
 | `prometheus/virtomir-rules.yml` | Alert rules: scrape failing, libvirt disconnected, host CPU/RAM high, pool >90 %, machine down |
 
+Other systems, each with a config to copy:
+
+| Folder | For |
+| --- | --- |
+| [`check_virtomir/`](check_virtomir/README.md) | Nagios, Icinga 2, Checkmk and everything that runs plugins |
+| [`logs/`](logs/README.md) | Loki, Graylog, Elasticsearch; Vector and Fluent Bit for the daemon's own log |
+| `telegraf/virtomir.conf` | Telegraf → InfluxDB |
+| `netdata/virtomir.conf` | Netdata (go.d Prometheus collector) |
+| `otel-collector/config.yaml` | OpenTelemetry Collector; `virtomird -otel-endpoint` pushes metrics, logs and traces to it (Dynatrace, Splunk, New Relic, Jaeger, Tempo …) |
+| `grafana-cloud/virtomir.alloy` | Grafana Cloud through Grafana Alloy |
+| `datadog/openmetrics.d/conf.yaml` | Datadog Agent |
+| `newrelic/prometheus.yml` | New Relic through Prometheus remote write |
+| `elastic/metricbeat-virtomir.yml` | Elastic through Metricbeat |
+
+The Datadog, New Relic, Dynatrace, Splunk, Elastic and Grafana Cloud files follow the vendors'
+documentation but have not been run against a paid account yet: tell us in
+[#90](https://github.com/onurbaydas/VirtoMir/issues/90) how it went.
+
 All VirtoMir metrics are **gauges sampled once a second**: rates are already
 per-second and percentages are 0–100 (host CPU: 100 = all CPUs busy, machine
 CPU: 100 = all of that machine's vCPUs), so dashboards and rules use the raw

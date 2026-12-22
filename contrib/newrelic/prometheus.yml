@@ -1,0 +1,22 @@
+# New Relic: Prometheus (or Grafana Alloy, or the Prometheus agent) scrapes VirtoMir and
+# writes to New Relic. The EU region uses metric-api.eu.newrelic.com.
+
+scrape_configs:
+  - job_name: virtomir
+    scheme: https
+    metrics_path: /api/v1/metrics
+    authorization:
+      credentials_file: /etc/prometheus/virtomir.token
+    tls_config:
+      ca_file: /etc/prometheus/virtomir.crt
+    static_configs:
+      - targets: ["virtomir.example.org:8420"]
+
+remote_write:
+  - url: https://metric-api.newrelic.com/prometheus/v1/write?prometheus_server=virtomir
+    authorization:
+      credentials_file: /etc/prometheus/newrelic.key
+    write_relabel_configs:
+      - source_labels: [__name__]
+        regex: virtomir_.*
+        action: keep
