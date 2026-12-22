@@ -53,7 +53,7 @@
         <span class="chip mono" title={t('Hypervisor')}>{host.hypervisor} {host.hypervisorVersion}</span>
         <span class="chip mono" title={t('libvirt')}>libvirt {host.libvirtVersion}</span>
         <span class="chip mono" title={t('CPU architecture')}>{host.cpuModel}</span>
-        {#if host.numaNodes > 1}<span class="chip mono">{plural(host.numaNodes, t('NUMA node'))}</span>{/if}
+        {#if host.numaNodes > 1}<span class="chip mono">{plural(host.numaNodes, 'NUMA node')}</span>{/if}
       </div>
     {/if}
   </div>

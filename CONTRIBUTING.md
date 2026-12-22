@@ -16,7 +16,7 @@ equally welcome. You do not need to know Go or Svelte to make a difference.
    [pinned issue #1](https://github.com/onurbaydas/VirtoMir/issues/1)).
    Reports from setups we cannot reach — other distributions, real BMCs for HA fencing, Ceph,
    iSCSI, GPUs — are gold.
-5. **Translate.** The UI is English and Turkish; see [Translations](#translations).
+5. **Translate.** The UI is complete in English and Turkish; German, Spanish, French, Brazilian Portuguese and Russian cover the main pages and need native speakers to go on. See [Translations](#translations).
 
 Questions and ideas: [Discussions](https://github.com/onurbaydas/VirtoMir/discussions).
 Security problems: report them privately (repository → Security → Report a vulnerability),
@@ -76,11 +76,13 @@ libvirt, `internal/api` is the HTTP API, `web/` is the Svelte UI.
 
 Every UI string is written as `t('English text')`, and the English text is the key. A language
 is one file in `web/src/lib/locales/` mapping English keys to translations (see `tr.ts`, kept
-sorted). To add a language:
+sorted). `tr.ts` has every string, so what is missing in another file is what `tr.ts` has and it does not.
+To add a language:
 
-1. Copy `tr.ts` to `<code>.ts` (e.g. `de.ts`) and translate the values; leave `{placeholders}` as they are.
-2. Add it to `LANGS` and `DICTS` in `web/src/lib/i18n.svelte.ts`.
-3. `npm test` checks that placeholders match.
+1. Copy `de.ts` to `<code>.ts` (e.g. `it.ts`) and translate the values; leave `{placeholders}` as they are.
+   `nouns` holds the forms of a noun after a number.
+2. Add it to `Lang`, `LANGS` and `LOAD` in `web/src/lib/i18n.svelte.ts`.
+3. `npm test` checks that placeholders match and the keys exist.
 
 Untranslated keys fall back to English, so a partial translation is still useful.
 

@@ -149,4 +149,4 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 
 ### Languages
 
-- **English and Turkish** (Türkçe) user interface — the browser's language by default, switchable in the sidebar and on the Account page
+- **English and Turkish** (Türkçe) user interface — the browser's language by default, switchable in the sidebar and on the Account page; the main pages also in **German, Spanish, French, Brazilian Portuguese and Russian**, the rest there in English for now

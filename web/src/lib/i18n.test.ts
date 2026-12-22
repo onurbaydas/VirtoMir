@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { t } from './i18n.svelte'
+import { LANGS, pickForm, t } from './i18n.svelte'
 import { tr } from './locales/tr'
 import { untranslated } from './locales/untranslated'
 
@@ -62,5 +62,31 @@ describe('i18n', () => {
       expect(keys[i].localeCompare(keys[i - 1], 'en')).toBeGreaterThanOrEqual(0)
     }
   })
-})
 
+  // The other languages may be partial, but what they have must be right.
+  const others = import.meta.glob(['./locales/*.ts', '!./locales/tr.ts', '!./locales/untranslated.ts'], { eager: true }) as Record<
+    string,
+    { dict: Record<string, string>; nouns: Record<string, string> }
+  >
+
+  it('every language can be chosen and has a dictionary', () => {
+    const files = Object.keys(others).map((f) => f.replace(/^.*\/|\.ts$/g, ''))
+    expect(['en', 'tr', ...files].sort()).toEqual(LANGS.map((l) => l.id).sort())
+  })
+
+  it.each(Object.entries(others))('%s translates only strings of the UI, with their placeholders, sorted', (_, m) => {
+    const keys = Object.keys(m.dict)
+    expect(keys.length).toBeGreaterThan(500)
+    expect(keys.filter((k) => !(k in tr))).toEqual([]) // tr.ts is complete, and free of unused keys
+    const marks = (s: string) => [...placeholders(s)].sort().join()
+    expect(Object.entries(m.dict).filter(([k, v]) => !v.trim() || marks(v) !== marks(k))).toEqual([])
+    expect(keys).toEqual([...keys].sort((a, b) => a.localeCompare(b, 'en')))
+    expect(Object.values(m.nouns).filter((v) => v.split('|').length !== (/[а-я]/i.test(m.dict['Machines']) ? 3 : 2))).toEqual([])
+  })
+
+  it('nouns follow the number the way the language does', () => {
+    const ru = ['машина', 'машины', 'машин']
+    expect([1, 3, 5, 11, 21, 22].map((n) => pickForm('ru', n, ru))).toEqual(['машина', 'машины', 'машин', 'машин', 'машина', 'машины'])
+    expect([0, 1, 2].map((n) => pickForm('de', n, ['Kern', 'Kerne']))).toEqual(['Kerne', 'Kern', 'Kerne'])
+  })
+})

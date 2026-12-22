@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t, lang, LANGS, setLang } from '../i18n.svelte'
+  import { t, lang, LANGS, setLang, type Lang } from '../i18n.svelte'
   import Server from '@lucide/svelte/icons/server'
   import LayoutDashboard from '@lucide/svelte/icons/layout-dashboard'
   import Sun from '@lucide/svelte/icons/sun'
@@ -296,11 +296,9 @@
         </button>
       {/each}
     </div>
-    <div class="themes langs" role="radiogroup" aria-label="Language / Dil">
-      {#each LANGS as l (l.id)}
-        <button role="radio" aria-checked={lang === l.id} class:active={lang === l.id} title={l.label} onclick={() => lang !== l.id && setLang(l.id)}>{l.id.toUpperCase()}</button>
-      {/each}
-    </div>
+    <select class="langs" aria-label="Language / Dil" title="Language / Dil" value={lang} onchange={(e) => setLang(e.currentTarget.value as Lang)}>
+      {#each LANGS as l (l.id)}<option value={l.id}>{l.label}</option>{/each}
+    </select>
   </footer>
 </aside>
 
@@ -647,10 +645,15 @@
   }
   .langs {
     margin-left: auto;
-  }
-  .langs button {
-    width: 26px;
-    font: 600 10.5px var(--font-mono, monospace);
+    max-width: 92px;
+    height: 26px;
+    padding: 0 4px;
+    border: var(--frame) solid var(--ink);
+    border-radius: 0;
+    background: var(--bg-elev);
+    color: var(--text-2);
+    font-size: 11.5px;
+    cursor: pointer;
   }
   .themes button.active {
     background: var(--invert-bg);
