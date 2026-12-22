@@ -222,7 +222,7 @@
   const vpcLabel = (id: string) => sdnVPCs.find((v) => v.id === id)?.name ?? id
   let selectedPool = $derived(pools.find((p) => p.name === pool))
   let isBlockPool = $derived(selectedPool ? ['logical', 'zfs', 'rbd'].includes(selectedPool.type) : false)
-  let diskTooBig = $derived(!!selectedPool && withDisk && diskGiB * 2 ** 30 > selectedPool.availableBytes)
+  let diskTooBig = $derived(!!selectedPool && !selectedPool.thin && withDisk && diskGiB * 2 ** 30 > selectedPool.availableBytes)
   let nameValid = $derived(NAME_RE.test(name))
   let nameTaken = $derived((live.snapshot?.domains ?? []).some((d) => d.name === name))
   let baseCapGiB = $derived(Math.ceil((images.find((i) => i.vol.path === baseImage)?.vol.capacityBytes ?? 0) / 2 ** 30))

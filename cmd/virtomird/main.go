@@ -453,6 +453,7 @@ func run(c config, log *slog.Logger) error {
 		opts.K8s = st
 	}
 	opts.GuestExecOff = !c.guestExec
+	logStoreErr(log, "thin pools", virt.OpenThinPools(filepath.Join(c.stateDir, "thin-pools.json")))
 	remoteStore, err := remotes.Open(filepath.Join(c.stateDir, "remotes.json"))
 	logStoreErr(log, "other installations", err)
 	opts.Remotes = remoteStore

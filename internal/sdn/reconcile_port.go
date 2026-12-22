@@ -14,14 +14,18 @@ func ReconcilePort(ctx context.Context, nb NB, p Port, sub Subnet) error {
 	if p.IP == "" || p.MAC == "" {
 		return fmt.Errorf("port %s has no stored address; plug the machine in again", p.ID)
 	}
+	p.IPv6 = eui64(sub.IPv6CIDR, p.MAC) // also for a subnet that got its IPv6 later
 	steps := [][]string{
 		{"--may-exist", "lsp-add", switchName(p.SubnetID), p.ID},
-		{"lsp-set-addresses", p.ID, p.MAC + " " + p.IP},
+		{"lsp-set-addresses", p.ID, p.addresses()},
 		{"set", "Logical_Switch_Port", p.ID, "external_ids:virtomir-vm=" + p.VMUUID, "external_ids:virtomir-subnet=" + p.SubnetID},
-		{"lsp-set-port-security", p.ID, p.MAC + " " + p.IP},
+		{"lsp-set-port-security", p.ID, p.addresses()},
 	}
 	if sub.DHCPEnabled && sub.OVNDHCPID != "" {
 		steps = append(steps, []string{"lsp-set-dhcpv4-options", p.ID, sub.OVNDHCPID})
+	}
+	if p.IPv6 != "" && sub.DHCPEnabled && sub.OVNDHCP6ID != "" {
+		steps = append(steps, []string{"lsp-set-dhcpv6-options", p.ID, sub.OVNDHCP6ID})
 	}
 	for _, st := range steps {
 		if _, err := nb.Run(ctx, st...); err != nil {

@@ -20,7 +20,7 @@
   import ConfirmButton from '../components/ConfirmButton.svelte'
   import Dialog from '../components/Dialog.svelte'
   import {
-    cidrContains, hostCount, isCIDR, isIPv4, parseRoutes, ruleText, sdn,
+    cidrContains, hostCount, isCIDR, isCIDR6, isIPv4, parseRoutes, ruleText, sdn,
     type ExternalGateway, type HealthCheckSpec, type FloatingIP, type IPsecConfig, type LoadBalancer, type SDNPort, type SDNStatus,
     type SecurityGroup, type SecurityRule, type Subnet, type VPC, type VPCDetail,
   } from '../sdn'
@@ -112,7 +112,8 @@
   let vpcForm = $state<(Partial<VPC> & { isNew: boolean }) | null>(null)
   let vpcProblem = $derived(
     !vpcForm ? '' : vpcForm.isNew && !/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/.test(vpcForm.id ?? '') ? t('The ID is 3 to 40 lower-case letters, digits and dashes.')
-      : !isCIDR(vpcForm.ipv4Cidr ?? '') ? t('The network is an IPv4 CIDR like 10.0.0.0/16.') : !vpcForm.projectId ? t('Pick a project.') : '',
+      : !isCIDR(vpcForm.ipv4Cidr ?? '') ? t('The network is an IPv4 CIDR like 10.0.0.0/16.')
+      : vpcForm.ipv6Cidr && vpcForm.ipv6Cidr !== 'auto' && !isCIDR6(vpcForm.ipv6Cidr) ? t('The IPv6 network is one like fd12:3456:789a::/48.') : !vpcForm.projectId ? t('Pick a project.') : '',
   )
   async function saveVPC() {
     if (!vpcForm || vpcProblem) return
@@ -143,7 +144,7 @@
     const why = {
       shape: t('is not "network via next hop"'),
       cidr: t('does not start with a network like 192.168.50.0/24 (host bits zero)'),
-      hop: t('has a next hop that is not an IPv4 address'),
+      hop: t('has a next hop that is not an address of the same kind'),
       twice: t('names a network that an earlier line routes already'),
     }[b.why]
     return t('Line {n} ({text}) {why}.', { n: b.line, text: b.text, why })
@@ -170,14 +171,14 @@
   }
   let ruleFor = $state<{ group: SecurityGroup; rule: SecurityRule; peer: 'cidr' | 'group' } | null>(null)
   function newRule(g: SecurityGroup) {
-    ruleFor = { group: g, peer: 'cidr', rule: { direction: 'ingress', action: 'allow-related', priority: 1000, protocol: 'tcp', portMin: 443, remoteCidr: '0.0.0.0/0' } }
+    ruleFor = { group: g, peer: 'cidr', rule: { direction: 'ingress', action: 'allow-related', priority: 1000, protocol: 'tcp', portMin: 443, remoteCidr: '' } }
   }
   let ruleProblem = $derived.by(() => {
     if (!ruleFor) return ''
     const r = ruleFor.rule
     if (r.priority < 1 || r.priority > 32767) return t('The priority is 1 to 32767.')
     if ((r.protocol === 'tcp' || r.protocol === 'udp') && r.portMin && (r.portMin < 1 || r.portMin > 65535 || (r.portMax && r.portMax < r.portMin))) return t('The ports are 1 to 65535, the range from low to high.')
-    if (ruleFor.peer === 'cidr' && r.remoteCidr && !isCIDR(r.remoteCidr)) return t('The remote network is an IPv4 CIDR like 0.0.0.0/0.')
+    if (ruleFor.peer === 'cidr' && r.remoteCidr && !isCIDR(r.remoteCidr) && !isCIDR6(r.remoteCidr)) return t('The remote network is one like 0.0.0.0/0 or ::/0; empty means anywhere.')
     if (ruleFor.peer === 'group' && !r.remoteGroupId) return t('Pick the remote group.')
     return ''
   })
@@ -316,7 +317,7 @@
     <section class="ui-panel card">
       <header class="card-head">
         <div>
-          <h3>{v.name} <span class="tag">{projects.name(v.projectId)}</span> <span class="mono small muted">{v.ipv4Cidr}</span></h3>
+          <h3>{v.name} <span class="tag">{projects.name(v.projectId)}</span> <span class="mono small muted">{v.ipv4Cidr}{v.ipv6Cidr ? ` · ${v.ipv6Cidr}` : ''}</span></h3>
           <p class="muted small">
             {v.defaultDeny ? t('Default deny: only what a security group allows reaches the machines.') : t('Open inside: machines reach each other unless a group drops it.')}
             {#if v.gateway}· {t('Out through {ip} on {net} (chassis {chassis})', { ip: v.gateway.externalIp, net: v.gateway.externalNetwork, chassis: v.gateway.gatewayChassis })}{:else}· {t('no external gateway')}{/if}
@@ -324,7 +325,7 @@
         </div>
         {#if op}
           <div class="right">
-            <button class="ui-btn sm" onclick={() => (subnetForm = { vpcId: v.id, id: '', name: '', cidr: '', dhcpEnabled: true, dns: '' })}><Plus size={13} /> {t('Subnet')}</button>
+            <button class="ui-btn sm" onclick={() => (subnetForm = { vpcId: v.id, id: '', name: '', cidr: '', ipv6Cidr: v.ipv6Cidr ? 'auto' : '', dhcpEnabled: true, dns: '' })}><Plus size={13} /> {t('Subnet')}</button>
             <button class="ui-btn sm ghost" onclick={() => (routesFor = { vpc: v.id, text: v.router.routes.map((r) => `${r.destinationCidr} via ${r.nextHopIp}`).join('\n') })}>{t('Routes')}</button>
             {#if admin}
               <button class="ui-btn sm ghost" onclick={() => (gwFor = { vpc: v.id, ...(v.gateway ?? { externalNetwork: 'physnet1', gatewayIp: '', externalIp: '', enabled: true, gatewayChassis: '' }) })}>{t('Gateway')}</button>
@@ -344,10 +345,12 @@
             {@const plugged = ports.filter((p) => p.subnetId === s.id)}
             <tr>
               <td>{s.name} <span class="mono small muted">{s.id}</span></td>
-              <td class="mono">{s.cidr} <span class="muted small">({t('{n} addresses', { n: hostCount(s.cidr) })})</span></td>
-              <td class="mono">{s.gatewayIp}</td>
+              <td class="mono">{s.cidr} <span class="muted small">({t('{n} addresses', { n: hostCount(s.cidr) })})</span>
+                {#if s.ipv6Cidr}<br />{s.ipv6Cidr}
+                {:else if v.ipv6Cidr && op}<br /><button class="ui-btn sm ghost" onclick={() => act(() => sdn.updateSubnet(s.id, { ...s, ipv6Cidr: 'auto' }), t('The subnet has IPv6 now'))}>{t('Add IPv6')}</button>{/if}</td>
+              <td class="mono">{s.gatewayIp}{#if s.gatewayIpv6}<br />{s.gatewayIpv6}{/if}</td>
               <td>{#if s.dhcpEnabled}{s.allocationPoolStart ? `${s.allocationPoolStart} – ${s.allocationPoolEnd}` : t('on')}{:else}{t('off')}{/if}</td>
-              <td>{plugged.length ? plugged.map((p) => `${vmName(p.vmUuid)} (${p.ip ?? '—'})`).join(', ') : '—'}</td>
+              <td>{plugged.length ? plugged.map((p) => `${vmName(p.vmUuid)} (${[p.ip, p.ipv6].filter(Boolean).join(', ') || '—'})`).join(', ') : '—'}</td>
               <td class="right-cell">{#if op}<ConfirmButton label={t('Delete')} icon={Trash} confirm={t('Delete this subnet')} run={() => act(() => sdn.deleteSubnet(s.id), t('Subnet deleted'))} />{/if}</td>
             </tr>
           {:else}
@@ -527,6 +530,11 @@
         </select>
       </label>
       <label class="ui-field"><span class="label">{t('Network')}</span><input class="ui-input mono" bind:value={vpcForm.ipv4Cidr} placeholder="10.0.0.0/16" required /></label>
+      <label class="ui-switch"><input type="checkbox" checked={!!vpcForm.ipv6Cidr} disabled={!vpcForm.isNew && subnets.some((s) => s.vpcId === vpcForm!.id && s.ipv6Cidr)} onchange={(e) => (vpcForm!.ipv6Cidr = e.currentTarget.checked ? 'auto' : '')} /> {t('IPv6 too')}</label>
+      {#if vpcForm.ipv6Cidr}
+        <label class="ui-field"><span class="label">{t('IPv6 network')}</span>
+          <input class="ui-input mono" value={vpcForm.ipv6Cidr === 'auto' ? '' : vpcForm.ipv6Cidr} placeholder={t('a private /48, chosen for you')} oninput={(e) => (vpcForm!.ipv6Cidr = e.currentTarget.value.trim() || 'auto')} /></label>
+      {/if}
       <label class="ui-switch"><input type="checkbox" bind:checked={vpcForm.defaultDeny} /> {t('Default deny (only security groups let traffic in)')}</label>
       <label class="ui-field"><span class="label">{t('Description')}</span><input class="ui-input" bind:value={vpcForm.description} /></label>
       {#if vpcProblem}<p class="problem">{vpcProblem}</p>{/if}
@@ -544,6 +552,9 @@
       <label class="ui-field"><span class="label">{t('ID')}</span><input class="ui-input mono" bind:value={subnetForm.id} placeholder="prod-web" required /></label>
       <label class="ui-field"><span class="label">{t('Name')}</span><input class="ui-input" bind:value={subnetForm.name} required /></label>
       <label class="ui-field"><span class="label">{t('Network')}</span><input class="ui-input mono" bind:value={subnetForm.cidr} placeholder="10.0.1.0/24" required /></label>
+      {#if subnetVPC?.ipv6Cidr}
+        <label class="ui-switch"><input type="checkbox" checked={!!subnetForm.ipv6Cidr} onchange={(e) => (subnetForm!.ipv6Cidr = e.currentTarget.checked ? 'auto' : '')} /> {t('IPv6 too, with the next free /64 of {cidr}', { cidr: subnetVPC.ipv6Cidr })}</label>
+      {/if}
       <label class="ui-field"><span class="label">{t('Gateway')}</span><input class="ui-input mono" bind:value={subnetForm.gatewayIp} placeholder={t('the first address')} /></label>
       <label class="ui-switch"><input type="checkbox" bind:checked={subnetForm.dhcpEnabled} /> {t('Hand out addresses by DHCP (OVN)')}</label>
       {#if subnetForm.dhcpEnabled}
@@ -643,7 +654,7 @@
         <label class="ui-switch"><input type="radio" bind:group={ruleFor.peer} value="group" /> {t('Machines of a security group')}</label>
       </fieldset>
       {#if ruleFor.peer === 'cidr'}
-        <label class="ui-field"><span class="label">{t('Remote network')}</span><input class="ui-input mono" bind:value={ruleFor.rule.remoteCidr} placeholder="0.0.0.0/0" /></label>
+        <label class="ui-field"><span class="label">{t('Remote network')}</span><input class="ui-input mono" bind:value={ruleFor.rule.remoteCidr} placeholder={t('anywhere')} /></label>
       {:else}
         <label class="ui-field"><span class="label">{t('Remote group')}</span>
           <select class="ui-input" bind:value={ruleFor.rule.remoteGroupId}>

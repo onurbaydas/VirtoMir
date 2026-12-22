@@ -173,10 +173,6 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 	var ovnNIC *virt.NICSpec
 	startAfter := false
 	if spec.Network != nil && spec.Network.OVNSubnet != "" {
-		if spec.GPU != nil {
-			s.writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "a GPU machine cannot start on an SDN subnet yet; add the adapter once it is created"})
-			return
-		}
 		if !s.ovnNICAllowed(w, r, *spec.Network, spec.Project) {
 			return
 		}

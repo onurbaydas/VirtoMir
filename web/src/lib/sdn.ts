@@ -13,6 +13,8 @@ export interface VPC {
   description?: string
   projectId: string
   ipv4Cidr: string
+  /** 'auto' when creating: VirtoMir picks a private /48. */
+  ipv6Cidr?: string
   defaultDeny: boolean
   created?: string
   updated?: string
@@ -51,6 +53,9 @@ export interface Subnet {
   name: string
   cidr: string
   gatewayIp?: string
+  /** A /64 of the VPC's; 'auto': the next free one. */
+  ipv6Cidr?: string
+  gatewayIpv6?: string
   dhcpEnabled: boolean
   allocationPoolStart?: string
   allocationPoolEnd?: string
@@ -65,6 +70,7 @@ export interface SDNPort {
   vmUuid: string
   mac: string
   ip?: string
+  ipv6?: string
   securityGroups?: string[]
 }
 
@@ -242,6 +248,22 @@ export function isCIDR(s: string, maxBits = 32): boolean {
   return (a & mask) >>> 0 === a
 }
 
+/** Whether s is an IPv6 network; the daemon checks its host bits. */
+export function isCIDR6(s: string): boolean {
+  const [addr, bits, extra] = s.trim().split('/')
+  if (extra !== undefined || !/^\d{1,3}$/.test(bits ?? '') || Number(bits) > 128) return false
+  return isIPv6(addr)
+}
+
+export function isIPv6(s: string): boolean {
+  if (!/^[0-9a-f:]+$/i.test(s) || !s.includes(':')) return false
+  try {
+    return new URL(`http://[${s}]/`).hostname.startsWith('[')
+  } catch {
+    return false
+  }
+}
+
 /** Whether network inner lies inside network outer (both canonical CIDRs). */
 export function cidrContains(outer: string, inner: string): boolean {
   if (!isCIDR(outer) || !isCIDR(inner)) return false
@@ -288,8 +310,8 @@ export function parseRoutes(text: string): { routes: { destinationCidr: string; 
     const bad = (why: RouteProblem) => ({ routes, bad: { line: i + 1, text: l, why } })
     if (!m || m[2] === 'via') return bad('shape')
     const [, destinationCidr, nextHopIp] = m
-    if (!isCIDR(destinationCidr)) return bad('cidr')
-    if (!isIPv4(nextHopIp)) return bad('hop')
+    if (!isCIDR(destinationCidr) && !isCIDR6(destinationCidr)) return bad('cidr')
+    if (destinationCidr.includes(':') ? !isIPv6(nextHopIp) : !isIPv4(nextHopIp)) return bad('hop')
     if (routes.some((r) => r.destinationCidr === destinationCidr)) return bad('twice')
     routes.push({ destinationCidr, nextHopIp })
   }

@@ -91,8 +91,9 @@ func AllocatePort(ctx context.Context, nb NB, s *Store, subnetID, vmUUID, mac, r
 	id := PortID(vmUUID, mac)
 	ls := switchName(subnetID)
 	addr := mac + " dynamic"
+	ip6 := eui64(sub.IPv6CIDR, mac)
 	if requestedIP != "" {
-		addr = mac + " " + requestedIP
+		addr = Port{MAC: mac, IP: requestedIP, IPv6: ip6}.addresses()
 	}
 	steps := [][]string{
 		{"--may-exist", "lsp-add", ls, id},
@@ -116,7 +117,7 @@ func AllocatePort(ctx context.Context, nb NB, s *Store, subnetID, vmUUID, mac, r
 		}
 		ip = f[1]
 	}
-	if _, err := nb.Run(ctx, "lsp-set-port-security", id, mac+" "+ip); err != nil {
+	if _, err := nb.Run(ctx, "lsp-set-port-security", id, Port{MAC: mac, IP: ip, IPv6: ip6}.addresses()); err != nil {
 		return Port{}, err
 	}
 	if sub.DHCPEnabled && sub.OVNDHCPID != "" {
@@ -124,7 +125,12 @@ func AllocatePort(ctx context.Context, nb NB, s *Store, subnetID, vmUUID, mac, r
 			return Port{}, err
 		}
 	}
-	p := Port{ID: id, SubnetID: subnetID, VMUUID: vmUUID, MAC: mac, IP: ip, SecurityGroups: slices.Clone(groups)}
+	if ip6 != "" && sub.DHCPEnabled && sub.OVNDHCP6ID != "" {
+		if _, err := nb.Run(ctx, "lsp-set-dhcpv6-options", id, sub.OVNDHCP6ID); err != nil {
+			return Port{}, err
+		}
+	}
+	p := Port{ID: id, SubnetID: subnetID, VMUUID: vmUUID, MAC: mac, IP: ip, IPv6: ip6, SecurityGroups: slices.Clone(groups)}
 	err := s.change(func(st *state) error {
 		st.Ports[id] = p
 		for _, g := range groups {

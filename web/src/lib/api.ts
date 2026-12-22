@@ -820,6 +820,16 @@ export interface Pool {
   allocationBytes: number
   availableBytes: number
   volumes: number
+  /** LVM: the thin pool new volumes come from. */
+  thin?: ThinPool
+}
+
+export interface ThinPool {
+  name: string
+  sizeBytes: number
+  dataPercent: number
+  metaPercent: number
+  virtualBytes: number
 }
 
 export interface Volume {
@@ -1966,6 +1976,8 @@ export const api = {
     request<Volume>('POST', `${poolPath(pool)}/volumes`, { name, sizeGiB, format, provisioning }),
   resizeVolume: (pool: string, name: string, sizeGiB: number) =>
     request<void>('POST', `${poolPath(pool)}/volumes/${enc(name)}/resize`, { sizeGiB }),
+  thinPools: async (pool: string) => list((await request<{ thinPools?: ThinPool[] | null }>('GET', `${poolPath(pool)}/thin`)).thinPools),
+  setThinPool: (pool: string, spec: { name: string; create?: boolean; sizeGiB?: number }) => request<void>('PUT', `${poolPath(pool)}/thin`, spec),
   deleteVolume: (pool: string, name: string) => request<void>('DELETE', `${poolPath(pool)}/volumes/${enc(name)}`),
   /** Uploads with progress (fetch cannot report upload progress). */
   upload: (pool: string, file: File, name: string, onProgress: (fraction: number) => void, signal?: AbortSignal) =>

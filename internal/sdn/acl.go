@@ -11,7 +11,7 @@ import (
 
 // Security groups are OVN port groups with ACLs. OVN identifiers in match expressions
 // cannot contain dashes, so a group's port group is pg_<id> (IDs are hex), and the
-// addresses of a remote group are the address set OVN keeps for it, $pg_<id>_ip4.
+// addresses of a remote group are the address set OVN keeps for it, $pg_<id>_ip4 and _ip6.
 
 var groupID = regexp.MustCompile(`^[0-9a-f]{16}$`)
 
@@ -60,8 +60,8 @@ func validateRule(st *state, r SecurityRule) (SecurityRule, error) {
 	}
 	if r.RemoteCIDR != "" {
 		p, err := netip.ParsePrefix(r.RemoteCIDR)
-		if err != nil || !p.Addr().Is4() {
-			return r, invalidf("%q is not an IPv4 network", r.RemoteCIDR)
+		if err != nil || p.Addr().Is4In6() {
+			return r, invalidf("%q is not a network", r.RemoteCIDR)
 		}
 		r.RemoteCIDR = p.Masked().String()
 	}
@@ -255,19 +255,25 @@ func (s *Store) UnbindPortFromSecurityGroup(sgID, portID string) error {
 
 // ---- OVN -------------------------------------------------------------------------------------
 
-// BuildMatchExpression is the OVN match of a rule on port group pg.
+// BuildMatchExpression is the OVN match of a rule on port group pg. A rule without a remote
+// network counts for IPv4 and IPv6.
 func BuildMatchExpression(r SecurityRule, pg string) string {
-	var b strings.Builder
-	remote := "ip4.src"
-	if r.Direction == "ingress" {
-		b.WriteString("outport == @" + pg)
-	} else {
-		b.WriteString("inport == @" + pg)
-		remote = "ip4.dst"
+	port, side := "outport", "src"
+	if r.Direction != "ingress" {
+		port, side = "inport", "dst"
 	}
+	family := "ip"
+	if p, err := netip.ParsePrefix(r.RemoteCIDR); err == nil {
+		family = "ip4"
+		if p.Addr().Is6() {
+			family = "ip6"
+		}
+	}
+	var b strings.Builder
+	b.WriteString(port + " == @" + pg)
 	switch r.Protocol {
 	case "tcp", "udp":
-		b.WriteString(" && ip4 && " + r.Protocol)
+		b.WriteString(" && " + family + " && " + r.Protocol)
 		switch {
 		case r.PortMin > 0 && r.PortMin == r.PortMax:
 			fmt.Fprintf(&b, " && %s.dst == %d", r.Protocol, r.PortMin)
@@ -275,18 +281,23 @@ func BuildMatchExpression(r SecurityRule, pg string) string {
 			fmt.Fprintf(&b, " && %s.dst >= %d && %s.dst <= %d", r.Protocol, r.PortMin, r.Protocol, r.PortMax)
 		}
 	case "icmp":
-		b.WriteString(" && icmp4")
+		b.WriteString(map[string]string{"ip": " && (icmp4 || icmp6)", "ip4": " && icmp4", "ip6": " && icmp6"}[family])
 	default:
-		b.WriteString(" && ip4")
+		b.WriteString(" && " + family)
 	}
 	switch {
 	case r.RemoteCIDR != "":
-		b.WriteString(" && " + remote + " == " + r.RemoteCIDR)
+		fmt.Fprintf(&b, " && %s.%s == %s", family, side, r.RemoteCIDR)
 	case r.RemoteGroupID != "":
-		b.WriteString(" && " + remote + " == $" + portGroup(r.RemoteGroupID) + "_ip4")
+		set := portGroup(r.RemoteGroupID)
+		fmt.Fprintf(&b, " && (ip4.%s == $%s_ip4 || ip6.%s == $%s_ip6)", side, set, side, set)
 	}
 	return b.String()
 }
+
+// defaultDeny drops what no rule allows, except what IPv6 cannot work without: finding
+// neighbours and the router.
+const defaultDeny = "(ip4 || (ip6 && !nd && !nd_rs && !nd_ra))"
 
 func ovnDirection(dir string) string {
 	if dir == "ingress" {
@@ -313,8 +324,8 @@ func ReconcileSecurityGroup(ctx context.Context, nb NB, sg SecurityGroup) error 
 	}
 	if sg.DefaultDeny {
 		steps = append(steps,
-			[]string{"--type=port-group", "acl-add", pg, "to-lport", "1", "outport == @" + pg + " && ip4", "drop"},
-			[]string{"--type=port-group", "acl-add", pg, "from-lport", "1", "inport == @" + pg + " && ip4", "drop"})
+			[]string{"--type=port-group", "acl-add", pg, "to-lport", "1", "outport == @" + pg + " && " + defaultDeny, "drop"},
+			[]string{"--type=port-group", "acl-add", pg, "from-lport", "1", "inport == @" + pg + " && " + defaultDeny, "drop"})
 	}
 	for _, r := range sg.Rules {
 		steps = append(steps, []string{"--type=port-group", "acl-add", pg, ovnDirection(r.Direction), fmt.Sprint(r.Priority), BuildMatchExpression(r, pg), r.Action})

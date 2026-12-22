@@ -313,8 +313,12 @@ func (s *Server) applySubnet(ctx context.Context, nb sdn.NB, v sdn.VPC, sub sdn.
 	if err != nil {
 		return err
 	}
-	if dhcp != sub.OVNDHCPID {
-		sub.OVNDHCPID = dhcp
+	dhcp6, err := sdn.ReconcileSubnet6(ctx, nb, sub)
+	if err != nil {
+		return err
+	}
+	if dhcp != sub.OVNDHCPID || dhcp6 != sub.OVNDHCP6ID {
+		sub.OVNDHCPID, sub.OVNDHCP6ID = dhcp, dhcp6
 		_, err = s.sdn.UpdateSubnet(sub)
 	}
 	return err

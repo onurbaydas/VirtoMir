@@ -13,6 +13,7 @@ type VPC struct {
 	Description string `json:"description,omitempty"`
 	ProjectID   string `json:"projectId"`
 	IPv4CIDR    string `json:"ipv4Cidr"`
+	IPv6CIDR    string `json:"ipv6Cidr,omitempty"` // "auto" when creating: a private /48
 	// DefaultDeny drops traffic to the VPC's ports unless a security group allows it.
 	DefaultDeny bool      `json:"defaultDeny"`
 	Created     time.Time `json:"created"`
@@ -26,6 +27,9 @@ type Subnet struct {
 	Name                string   `json:"name"`
 	CIDR                string   `json:"cidr"`
 	GatewayIP           string   `json:"gatewayIp"`
+	IPv6CIDR            string   `json:"ipv6Cidr,omitempty"` // a /64; "auto": the next free one
+	GatewayIPv6         string   `json:"gatewayIpv6,omitempty"`
+	OVNDHCP6ID          string   `json:"ovnDhcp6Id,omitempty"`
 	DHCPEnabled         bool     `json:"dhcpEnabled"`
 	AllocationPoolStart string   `json:"allocationPoolStart,omitempty"`
 	AllocationPoolEnd   string   `json:"allocationPoolEnd,omitempty"`
@@ -56,6 +60,7 @@ type Port struct {
 	VMUUID         string   `json:"vmUuid"`
 	MAC            string   `json:"mac"`
 	IP             string   `json:"ip,omitempty"`
+	IPv6           string   `json:"ipv6,omitempty"`
 	SecurityGroups []string `json:"securityGroups,omitempty"`
 }
 

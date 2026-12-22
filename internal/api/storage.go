@@ -15,6 +15,8 @@ func (s *Server) storageRoutes(mux *routeMux) {
 	mux.HandleFunc("POST /api/v1/storage/pools", s.createPool)
 	mux.HandleFunc("DELETE /api/v1/storage/pools/{pool}", s.deletePool)
 	mux.HandleFunc("POST /api/v1/storage/pools/{pool}/actions/{action}", s.poolAction)
+	mux.HandleFunc("GET /api/v1/storage/pools/{pool}/thin", s.listThin)
+	mux.HandleFunc("PUT /api/v1/storage/pools/{pool}/thin", s.setThin)
 	mux.HandleFunc("PUT /api/v1/storage/pools/{pool}/autostart", s.poolAutostart)
 	mux.HandleFunc("GET /api/v1/storage/pools/{pool}/volumes", s.listVolumes)
 	mux.HandleFunc("POST /api/v1/storage/pools/{pool}/volumes", s.createVolume)

@@ -2,7 +2,6 @@ package sdn
 
 import (
 	"context"
-	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -32,8 +31,8 @@ func dhcpOptions(sub Subnet) []string {
 		"options:router=" + sub.GatewayIP,
 		"options:lease_time=3600",
 	}
-	if len(sub.DNSServers) > 0 {
-		opts = append(opts, "options:dns_server={"+strings.Join(sub.DNSServers, ",")+"}")
+	if dns := dnsOf(sub.DNSServers, false); len(dns) > 0 {
+		opts = append(opts, "options:dns_server={"+strings.Join(dns, ",")+"}")
 	}
 	return opts
 }
@@ -45,17 +44,23 @@ func ReconcileSubnet(ctx context.Context, nb NB, vpc VPC, sub Subnet) (string, e
 	if err != nil {
 		return "", err
 	}
-	ls, lrp, lsp, mac := switchName(sub.ID), routerPort(sub.ID), switchRouter(sub.ID), routerMAC(sub.ID)
+	ls, lrp, lsp := switchName(sub.ID), routerPort(sub.ID), switchRouter(sub.ID)
 	steps := [][]string{
 		{"--may-exist", "ls-add", ls},
 		{"set", "Logical_Switch", ls, "other_config:subnet=" + sub.CIDR, "external_ids:virtomir-subnet=" + sub.ID, "external_ids:virtomir-vpc=" + vpc.ID},
-		{"--may-exist", "lrp-add", routerName(vpc.ID), lrp, mac, fmt.Sprintf("%s/%d", sub.GatewayIP, p.Bits())},
+		nil, // the router's port: routerPortSteps
 		{"--may-exist", "lsp-add", ls, lsp},
 		{"lsp-set-type", lsp, "router"},
 		{"lsp-set-addresses", lsp, "router"},
 		{"lsp-set-options", lsp, "router-port=" + lrp},
 	}
 	for _, s := range steps {
+		if s == nil {
+			if err := routerPortSteps(ctx, nb, routerName(vpc.ID), sub, p.Bits()); err != nil {
+				return "", err
+			}
+			continue
+		}
 		if _, err := nb.Run(ctx, s...); err != nil {
 			return "", err
 		}
@@ -95,12 +100,21 @@ func DeleteSubnetResources(ctx context.Context, nb NB, vpcID string, sub Subnet)
 	if sub.OVNDHCPID != "" {
 		steps = append(steps, []string{"--if-exists", "destroy", "DHCP_Options", sub.OVNDHCPID})
 	}
+	if sub.OVNDHCP6ID != "" {
+		steps = append(steps, []string{"--if-exists", "destroy", "DHCP_Options", sub.OVNDHCP6ID})
+	}
 	for _, s := range steps {
 		if _, err := nb.Run(ctx, s...); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// ReconcileSubnet6 adds the subnet's IPv6 after ReconcileSubnet and returns the UUID of its
+// DHCPv6 options ("" when it has none).
+func ReconcileSubnet6(ctx context.Context, nb NB, sub Subnet) (string, error) {
+	return reconcileSubnet6(ctx, nb, sub)
 }
 
 // ReconcileRoutes sets a router's static routes (the default route belongs to the gateway).

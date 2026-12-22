@@ -1138,6 +1138,14 @@ function sdnDemo(method: string, parts: string[], q: URLSearchParams, body: any)
   const byVPC = <T extends { vpcId: string }>(list: T[]) => (q.get('vpc') ? list.filter((x) => x.vpcId === q.get('vpc')) : list)
   const now = new Date().toISOString()
   const projectOf = (vpcId: string) => w.sdnVPCs.find((v) => v.id === vpcId)?.projectId
+  // The daemon picks the IPv6 networks: a private /48 per VPC, a /64 of it per subnet.
+  const ipv6 = (b: any) => {
+    if (b?.ipv6Cidr !== 'auto') return b
+    if (!b.vpcId) return { ...b, ipv6Cidr: 'fd4e:21b7:90c3::/48' }
+    const outer = String(w.sdnVPCs.find((v) => v.id === b.vpcId)?.ipv6Cidr ?? 'fd4e:21b7:90c3::/48').split('::')[0]
+    const n = w.sdnSubnets.filter((s) => s.vpcId === b.vpcId && s.ipv6Cidr && s.ipv6Cidr !== 'auto').length + 1
+    return { ...b, ipv6Cidr: `${outer}:${n.toString(16)}::/64`, gatewayIpv6: `${outer}:${n.toString(16)}::1` }
+  }
   switch (`${method} ${kind}${id ? '/:id' : ''}${sub ? '/' + sub : ''}${subId ? '/:sub' : ''}`) {
     case 'GET status':
       return json(w.sdnStatus)
@@ -1147,7 +1155,7 @@ function sdnDemo(method: string, parts: string[], q: URLSearchParams, body: any)
       return json({ vpcs: w.sdnVPCs.filter((v) => !q.get('project') || v.projectId === q.get('project')).map(({ router: _r, gateway: _g, ...v }) => v) })
     case 'POST vpcs': {
       if (w.sdnVPCs.some((v) => v.id === body?.id)) return json({ error: `exists: a VPC ${body.id} exists already` }, 409)
-      const v = { defaultDeny: false, ...body, created: now, updated: now, router: { id: 'rtr-' + body.id, vpcId: body.id, name: body.name + ' router', logicalRouter: 'lr-' + body.id, routes: [] } }
+      const v = { defaultDeny: false, ...ipv6(body), created: now, updated: now, router: { id: 'rtr-' + body.id, vpcId: body.id, name: body.name + ' router', logicalRouter: 'lr-' + body.id, routes: [] } }
       w.sdnVPCs.push(v)
       return json(v, 201)
     }
@@ -1162,7 +1170,7 @@ function sdnDemo(method: string, parts: string[], q: URLSearchParams, body: any)
         w.sdnVPCs.splice(i, 1)
         return none()
       }
-      w.sdnVPCs[i] = { ...w.sdnVPCs[i], ...body, id, projectId: w.sdnVPCs[i].projectId, updated: now }
+      w.sdnVPCs[i] = { ...w.sdnVPCs[i], ...ipv6(body), id, projectId: w.sdnVPCs[i].projectId, updated: now }
       return json(w.sdnVPCs[i])
     }
     case 'PUT vpcs/:id/routes': {
@@ -1182,7 +1190,7 @@ function sdnDemo(method: string, parts: string[], q: URLSearchParams, body: any)
     case 'POST subnets': {
       if (w.sdnSubnets.some((s) => s.id === body?.id)) return json({ error: `exists: a subnet ${body.id} exists already` }, 409)
       const base = String(body?.cidr ?? '').split('/')[0].split('.')
-      const s = { ...body, gatewayIp: body?.gatewayIp || `${base[0]}.${base[1]}.${base[2]}.${Number(base[3]) + 1}`, logicalSwitch: 'ls-' + body.id }
+      const s = { ...ipv6(body), gatewayIp: body?.gatewayIp || `${base[0]}.${base[1]}.${base[2]}.${Number(base[3]) + 1}`, logicalSwitch: 'ls-' + body.id }
       w.sdnSubnets.push(s)
       return json(s, 201)
     }
@@ -1196,7 +1204,7 @@ function sdnDemo(method: string, parts: string[], q: URLSearchParams, body: any)
         w.sdnSubnets.splice(i, 1)
         return none()
       }
-      w.sdnSubnets[i] = { ...w.sdnSubnets[i], ...body, id, vpcId: w.sdnSubnets[i].vpcId }
+      w.sdnSubnets[i] = { ...w.sdnSubnets[i], ...ipv6(body), id, vpcId: w.sdnSubnets[i].vpcId }
       return json(w.sdnSubnets[i])
     }
     case 'GET ports':
@@ -2465,6 +2473,11 @@ export function handle(method: string, url: URL, body: any): Reply {
     const p = w.pools.find((x) => x.name === parts[2])
     if (!p) return notFound('no such pool')
     if (method === 'GET' && parts[3] === 'volumes') return json({ volumes: w.volumes(p.name) })
+    if (parts[3] === 'thin') {
+      if (method === 'GET') return json({ thinPools: p.thin ? [p.thin] : [] })
+      p.thin = body?.name ? { name: body.name, sizeBytes: p.capacityBytes, dataPercent: (100 * p.allocationBytes) / p.capacityBytes, metaPercent: 6, virtualBytes: p.allocationBytes * 3 } : undefined
+      return none()
+    }
     if (method === 'GET' && parts[3] === 'xml') return xml(w.poolXML(p))
     if (method === 'POST' && parts[3] === 'download') return json(job('download', `Download ${body?.name ?? 'image'} into ${p.name}`, 6000, () => keepImage(body?.url, p.name)))
     if (method === 'POST' && (parts[3] === 'upload' || parts[3] === 'import-ova')) return json({ error: DEMO_ONLY }, 422)

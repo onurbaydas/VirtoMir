@@ -32,6 +32,7 @@
   import ZfsReplicationModal from '../components/ZfsReplicationModal.svelte'
   import BookOpen from '@lucide/svelte/icons/book-open'
   import Cable from '@lucide/svelte/icons/cable'
+  import ThinPool from '../components/ThinPool.svelte'
   import PoolEfficiency from '../components/PoolEfficiency.svelte'
   import NvmeDialog from '../components/NvmeDialog.svelte'
   import ActionMenu, { type MenuItem } from '../components/ActionMenu.svelte'
@@ -432,6 +433,7 @@
         </div>
       </header>
       <PoolEfficiency pool={current} tier={tiers[current.name]} ontier={loadTiers} />
+      {#if current.type === 'logical'}<ThinPool pool={current} onchange={refresh} />{/if}
 
       {#if browsable(current)}
         <div class="seg view" role="tablist" aria-label={t('View')}>

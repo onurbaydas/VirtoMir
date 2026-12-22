@@ -431,7 +431,7 @@ func sdnSchemas() map[string]any {
 		}
 		return o
 	}
-	vpc := map[string]any{"id": str, "name": str, "description": str, "projectId": str, "ipv4Cidr": str, "defaultDeny": boolean, "created": str, "updated": str}
+	vpc := map[string]any{"id": str, "name": str, "description": str, "projectId": str, "ipv4Cidr": str, "ipv6Cidr": str, "defaultDeny": boolean, "created": str, "updated": str}
 	route := map[string]any{"$ref": "#/components/schemas/SDNRoute"}
 	router := obj(map[string]any{"id": str, "vpcId": str, "name": str, "logicalRouter": str, "routes": map[string]any{"type": "array", "items": route}})
 	gateway := obj(map[string]any{"vpcId": str, "externalNetwork": str, "gatewayIp": str, "externalIp": str, "enabled": boolean, "gatewayChassis": str})
@@ -449,9 +449,9 @@ func sdnSchemas() map[string]any {
 		"VPC":       obj(vpc, "id", "name", "projectId", "ipv4Cidr"),
 		"SDNRoute":  obj(map[string]any{"destinationCidr": str, "nextHopIp": str}, "destinationCidr", "nextHopIp"),
 		"VPCDetail": obj(detail),
-		"Subnet": obj(map[string]any{"id": str, "vpcId": str, "name": str, "cidr": str, "gatewayIp": str, "dhcpEnabled": boolean,
+		"Subnet": obj(map[string]any{"id": str, "vpcId": str, "name": str, "cidr": str, "gatewayIp": str, "ipv6Cidr": str, "gatewayIpv6": str, "ovnDhcp6Id": str, "dhcpEnabled": boolean,
 			"allocationPoolStart": str, "allocationPoolEnd": str, "dnsServers": strs, "ovnDhcpId": str, "logicalSwitch": str}, "id", "vpcId", "name", "cidr"),
-		"SDNPort":         obj(map[string]any{"id": str, "subnetId": str, "vmUuid": str, "mac": str, "ip": str, "securityGroups": strs}),
+		"SDNPort":         obj(map[string]any{"id": str, "subnetId": str, "vmUuid": str, "mac": str, "ip": str, "ipv6": str, "securityGroups": strs}),
 		"ExternalGateway": gateway,
 		"FloatingIP": obj(map[string]any{"id": str, "projectId": str, "vpcId": str, "externalIp": str, "internalIp": str, "portId": str,
 			"description": str, "created": str}, "vpcId", "externalIp"),

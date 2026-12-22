@@ -31,6 +31,8 @@ type Pool struct {
 	AllocationBytes uint64 `json:"allocationBytes"`
 	AvailableBytes  uint64 `json:"availableBytes"`
 	Volumes         int    `json:"volumes"`
+	// Thin is the LVM thin pool new volumes come from; the sizes above are its real ones.
+	Thin *ThinPool `json:"thin,omitempty"`
 }
 
 // Fills reports whether a pool can run out of space. iSCSI, SCSI and multipath pools are
@@ -113,6 +115,7 @@ func poolInfo(l *libvirt.Libvirt, p libvirt.StoragePool) (Pool, error) {
 		if vols, _, err := l.StoragePoolListAllVolumes(p, 1, 0); err == nil {
 			info.Volumes = len(vols)
 		}
+		addThin(&info)
 	}
 	return info, nil
 }
@@ -226,6 +229,13 @@ func createVolume(l *libvirt.Libvirt, pool, name string, bytes uint64, format st
 	prov := "thin"
 	if len(provisioning) > 0 && provisioning[0] != "" {
 		prov = provisioning[0]
+	}
+	if thin.of(pool) != "" && prov != "thick" && poolTypeOf(l, p) == "logical" {
+		info, err := poolInfo(l, p)
+		if err != nil {
+			return libvirt.StorageVol{}, "", err
+		}
+		return createThin(l, p, info.Source, name, bytes)
 	}
 	// Thin everywhere except LVM or explicit thick provisioning:
 	var alloc uint64

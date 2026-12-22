@@ -175,7 +175,7 @@ func sortedValues[T any](m map[string]T, key func(T) string) []T {
 
 // ---- VPCs ----------------------------------------------------------------------------------
 
-func (v VPC) validate() error {
+func (v *VPC) validate() error {
 	switch {
 	case !slug.MatchString(v.ID):
 		return invalidf("a VPC ID is 3 to 40 lower-case letters, digits and dashes")
@@ -188,7 +188,7 @@ func (v VPC) validate() error {
 	if err != nil || !p.Addr().Is4() || p.Masked() != p {
 		return invalidf("%q is not an IPv4 network like 10.0.0.0/16", v.IPv4CIDR)
 	}
-	return nil
+	return v.validate6()
 }
 
 // ListVPCs lists the VPCs, of one project when projectID is set, by name.
@@ -249,6 +249,9 @@ func (s *Store) UpdateVPC(v VPC) (VPC, error) {
 		for _, sub := range st.Subnets {
 			if sub.VPCID == v.ID && !containsPrefix(outer, netip.MustParsePrefix(sub.CIDR)) {
 				return invalidf("subnet %s (%s) would fall outside %s", sub.Name, sub.CIDR, v.IPv4CIDR)
+			}
+			if sub.VPCID == v.ID && sub.IPv6CIDR != "" && (v.IPv6CIDR == "" || !containsPrefix(netip.MustParsePrefix(v.IPv6CIDR), netip.MustParsePrefix(sub.IPv6CIDR))) {
+				return invalidf("subnet %s has %s, which the VPC's IPv6 network must keep", sub.Name, sub.IPv6CIDR)
 			}
 		}
 		st.VPCs[v.ID] = v
@@ -340,7 +343,7 @@ func validateSubnet(st *state, sub Subnet) (Subnet, error) {
 		}
 	}
 	sub.LogicalSwitch = switchName(sub.ID)
-	return sub, nil
+	return validateSubnet6(st, vpc, sub)
 }
 
 // ListSubnets lists a VPC's subnets (all subnets when vpcID is "").
@@ -388,6 +391,12 @@ func (s *Store) UpdateSubnet(sub Subnet) (Subnet, error) {
 		sub.VPCID = old.VPCID
 		if sub.OVNDHCPID == "" {
 			sub.OVNDHCPID = old.OVNDHCPID
+		}
+		if sub.OVNDHCP6ID == "" {
+			sub.OVNDHCP6ID = old.OVNDHCP6ID
+		}
+		if old.IPv6CIDR != "" && sub.IPv6CIDR != old.IPv6CIDR {
+			return invalidf("subnet %s has %s; it cannot change while the subnet exists", old.Name, old.IPv6CIDR)
 		}
 		var err error
 		if sub, err = validateSubnet(st, sub); err != nil {
