@@ -99,6 +99,7 @@ var Features = map[string]Feature{
 	// Fedora calls Docker's engine moby-engine; RHEL has none in its repositories.
 	"docker": {Title: "Docker", Apt: []string{"docker.io"}, Dnf: []string{"moby-engine"}, Commands: []string{"dockerd"}},
 	"podman": {Title: "Podman", Apt: []string{"podman"}, Dnf: []string{"podman"}, Commands: []string{"podman"}},
+	"snmp":   {Title: "SNMP (Net-SNMP)", Apt: []string{"snmpd"}, Dnf: []string{"net-snmp"}, Commands: []string{"snmpd"}},
 	"ceph":   {Title: "Ceph (cephadm + podman)", Apt: []string{"cephadm", "podman"}, Dnf: []string{"cephadm", "podman"}, Commands: []string{"cephadm", "podman"}},
 }
 

@@ -1,0 +1,494 @@
+VIRTOMIR-MIB DEFINITIONS ::= BEGIN
+
+-- VirtoMir, a control panel for KVM, QEMU and libvirt: https://github.com/onurbaydas/VirtoMir
+-- Served by snmpd with VirtoMir as an AgentX sub-agent (Host settings, SNMP).
+
+IMPORTS
+    MODULE-IDENTITY, OBJECT-TYPE, NOTIFICATION-TYPE, Gauge32, Integer32, enterprises
+        FROM SNMPv2-SMI
+    DisplayString, TruthValue
+        FROM SNMPv2-TC
+    MODULE-COMPLIANCE, OBJECT-GROUP, NOTIFICATION-GROUP
+        FROM SNMPv2-CONF;
+
+virtomirMIB MODULE-IDENTITY
+    LAST-UPDATED "202612220000Z"
+    ORGANIZATION "VirtoMir"
+    CONTACT-INFO "https://github.com/onurbaydas/VirtoMir/issues"
+    DESCRIPTION  "A VirtoMir host, its machines, storage pools and cluster members, and its
+        alerts. The numbers are below Net-SNMP's playpen (netSnmpPlaypen) until VirtoMir has
+        an enterprise number of its own."
+    REVISION     "202612220000Z"
+    DESCRIPTION  "First version."
+    ::= { enterprises 8072 9999 9999 8420 }
+
+virtomirNotifications OBJECT IDENTIFIER ::= { virtomirMIB 0 }
+virtomirObjects       OBJECT IDENTIFIER ::= { virtomirMIB 1 }
+virtomirConformance   OBJECT IDENTIFIER ::= { virtomirMIB 2 }
+
+virtomirHost   OBJECT IDENTIFIER ::= { virtomirObjects 1 }
+virtomirAlert  OBJECT IDENTIFIER ::= { virtomirObjects 5 }
+
+virtomirHostName OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "The host's name."
+    ::= { virtomirHost 1 }
+
+virtomirHostVersion OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Version of VirtoMir."
+    ::= { virtomirHost 2 }
+
+virtomirHostLibvirtConnected OBJECT-TYPE
+    SYNTAX      TruthValue
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "VirtoMir reaches libvirt. When it does not, the machine table is empty."
+    ::= { virtomirHost 3 }
+
+virtomirHostCpuLoad OBJECT-TYPE
+    SYNTAX      Gauge32
+    UNITS       "0.01 percent"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "CPU of the host in use, in hundredths of a percent."
+    ::= { virtomirHost 4 }
+
+virtomirHostMemoryTotal OBJECT-TYPE
+    SYNTAX      Gauge32
+    UNITS       "MiB"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Memory of the host."
+    ::= { virtomirHost 5 }
+
+virtomirHostMemoryUsed OBJECT-TYPE
+    SYNTAX      Gauge32
+    UNITS       "MiB"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Memory of the host in use."
+    ::= { virtomirHost 6 }
+
+virtomirHostMachines OBJECT-TYPE
+    SYNTAX      Gauge32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Machines defined on the host."
+    ::= { virtomirHost 7 }
+
+virtomirHostMachinesRunning OBJECT-TYPE
+    SYNTAX      Gauge32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Machines that run."
+    ::= { virtomirHost 8 }
+
+virtomirHostAlertsWarning OBJECT-TYPE
+    SYNTAX      Gauge32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Open alerts of severity warning."
+    ::= { virtomirHost 9 }
+
+virtomirHostAlertsCritical OBJECT-TYPE
+    SYNTAX      Gauge32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Open alerts of severity critical."
+    ::= { virtomirHost 10 }
+
+virtomirHostMembers OBJECT-TYPE
+    SYNTAX      Gauge32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Members of the cluster; 0 on a single host."
+    ::= { virtomirHost 11 }
+
+virtomirHostHaQuorum OBJECT-TYPE
+    SYNTAX      INTEGER { yes(1), no(2), off(3) }
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Whether this member is on the side with the majority; off when no machine is protected by high availability."
+    ::= { virtomirHost 12 }
+
+virtomirHostDiskRead OBJECT-TYPE
+    SYNTAX      Gauge32
+    UNITS       "KiB per second"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Reads from the physical disks."
+    ::= { virtomirHost 13 }
+
+virtomirHostDiskWrite OBJECT-TYPE
+    SYNTAX      Gauge32
+    UNITS       "KiB per second"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Writes to the physical disks."
+    ::= { virtomirHost 14 }
+
+virtomirHostNetReceive OBJECT-TYPE
+    SYNTAX      Gauge32
+    UNITS       "KiB per second"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Received by the physical network adapters."
+    ::= { virtomirHost 15 }
+
+virtomirHostNetTransmit OBJECT-TYPE
+    SYNTAX      Gauge32
+    UNITS       "KiB per second"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Sent by the physical network adapters."
+    ::= { virtomirHost 16 }
+
+virtomirMachineTable OBJECT-TYPE
+    SYNTAX      SEQUENCE OF VirtomirMachineEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "The machines of this host."
+    ::= { virtomirObjects 2 }
+
+virtomirMachineEntry OBJECT-TYPE
+    SYNTAX      VirtomirMachineEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "One row."
+    INDEX       { virtomirMachineIndex }
+    ::= { virtomirMachineTable 1 }
+
+VirtomirMachineEntry ::= SEQUENCE {
+    virtomirMachineIndex        Integer32,
+    virtomirMachineName         DisplayString,
+    virtomirMachineUuid         DisplayString,
+    virtomirMachineState        INTEGER,
+    virtomirMachineCpus         Gauge32,
+    virtomirMachineMemory       Gauge32,
+    virtomirMachineCpuLoad      Gauge32,
+    virtomirMachineDiskRead     Gauge32,
+    virtomirMachineDiskWrite    Gauge32,
+    virtomirMachineNetReceive   Gauge32,
+    virtomirMachineNetTransmit  Gauge32
+}
+
+virtomirMachineIndex OBJECT-TYPE
+    SYNTAX      Integer32 (1..2147483647)
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "Made from the machine's UUID, so it stays the same after a restart."
+    ::= { virtomirMachineEntry 1 }
+
+virtomirMachineName OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "The machine's name."
+    ::= { virtomirMachineEntry 2 }
+
+virtomirMachineUuid OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "The machine's UUID."
+    ::= { virtomirMachineEntry 3 }
+
+virtomirMachineState OBJECT-TYPE
+    SYNTAX      INTEGER { running(1), paused(2), stopping(3), off(4), crashed(5), unknown(6) }
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "What the machine does."
+    ::= { virtomirMachineEntry 4 }
+
+virtomirMachineCpus OBJECT-TYPE
+    SYNTAX      Gauge32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Virtual CPUs."
+    ::= { virtomirMachineEntry 5 }
+
+virtomirMachineMemory OBJECT-TYPE
+    SYNTAX      Gauge32
+    UNITS       "MiB"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Memory it has now."
+    ::= { virtomirMachineEntry 6 }
+
+virtomirMachineCpuLoad OBJECT-TYPE
+    SYNTAX      Gauge32
+    UNITS       "0.01 percent"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Use of its own virtual CPUs, in hundredths of a percent; 10000 is all of them busy."
+    ::= { virtomirMachineEntry 7 }
+
+virtomirMachineDiskRead OBJECT-TYPE
+    SYNTAX      Gauge32
+    UNITS       "KiB per second"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Reads from its disks."
+    ::= { virtomirMachineEntry 8 }
+
+virtomirMachineDiskWrite OBJECT-TYPE
+    SYNTAX      Gauge32
+    UNITS       "KiB per second"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Writes to its disks."
+    ::= { virtomirMachineEntry 9 }
+
+virtomirMachineNetReceive OBJECT-TYPE
+    SYNTAX      Gauge32
+    UNITS       "KiB per second"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Received by its adapters."
+    ::= { virtomirMachineEntry 10 }
+
+virtomirMachineNetTransmit OBJECT-TYPE
+    SYNTAX      Gauge32
+    UNITS       "KiB per second"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Sent by its adapters."
+    ::= { virtomirMachineEntry 11 }
+
+virtomirPoolTable OBJECT-TYPE
+    SYNTAX      SEQUENCE OF VirtomirPoolEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "The storage pools of this host."
+    ::= { virtomirObjects 3 }
+
+virtomirPoolEntry OBJECT-TYPE
+    SYNTAX      VirtomirPoolEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "One row."
+    INDEX       { virtomirPoolIndex }
+    ::= { virtomirPoolTable 1 }
+
+VirtomirPoolEntry ::= SEQUENCE {
+    virtomirPoolIndex           Integer32,
+    virtomirPoolName            DisplayString,
+    virtomirPoolType            DisplayString,
+    virtomirPoolActive          TruthValue,
+    virtomirPoolSize            Gauge32,
+    virtomirPoolFree            Gauge32,
+    virtomirPoolUsed            Gauge32
+}
+
+virtomirPoolIndex OBJECT-TYPE
+    SYNTAX      Integer32 (1..2147483647)
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "Made from the pool's name, so it stays the same after a restart."
+    ::= { virtomirPoolEntry 1 }
+
+virtomirPoolName OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "The pool's name."
+    ::= { virtomirPoolEntry 2 }
+
+virtomirPoolType OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "dir, logical, zfs, rbd and so on."
+    ::= { virtomirPoolEntry 3 }
+
+virtomirPoolActive OBJECT-TYPE
+    SYNTAX      TruthValue
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "The pool can be used."
+    ::= { virtomirPoolEntry 4 }
+
+virtomirPoolSize OBJECT-TYPE
+    SYNTAX      Gauge32
+    UNITS       "MiB"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Its capacity."
+    ::= { virtomirPoolEntry 5 }
+
+virtomirPoolFree OBJECT-TYPE
+    SYNTAX      Gauge32
+    UNITS       "MiB"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Its free space."
+    ::= { virtomirPoolEntry 6 }
+
+virtomirPoolUsed OBJECT-TYPE
+    SYNTAX      Gauge32
+    UNITS       "0.01 percent"
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "Share in use, in hundredths of a percent."
+    ::= { virtomirPoolEntry 7 }
+
+virtomirMemberTable OBJECT-TYPE
+    SYNTAX      SEQUENCE OF VirtomirMemberEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "The members of the cluster as this host sees them; empty on a single host."
+    ::= { virtomirObjects 4 }
+
+virtomirMemberEntry OBJECT-TYPE
+    SYNTAX      VirtomirMemberEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "One row."
+    INDEX       { virtomirMemberIndex }
+    ::= { virtomirMemberTable 1 }
+
+VirtomirMemberEntry ::= SEQUENCE {
+    virtomirMemberIndex         Integer32,
+    virtomirMemberName          DisplayString,
+    virtomirMemberReachable     TruthValue
+}
+
+virtomirMemberIndex OBJECT-TYPE
+    SYNTAX      Integer32 (1..2147483647)
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "Made from the member's ID, so it stays the same after a restart."
+    ::= { virtomirMemberEntry 1 }
+
+virtomirMemberName OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "The member's name."
+    ::= { virtomirMemberEntry 2 }
+
+virtomirMemberReachable OBJECT-TYPE
+    SYNTAX      TruthValue
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "This host reaches it."
+    ::= { virtomirMemberEntry 3 }
+
+virtomirAlertHost OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "The host the alert is about or from."
+    ::= { virtomirAlert 1 }
+
+virtomirAlertId OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "The alert's ID; the trap that resolves it has the same."
+    ::= { virtomirAlert 2 }
+
+virtomirAlertKind OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "What was measured, like pool.free or vm.crashed."
+    ::= { virtomirAlert 3 }
+
+virtomirAlertSeverity OBJECT-TYPE
+    SYNTAX      INTEGER { info(1), warning(2), critical(3) }
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "How bad it is."
+    ::= { virtomirAlert 4 }
+
+virtomirAlertSubject OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "The machine, pool or host concerned."
+    ::= { virtomirAlert 5 }
+
+virtomirAlertMessage OBJECT-TYPE
+    SYNTAX      DisplayString
+    MAX-ACCESS  accessible-for-notify
+    STATUS      current
+    DESCRIPTION "What happened, in words."
+    ::= { virtomirAlert 6 }
+
+virtomirAlertRaised NOTIFICATION-TYPE
+    OBJECTS     { virtomirAlertHost, virtomirAlertId, virtomirAlertKind, virtomirAlertSeverity, virtomirAlertSubject, virtomirAlertMessage }
+    STATUS      current
+    DESCRIPTION "An alert began, or a test or a notice was sent (severity info)."
+    ::= { virtomirNotifications 1 }
+
+virtomirAlertResolved NOTIFICATION-TYPE
+    OBJECTS     { virtomirAlertHost, virtomirAlertId, virtomirAlertKind, virtomirAlertSeverity, virtomirAlertSubject, virtomirAlertMessage }
+    STATUS      current
+    DESCRIPTION "The alert is over."
+    ::= { virtomirNotifications 2 }
+
+virtomirCompliance MODULE-COMPLIANCE
+    STATUS      current
+    DESCRIPTION "What an agent has."
+    MODULE
+        MANDATORY-GROUPS { virtomirObjectGroup, virtomirNotificationGroup }
+    ::= { virtomirConformance 1 }
+
+virtomirObjectGroup OBJECT-GROUP
+    OBJECTS { virtomirHostName,
+        virtomirHostVersion,
+        virtomirHostLibvirtConnected,
+        virtomirHostCpuLoad,
+        virtomirHostMemoryTotal,
+        virtomirHostMemoryUsed,
+        virtomirHostMachines,
+        virtomirHostMachinesRunning,
+        virtomirHostAlertsWarning,
+        virtomirHostAlertsCritical,
+        virtomirHostMembers,
+        virtomirHostHaQuorum,
+        virtomirHostDiskRead,
+        virtomirHostDiskWrite,
+        virtomirHostNetReceive,
+        virtomirHostNetTransmit,
+        virtomirMachineName,
+        virtomirMachineUuid,
+        virtomirMachineState,
+        virtomirMachineCpus,
+        virtomirMachineMemory,
+        virtomirMachineCpuLoad,
+        virtomirMachineDiskRead,
+        virtomirMachineDiskWrite,
+        virtomirMachineNetReceive,
+        virtomirMachineNetTransmit,
+        virtomirPoolName,
+        virtomirPoolType,
+        virtomirPoolActive,
+        virtomirPoolSize,
+        virtomirPoolFree,
+        virtomirPoolUsed,
+        virtomirMemberName,
+        virtomirMemberReachable,
+        virtomirAlertHost,
+        virtomirAlertId,
+        virtomirAlertKind,
+        virtomirAlertSeverity,
+        virtomirAlertSubject,
+        virtomirAlertMessage }
+    STATUS      current
+    DESCRIPTION "Everything that can be read or is sent."
+    ::= { virtomirConformance 2 }
+
+virtomirNotificationGroup NOTIFICATION-GROUP
+    NOTIFICATIONS { virtomirAlertRaised, virtomirAlertResolved }
+    STATUS      current
+    DESCRIPTION "The traps."
+    ::= { virtomirConformance 3 }
+
+END

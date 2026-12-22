@@ -302,6 +302,7 @@ const setup = {
     ceph: { title: 'Ceph (cephadm + podman)', installed: true },
     docker: { title: 'Docker', installed: true },
     podman: { title: 'Podman', installed: true },
+    snmp: { title: 'SNMP (Net-SNMP)', installed: false },
   } as Record<string, { title: string; installed: boolean }>,
   watchdog: false,
 }
@@ -480,6 +481,8 @@ const zfsReplicas = [
     missing: [], updated: new Date(Date.now() - 9 * 60e3).toISOString(), source: 'running', here: false, reversed: false,
   },
 ]
+let snmp = { enabled: false, community: '', from: '' }
+const snmpReply = () => ({ ...snmp, installed: setup.features.snmp.installed, connected: snmp.enabled, engineId: '0x80001f8804766972746f6d69722d68762d3031', root: '.1.3.6.1.4.1.8072.9999.9999.8420', ...(snmp.enabled && snmp.community ? { listen: '10.20.0.11' } : {}) })
 let heartbeat: Record<string, unknown> = { enabled: false, url: '' }
 
 let jobSeq = 0
@@ -1900,6 +1903,12 @@ export function handle(method: string, url: URL, body: any): Reply {
       siem = { ...rest, hasSecret: !!secret || !!rest.hasSecret }
       return json(siem)
     }
+    case 'GET /api/v1/host/snmp':
+      return json(snmpReply())
+    case 'PUT /api/v1/host/snmp':
+      if (body?.enabled && body.community && !body.from) return json({ error: 'invalid: say which address or network may ask, like 10.0.0.0/24' }, 422)
+      snmp = { enabled: !!body?.enabled, community: String(body?.community ?? ''), from: String(body?.from ?? '') }
+      return json(snmpReply())
     case 'GET /api/v1/heartbeat':
       return json(heartbeat)
     case 'PUT /api/v1/heartbeat':

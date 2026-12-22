@@ -18,6 +18,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/onurbaydas/virtomir/internal/snmp"
 )
 
 type EventType string
@@ -44,7 +46,7 @@ type Event struct {
 type Channel struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
-	Kind    string `json:"kind"` // webhook or email
+	Kind    string `json:"kind"` // webhook, email or snmp
 	Enabled bool   `json:"enabled"`
 	// MinSeverity: "warning" sends everything, "critical" only critical alerts.
 	MinSeverity Severity `json:"minSeverity"`
@@ -57,6 +59,8 @@ type Channel struct {
 	Secret string `json:"secret,omitempty"`
 	// Target is where in the service the message goes (Telegram chat, Matrix room, Pushover user).
 	Target string `json:"target,omitempty"`
+	// SNMP traps: To is the receiver (host or host:port), Format v2c or v3, Secret the community
+	// or passphrase, Target the SNMPv3 user.
 	// Email: recipients, comma separated.
 	To string `json:"to,omitempty"`
 	// Resolved also notifies when the alert clears.
@@ -130,10 +134,26 @@ func (c Channel) validate() error {
 		if _, err := mail.ParseAddressList(c.To); err != nil {
 			return fmt.Errorf("recipients: %w", err)
 		}
+	case "snmp":
+		return c.receiver().Check()
 	default:
-		return errors.New("kind must be webhook or email")
+		return errors.New("kind must be webhook, email or snmp")
 	}
 	return nil
+}
+
+func (c Channel) receiver() snmp.Receiver {
+	return snmp.Receiver{Address: strings.TrimSpace(c.To), Version: c.Format, Secret: c.Secret, User: c.Target}
+}
+
+// trap sends an event as an SNMP trap.
+func trap(ch Channel, ev Event) error {
+	a := snmp.Alert{ID: ev.Alert.ID, Kind: string(ev.Alert.Kind), Severity: string(ev.Alert.Severity), Subject: ev.Alert.Subject,
+		Message: ev.Alert.Message, Resolved: ev.Type == ResolvedEvent}
+	if ev.Type == TestEvent || ev.Type == NoticeEvent {
+		a.Severity = "info"
+	}
+	return snmp.Send(ch.receiver(), a)
 }
 
 func (c Channel) wants(ev Event) bool {
@@ -194,7 +214,10 @@ func (e *Engine) Test(ch Channel) error {
 		// header names no one, so nothing typed in the form is written into the message.
 		return email(ch, smtp, ev, "undisclosed-recipients:;")
 	}
-	return webhook(ch, ev) // validate allows webhook or email only
+	if ch.Kind == "snmp" {
+		return trap(ch, ev)
+	}
+	return webhook(ch, ev) // validate allows nothing else
 }
 
 // Text is the one-line summary used by chat formats and email subjects.
@@ -223,6 +246,8 @@ func deliver(ch Channel, s SMTP, ev Event) error {
 			return err
 		}
 		return email(ch, s, ev, to)
+	case "snmp":
+		return trap(ch, ev)
 	}
 	return fmt.Errorf("unknown channel kind %s", ch.Kind)
 }

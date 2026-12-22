@@ -147,6 +147,7 @@ func requiredRole(method, path string) auth.Role {
 		return auth.Operator
 	case strings.HasPrefix(path, "/api/v1/activity"), path == "/api/v1/signin-config", path == "/api/v1/quotas", path == "/api/v1/s3/endpoint",
 		strings.HasPrefix(path, "/api/v1/permissions"), // who may do what
+		path == "/api/v1/host/snmp", // the community
 		path == "/api/v1/heartbeat",                    // the address is the check's key
 		strings.HasPrefix(path, "/api/v1/twofactor/"),
 		path == "/api/v1/host/capture", // other people's network traffic

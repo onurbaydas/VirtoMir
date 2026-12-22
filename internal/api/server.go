@@ -375,6 +375,7 @@ type Server struct {
 	hypervisors     *hypervisors.Manager
 	ready           readyCache
 	heartbeat       heartbeatState
+	snmp            snmpState
 	otel            *otlp.Exporter // nil: off
 	guestExecOff    bool
 	images          images.Catalog
@@ -484,6 +485,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /readyz", s.readyz)
 	s.heartbeatRoutes(mux)
+	s.snmpRoutes(mux)
 	mux.HandleFunc("GET /api/v1/version", s.getVersion)
 	mux.HandleFunc("GET /api/v1/host", s.getHost)
 	mux.HandleFunc("GET /api/v1/stream", s.stream)

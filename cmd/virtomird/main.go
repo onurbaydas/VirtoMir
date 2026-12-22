@@ -541,6 +541,7 @@ func run(c config, log *slog.Logger) error {
 	safeGo(ctx, log, "report schedules", apiServer.RunReportSchedules)
 	safeGo(ctx, log, "DRS", apiServer.RunDRS)
 	safeGo(ctx, log, "heartbeat", apiServer.RunHeartbeat)
+	safeGo(ctx, log, "snmp", apiServer.RunSNMP)
 	safeGo(ctx, log, "DR RPO", apiServer.RunDRRPO)
 	apiServer.RunLCM(ctx)
 	apiServer.RunK8s(ctx)

@@ -407,11 +407,12 @@ export interface AlertRule {
 export interface AlertChannel {
   id: string
   name: string
-  kind: 'webhook' | 'email'
+  /** snmp: `to` is the trap receiver, `format` v2c or v3, `secret` the community or passphrase, `target` the SNMPv3 user. */
+  kind: 'webhook' | 'email' | 'snmp'
   enabled: boolean
   minSeverity: Severity
   url?: string
-  format?: 'json' | 'slack' | 'discord' | 'ntfy' | 'mattermost' | 'rocketchat' | 'googlechat' | 'teams' | 'telegram' | 'matrix' | 'gotify' | 'pushover' | 'pagerduty' | 'opsgenie' | 'alertmanager'
+  format?: 'json' | 'slack' | 'discord' | 'ntfy' | 'mattermost' | 'rocketchat' | 'googlechat' | 'teams' | 'telegram' | 'matrix' | 'gotify' | 'pushover' | 'pagerduty' | 'opsgenie' | 'alertmanager' | 'v2c' | 'v3'
   // A service's token or key; comes back masked.
   secret?: string
   // Where in the service the message goes (Telegram chat, Matrix room, Pushover user).
@@ -975,7 +976,18 @@ export interface FileEntry {
 }
 
 /** Network or SAN storage VirtoMir found by itself. */
-export type SetupFeature = 'offsite' | 'borg' | 'rclone' | 'physnet' | 'baremetal' | 'ceph' | 'docker' | 'podman'
+export interface SNMPSettings {
+  enabled: boolean
+  community: string
+  from: string
+  listen?: string
+  installed: boolean
+  connected: boolean
+  error?: string
+  engineId: string
+  root: string
+}
+export type SetupFeature = 'offsite' | 'borg' | 'rclone' | 'physnet' | 'baremetal' | 'ceph' | 'docker' | 'podman' | 'snmp'
 
 export interface HostSetupState {
   features: Record<SetupFeature, { title: string; installed: boolean }>
@@ -1799,6 +1811,8 @@ export const api = {
     p.set('limit', String(q.limit ?? 300))
     return list((await request<{ entries?: ActivityEntry[] | null }>('GET', at(host, `/api/v1/activity?${p}`))).entries)
   },
+  snmp: () => request<SNMPSettings>('GET', '/api/v1/host/snmp'),
+  saveSNMP: (v: Pick<SNMPSettings, 'enabled' | 'community' | 'from'>) => request<SNMPSettings>('PUT', '/api/v1/host/snmp', v),
   heartbeat: () => request<Heartbeat>('GET', '/api/v1/heartbeat'),
   saveHeartbeat: (h: Heartbeat) => request<Heartbeat>('PUT', '/api/v1/heartbeat', h),
   siemConfig: () => request<SIEMConfig>('GET', '/api/v1/activity/siem'),

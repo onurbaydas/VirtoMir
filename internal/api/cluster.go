@@ -59,12 +59,8 @@ type MemberStatus struct {
 	Error       string `json:"error,omitempty"`
 }
 
-// getCluster lists the members and checks each one (in parallel, a few seconds at most).
-func (s *Server) getCluster(w http.ResponseWriter, r *http.Request) {
-	if s.cluster == nil {
-		s.writeJSON(w, http.StatusOK, map[string]any{"enabled": false, "members": []MemberStatus{}})
-		return
-	}
+// memberStatuses asks every member whether it is there (in parallel, a few seconds at most).
+func (s *Server) memberStatuses(ctx context.Context) ([]MemberStatus, int) {
 	members, version := s.cluster.Members()
 	self := s.cluster.SelfID()
 	out := make([]MemberStatus, len(members))
@@ -78,7 +74,7 @@ func (s *Server) getCluster(w http.ResponseWriter, r *http.Request) {
 		wg.Add(1)
 		go func(m *MemberStatus, n cluster.Node) {
 			defer wg.Done()
-			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+			ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 			defer cancel()
 			h, err := s.peer(n).Hello(ctx)
 			if err != nil {
@@ -93,6 +89,17 @@ func (s *Server) getCluster(w http.ResponseWriter, r *http.Request) {
 		}(&out[i], n)
 	}
 	wg.Wait()
+	return out, version
+}
+
+// getCluster lists the members and checks each one (in parallel, a few seconds at most).
+func (s *Server) getCluster(w http.ResponseWriter, r *http.Request) {
+	if s.cluster == nil {
+		s.writeJSON(w, http.StatusOK, map[string]any{"enabled": false, "members": []MemberStatus{}})
+		return
+	}
+	out, version := s.memberStatuses(r.Context())
+	self := s.cluster.SelfID()
 	// Members on different versions (a rolling upgrade under way or left half done).
 	var versions []string
 	allUp := true

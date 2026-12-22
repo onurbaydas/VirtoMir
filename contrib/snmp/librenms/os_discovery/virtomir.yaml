@@ -1,0 +1,54 @@
+mib: VIRTOMIR-MIB
+modules:
+    os:
+        version: VIRTOMIR-MIB::virtomirHostVersion.0
+    sensors:
+        state:
+            data:
+                -
+                    oid: virtomirHost
+                    value: virtomirHostLibvirtConnected
+                    num_oid: '.1.3.6.1.4.1.8072.9999.9999.8420.1.1.3.{{ $index }}'
+                    index: 'virtomirHostLibvirtConnected.{{ $index }}'
+                    descr: libvirt
+                    state_name: virtomirHostLibvirtConnected
+                    states:
+                        - { value: 1, generic: 0, graph: 1, descr: connected }
+                        - { value: 2, generic: 2, graph: 1, descr: down }
+                -
+                    oid: virtomirMachineTable
+                    value: virtomirMachineState
+                    num_oid: '.1.3.6.1.4.1.8072.9999.9999.8420.1.2.1.4.{{ $index }}'
+                    index: 'virtomirMachineState.{{ $index }}'
+                    descr: '{{ $virtomirMachineName }}'
+                    group: Machines
+                    state_name: virtomirMachineState
+                    states:
+                        - { value: 1, generic: 0, graph: 1, descr: running }
+                        - { value: 2, generic: 1, graph: 1, descr: paused }
+                        - { value: 3, generic: 1, graph: 1, descr: stopping }
+                        - { value: 4, generic: 0, graph: 1, descr: 'off' }
+                        - { value: 5, generic: 2, graph: 1, descr: crashed }
+                        - { value: 6, generic: 3, graph: 1, descr: unknown }
+        load:
+            data:
+                -
+                    oid: virtomirMachineTable
+                    value: virtomirMachineCpuLoad
+                    num_oid: '.1.3.6.1.4.1.8072.9999.9999.8420.1.2.1.7.{{ $index }}'
+                    index: 'virtomirMachineCpuLoad.{{ $index }}'
+                    descr: 'CPU of {{ $virtomirMachineName }}'
+                    group: Machines
+                    divisor: 100
+        percent:
+            data:
+                -
+                    oid: virtomirPoolTable
+                    value: virtomirPoolUsed
+                    num_oid: '.1.3.6.1.4.1.8072.9999.9999.8420.1.3.1.7.{{ $index }}'
+                    index: 'virtomirPoolUsed.{{ $index }}'
+                    descr: 'Pool {{ $virtomirPoolName }}'
+                    group: Storage pools
+                    divisor: 100
+                    warn_limit: 85
+                    high_limit: 95
