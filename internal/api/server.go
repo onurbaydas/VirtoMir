@@ -45,6 +45,9 @@ import (
 	"github.com/onurbaydas/virtomir/internal/otlp"
 	"github.com/onurbaydas/virtomir/internal/physnet"
 	"github.com/onurbaydas/virtomir/internal/placement"
+	"github.com/onurbaydas/virtomir/internal/dnszone"
+	"github.com/onurbaydas/virtomir/internal/netacl"
+	"github.com/onurbaydas/virtomir/internal/netfwd"
 	"github.com/onurbaydas/virtomir/internal/profile"
 	"github.com/onurbaydas/virtomir/internal/project"
 	"github.com/onurbaydas/virtomir/internal/quota"
@@ -209,6 +212,11 @@ type Options struct {
 	DRFailover     DRFailoverRunner
 	// GPools nil: no GPU pools (ADR-0071).
 	GPools *gpool.Store
+	// NetACLs are the shared rule sets; Forwards this host's port forwards; DNSZone its DNS
+	// server. Each nil: not available.
+	NetACLs  *netacl.Store
+	Forwards *netfwd.Manager
+	DNSZone  *dnszone.Server
 	// Profiles nil: no profiles.
 	Profiles *profile.Store
 	// SDN nil: no software-defined networking on OVN (ADR-0072). SDNRunner runs ovs-vsctl,
@@ -319,6 +327,9 @@ type Server struct {
 	lcm             *lcm.Store
 	gpools          *gpool.Store
 	profiles        *profile.Store
+	netacls         *netacl.Store
+	forwards        *netfwd.Manager
+	dnszone         *dnszone.Server
 	sdn             *sdn.Store
 	sdnRunner       sdn.Runner
 	sdnDB           string
@@ -399,6 +410,7 @@ func NewServer(o Options) *Server {
 		content: o.Content, contentSync: o.ContentSync, insights: o.Insights,
 		drStore: o.DRStore, drOrchestrator: o.DROrchestrator, drFailover: o.DRFailover,
 		lcm: o.LCM, upgrader: o.Upgrader, gpools: o.GPools, profiles: o.Profiles,
+		netacls: o.NetACLs, forwards: o.Forwards, dnszone: o.DNSZone,
 		sdn: o.SDN, sdnRunner: o.SDNRunner, sdnDB: o.SDNNorthbound,
 		ceph: o.Ceph, cephRunner: o.CephRunner,
 		storageEff: o.StorageEff, effRunner: o.EffRunner,
@@ -473,6 +485,7 @@ func (s *Server) Handler() http.Handler {
 	s.templateRoutes(mux)
 	s.clusterRoutes(mux)
 	s.moveRoutes(mux)
+	s.netExtraRoutes(mux)
 	s.containerSetRoutes(mux)
 	s.migrateRoutes(mux)
 	s.configHistoryRoutes(mux)

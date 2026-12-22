@@ -15,6 +15,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/physnet"
 	"github.com/onurbaydas/virtomir/internal/project"
 	"github.com/onurbaydas/virtomir/internal/respool"
+	"github.com/onurbaydas/virtomir/internal/netfwd"
 	"github.com/onurbaydas/virtomir/internal/virt"
 )
 
@@ -411,6 +412,9 @@ func (s *Server) deleteDomain(w http.ResponseWriter, r *http.Request) {
 	}
 	s.unplugOVN(r.Context(), uuid, "")
 	s.releaseAddresses(r.Context(), uuid)
+	if s.forwards != nil {
+		s.forwards.Drop(r.Context(), func(f netfwd.Forward) bool { return f.Machine == uuid })
+	}
 	// Its automatic snapshots and backups go with it (its backups stay until deleted).
 	if s.schedules != nil {
 		if n := s.schedules.DeleteForDomain(uuid); n > 0 {

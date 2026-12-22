@@ -17,6 +17,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/gpool"
 	"github.com/onurbaydas/virtomir/internal/physnet"
 	"github.com/onurbaydas/virtomir/internal/placement"
+	"github.com/onurbaydas/virtomir/internal/netacl"
 	"github.com/onurbaydas/virtomir/internal/profile"
 	"github.com/onurbaydas/virtomir/internal/sdn"
 	"github.com/onurbaydas/virtomir/internal/sharedstore"
@@ -36,6 +37,7 @@ type SharedState struct {
 	Placement *placement.Shared                    `json:"placement,omitempty"`
 	GPUPools  *gpool.Shared                        `json:"gpuPools,omitempty"`
 	Profiles  *sharedstore.Shared[profile.Profile] `json:"profiles,omitempty"`
+	ACLs      *sharedstore.Shared[netacl.ACL]      `json:"networkAcls,omitempty"`
 	SDN       *sdn.Shared                          `json:"sdn,omitempty"`
 	Policies  *ceph.PoliciesShared                 `json:"storagePolicies,omitempty"`
 	Tiers     *storageeff.TiersShared              `json:"storageTiers,omitempty"`
@@ -76,6 +78,7 @@ func (s *Server) sharedState() SharedState {
 		st.GPUPools = &g
 	}
 	st.Profiles = sharedOf(s.profiles)
+	st.ACLs = sharedOf(s.netacls)
 	if s.sdn != nil {
 		n := s.sdn.Shared()
 		st.SDN = &n
@@ -158,6 +161,12 @@ func (s *Server) syncShared(ctx context.Context, members []cluster.Node) {
 			}
 		}
 		adoptShared(s, "profiles", n.Name, s.profiles, st.Profiles)
+		if s.netacls != nil && st.ACLs != nil && st.ACLs.Version > s.netacls.Shared().Version {
+			adoptShared(s, "rule sets", n.Name, s.netacls, st.ACLs)
+			if err := s.defineACLs(nil); err != nil {
+				s.log.Warn("rule sets", "err", err)
+			}
+		}
 		if st.SDN != nil && s.sdn != nil {
 			if ok, err := s.sdn.Adopt(*st.SDN); ok {
 				s.log.Info("SDN state taken over from a member", "member", n.Name, "version", st.SDN.Version)

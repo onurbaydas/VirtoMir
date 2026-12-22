@@ -320,6 +320,10 @@ func (s *Server) runMove(ctx context.Context, p *cluster.Peer, plan virt.MovePla
 		cleanup()
 		return "", err
 	}
+	if err := s.sendFirewall(ctx, p, plan.UUID); err != nil {
+		cleanup()
+		return "", err
+	}
 	if err := p.Call(ctx, http.MethodPost, "/api/v1/domains/import", map[string]string{"xml": doc}, nil); err != nil {
 		cleanup()
 		return "", fmt.Errorf("define on %s: %w", p.Node.Name, err)
@@ -399,6 +403,10 @@ func (s *Server) moveContainer(ctx context.Context, p *cluster.Peer, plan virt.M
 		return "", fmt.Errorf("copy the files to %s: %w", p.Node.Name, err)
 	}
 	report("Defining " + plan.Name + " on " + p.Node.Name + "…")
+	if err := s.sendFirewall(ctx, p, plan.UUID); err != nil {
+		cleanup()
+		return "", err
+	}
 	if err := p.Call(ctx, http.MethodPost, "/api/v1/domains/import", map[string]string{"xml": plan.XML}, nil); err != nil {
 		cleanup()
 		return "", fmt.Errorf("define on %s: %w", p.Node.Name, err)

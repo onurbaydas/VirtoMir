@@ -444,6 +444,8 @@ export interface Firewall {
   defaultOut: 'accept' | 'drop'
   antiSpoof: boolean
   rules: FirewallRule[]
+  /** Shared rule sets the machine follows too. */
+  acls?: string[]
   adapters?: string[]
   unsupported?: string[]
 }

@@ -48,6 +48,9 @@ import (
 	"github.com/onurbaydas/virtomir/internal/offsite"
 	"github.com/onurbaydas/virtomir/internal/physnet"
 	"github.com/onurbaydas/virtomir/internal/placement"
+	"github.com/onurbaydas/virtomir/internal/dnszone"
+	"github.com/onurbaydas/virtomir/internal/netacl"
+	"github.com/onurbaydas/virtomir/internal/netfwd"
 	"github.com/onurbaydas/virtomir/internal/profile"
 	"github.com/onurbaydas/virtomir/internal/project"
 	"github.com/onurbaydas/virtomir/internal/quota"
@@ -421,6 +424,22 @@ func run(c config, log *slog.Logger) error {
 	} else {
 		log.Error("profiles", "err", err)
 	}
+	if st, err := netacl.Open(filepath.Join(c.stateDir, "network-acls.json")); st != nil {
+		opts.NetACLs = st
+		logStoreErr(log, "rule sets", err)
+	} else {
+		log.Error("rule sets", "err", err)
+	}
+	if st, err := netfwd.Open(filepath.Join(c.stateDir, "port-forwards.json")); st != nil {
+		opts.Forwards = &netfwd.Manager{Store: st, Runner: ceph.Exec{}, Log: log}
+		logStoreErr(log, "port forwards", err)
+	} else {
+		log.Error("port forwards", "err", err)
+	}
+	opts.DNSZone = &dnszone.Server{Path: filepath.Join(c.stateDir, "dns-zone.json"), Log: log}
+	if err := opts.DNSZone.Load(); err != nil {
+		log.Error("DNS server settings", "err", err)
+	}
 	if gp, err := gpool.Open(filepath.Join(c.stateDir, "gpools.json")); err != nil {
 		log.Warn("GPU pools", "err", err)
 	} else {
@@ -486,6 +505,10 @@ func run(c config, log *slog.Logger) error {
 	apiServer.RunK8s(ctx)
 	apiServer.RunBaremetal(ctx)
 	safeGo(ctx, log, "wifi bridges", apiServer.RunWifiBridges)
+	if opts.Forwards != nil {
+		safeGo(ctx, log, "port forwards", opts.Forwards.Run)
+	}
+	safeGo(ctx, log, "DNS server", opts.DNSZone.Run)
 	safeGo(ctx, log, "tunnels", func(ctx context.Context) { keepTunnels(ctx, client, log) })
 	if opts.Updater != nil {
 		opts.Updater.InitConfig(c.stateDir)

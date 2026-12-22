@@ -41,6 +41,7 @@ export interface Reply {
 }
 
 import { machineProfiles, profilesDemo } from './profiles'
+import { aclsDemo, forwardsDemo, zoneDemo } from './netextras'
 
 const json = (v: unknown, status = 200): Reply => ({ status, body: JSON.stringify(v), type: 'application/json' })
 const xml = (s: string): Reply => ({ status: 200, body: s, type: 'application/xml; charset=utf-8' })
@@ -1695,6 +1696,9 @@ export function handle(method: string, url: URL, body: any): Reply {
     if (a.job) return json(job('create', a.job.title, a.job.ms, a.job.run), a.status)
     return a.json === undefined ? none() : json(a.json, a.status)
   }
+  if (parts[0] === 'port-forwards') return forwardsDemo(host.id, method, parts[1], body)
+  if (parts[0] === 'dns-zone') return zoneDemo(method, parts[1], body)
+  if (parts[0] === 'network-acls') return aclsDemo(host.id, method, parts.slice(1), body)
   if (parts[0] === 'profiles') return profilesDemo(method, parts.slice(1), body)
   if (parts[0] === 'sdn') return sdnDemo(method, parts.slice(1), q, body)
   if (parts[0] === 'ceph') return cephDemo(method, parts.slice(1), host, body)

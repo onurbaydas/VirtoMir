@@ -315,6 +315,10 @@ func (s *Server) runMigration(ctx context.Context, m Migrator, p *cluster.Peer, 
 	}
 	cancelSource := func() { _ = m.MigrateConfirm(uuid, nil, flags, disks, true) }
 
+	if err := s.sendFirewall(ctx, p, uuid); err != nil {
+		cancelSource()
+		return "", err
+	}
 	var prep migrateAnswer
 	step := migrateStep{Name: name, XML: xml, URI: dataURI, Cookie: cookie, Flags: flags, Disks: disks}
 	if err := p.Call(ctx, http.MethodPost, "/api/v1/migrate/prepare", step, &prep); err != nil {

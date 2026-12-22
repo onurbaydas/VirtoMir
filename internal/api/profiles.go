@@ -254,9 +254,18 @@ func (s *Server) planProfiles(uuid string, ps []profile.Profile) (ProfileResult,
 		if err != nil {
 			return res, nil, err
 		}
-		if !sameFirewall(now, *want.Firewall) {
-			f := *want.Firewall
+		f := *want.Firewall
+		f.ACLs = slices.Clone(now.ACLs) // the machine keeps the rule sets given to it by hand
+		for _, id := range want.Firewall.ACLs {
+			if !slices.Contains(f.ACLs, id) {
+				f.ACLs = append(f.ACLs, id)
+			}
+		}
+		if !sameFirewall(now, f) {
 			add(profileStep{[]ProfileChange{{Kind: "firewall", From: firewallText(now), To: firewallText(f)}}, func(res *ProfileResult) error {
+				if err := s.defineACLs(append([]string{}, f.ACLs...)); err != nil {
+					return err
+				}
 				r, err := fw.SetFirewall(uuid, f)
 				if r.LiveError != "" {
 					res.Errors = append(res.Errors, r.LiveError)
@@ -325,7 +334,7 @@ func sameFirewall(a, b virt.Firewall) bool {
 	if !a.Enabled && !b.Enabled {
 		return true
 	}
-	return a.Enabled == b.Enabled && a.DefaultIn == b.DefaultIn && a.DefaultOut == b.DefaultOut && a.AntiSpoof == b.AntiSpoof && slices.Equal(a.Rules, b.Rules)
+	return a.Enabled == b.Enabled && a.DefaultIn == b.DefaultIn && a.DefaultOut == b.DefaultOut && a.AntiSpoof == b.AntiSpoof && slices.Equal(a.Rules, b.Rules) && slices.Equal(a.ACLs, b.ACLs)
 }
 
 func firewallText(f virt.Firewall) string {

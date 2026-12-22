@@ -19,6 +19,9 @@
   import ConfirmButton from '../components/ConfirmButton.svelte'
   import Radio from '@lucide/svelte/icons/radio'
   import SdnTopologyDiagram from '../components/SdnTopologyDiagram.svelte'
+  import PortForwards from '../components/PortForwards.svelte'
+  import NetworkAcls from '../components/NetworkAcls.svelte'
+  import DnsZone from '../components/DnsZone.svelte'
   import PcapSnifferModal from '../components/PcapSnifferModal.svelte'
   import { ent, type HostInterface } from '../enterprise'
   import { clash, freeV4, parseV4 } from '../netcalc'
@@ -407,6 +410,10 @@
               </div>
             {/if}
 
+            {#if n.mode === 'nat' || n.mode === 'route' || n.mode === 'open'}
+              <PortForwards network={n.name} machines={n.usedBy} />
+            {/if}
+
             {#if n.dhcpStart}
               <div class="block">
                 <div class="block-head">
@@ -474,6 +481,15 @@
     {/each}
   </div>
 {/if}
+
+<details class="wiring">
+  <summary>{t('Shared firewall rules')}</summary>
+  <NetworkAcls />
+</details>
+<details class="wiring">
+  <summary>{t('DNS names of the machines')}</summary>
+  <DnsZone />
+</details>
 
 <!-- How the host's own ports and bridges are wired: needed once, for a LAN bridge. -->
 <details class="wiring">

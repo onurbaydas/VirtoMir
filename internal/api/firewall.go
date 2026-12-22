@@ -61,6 +61,10 @@ func (s *Server) putFirewall(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &fw) {
 		return
 	}
+	if err := s.defineACLs(fw.ACLs); err != nil {
+		s.writeError(w, err)
+		return
+	}
 	res, err := f.SetFirewall(r.PathValue("uuid"), fw)
 	if err != nil {
 		s.writeError(w, err)

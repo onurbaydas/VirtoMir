@@ -335,6 +335,11 @@ func (m *Manager) Recover(r Replica) error {
 	}
 	uuid := r.UUID
 	if existing == nil {
+		if f, ok := m.hv.(firewalls); ok && r.Firewall != nil {
+			if err := f.DefineFirewall(r.UUID, *r.Firewall); err != nil {
+				m.log.Warn("ha: firewall", "machine", r.Name, "err", err)
+			}
+		}
 		if uuid, err = m.hv.AdoptDomain(r.XML); err != nil {
 			return fmt.Errorf("define: %w", err)
 		}

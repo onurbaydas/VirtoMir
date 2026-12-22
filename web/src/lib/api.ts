@@ -1167,6 +1167,8 @@ export interface Blueprint {
   /** SSH public keys injected into every machine provisioned from this image blueprint. */
   defaultSshKeys?: string[]
   allowedProjects?: string[]
+  /** Profiles every machine of it gets. */
+  profiles?: string[]
   requireApproval: boolean
   defaultLeaseDays?: number
   maxLeaseDays?: number

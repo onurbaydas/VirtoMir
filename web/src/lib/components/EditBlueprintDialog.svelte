@@ -3,6 +3,7 @@
   // Publishing a blueprint (ADR-0065): where its machine comes from, sizes it may be ordered
   // in, the answers it asks for, which projects and networks may order it and its lease rules.
   import { api, errorText, type Blueprint, type InputField, type Pool, type Project, type VNetwork } from '../api'
+  import { profiles, profileSummary, type Profile } from '../profiles'
   import { toasts } from '../toast.svelte'
   import Dialog from './Dialog.svelte'
   import Plus from '@lucide/svelte/icons/plus'
@@ -44,6 +45,10 @@
   }
 
   let b = $state<Blueprint>(blank())
+  let allProfiles = $state<Profile[]>([])
+  $effect(() => {
+    profiles.list().then((p) => (allProfiles = p)).catch(() => {})
+  })
   let isNew = $state(true)
   let busy = $state(false)
   let error = $state('')
@@ -169,6 +174,15 @@
       {#if !presetsValid}<span class="hint bad">{t('Every preset needs a name, vCPUs, memory and disk.')}</span>{/if}
       {#if presetsValid && !defaultPresetValid}<span class="hint bad">{t('Mark one preset as the default size.')}</span>{/if}
     </fieldset>
+
+    {#if allProfiles.length}
+      <fieldset>
+        <legend>{t('Profiles')}</legend>
+        {#each allProfiles as p (p.id)}
+          <label class="check" title={profileSummary(p).join(' · ')}><input type="checkbox" checked={b.profiles?.includes(p.id)} onchange={() => (b.profiles = b.profiles?.includes(p.id) ? b.profiles.filter((x) => x !== p.id) : [...(b.profiles ?? []), p.id])} /> {p.name}</label>
+        {/each}
+      </fieldset>
+    {/if}
 
     <fieldset>
       <legend>{t('Set-up questions (cloud-init)')}</legend>

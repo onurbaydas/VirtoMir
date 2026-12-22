@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 
+	"github.com/onurbaydas/virtomir/internal/netfwd"
 	"github.com/onurbaydas/virtomir/internal/virt"
 )
 
@@ -40,6 +41,9 @@ func (s *Server) deleteNetwork(w http.ResponseWriter, r *http.Request) {
 	if err := s.backend.DeleteNetwork(r.PathValue("name")); err != nil {
 		s.writeError(w, err)
 		return
+	}
+	if name := r.PathValue("name"); s.forwards != nil {
+		s.forwards.Drop(r.Context(), func(f netfwd.Forward) bool { return f.Network == name })
 	}
 	s.wifiBridges().Remove(r.Context(), r.PathValue("name")) // its Wi-Fi bridge, if it had one
 	w.WriteHeader(http.StatusNoContent)

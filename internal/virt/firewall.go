@@ -43,6 +43,8 @@ type Firewall struct {
 	// MAC and IP address (no spoofing, no rogue DHCP server).
 	AntiSpoof bool           `json:"antiSpoof"`
 	Rules     []FirewallRule `json:"rules"`
+	// ACLs are the shared rule sets the machine also follows (#62), after its own rules.
+	ACLs []string `json:"acls,omitempty"`
 
 	// Read only: adapters the filter applies to, and those it cannot (macvtap, hostdev).
 	Adapters    []string `json:"adapters,omitempty"`
@@ -55,7 +57,11 @@ type FirewallResult struct {
 }
 
 const (
-	rulePriority    = 100 // user rules: 100, 101, …
+	rulePriority    = 100 // the machine's own rules: 100, 101, …
+	maxRules        = 200
+	aclBlock        = 300 // rules of shared sets that block
+	aclAllow        = 600 // … and those that allow
+	maxACLRules     = 250
 	basicsPriority  = 890 // IPv6 neighbor discovery and DHCPv6, ahead of a default drop
 	defaultPriority = 900 // the default policies come last
 )
@@ -136,63 +142,20 @@ func buildFilter(name string, fw Firewall) (string, error) {
 	if fw.AntiSpoof {
 		f.Entries = append(f.Entries, libvirtxml.NWFilterEntry{Ref: &libvirtxml.NWFilterRef{Filter: "clean-traffic"}})
 	}
+	if len(fw.Rules) > maxRules {
+		return "", invalidf("A machine has at most %d rules of its own.", maxRules)
+	}
+	for _, id := range fw.ACLs {
+		if !aclID.MatchString(id) {
+			return "", invalidf("%q is not a rule set.", id)
+		}
+		f.Entries = append(f.Entries, libvirtxml.NWFilterEntry{Ref: &libvirtxml.NWFilterRef{Filter: ACLFilterName(id)}})
+	}
 	for i, r := range fw.Rules {
 		if err := r.validate(); err != nil {
 			return "", fmt.Errorf("rule %d: %w", i+1, err)
 		}
-		var ip libvirtxml.NWFilterRuleCommonIP
-		v4, v6 := true, true
-		if r.Remote != "" {
-			addr, mask, is6, _ := parseRemote(r.Remote)
-			v4, v6 = !is6, is6
-			if r.Direction == "in" {
-				ip.SrcIPAddr = field(addr)
-				if mask != "" {
-					ip.SrcIPMask = field(mask)
-				}
-			} else {
-				ip.DstIPAddr = field(addr)
-				if mask != "" {
-					ip.DstIPMask = field(mask)
-				}
-			}
-		}
-		var port libvirtxml.NWFilterRuleCommonPort
-		if r.Ports != "" {
-			from, to, _ := parsePorts(r.Ports)
-			port.DstPortStart = field(strconv.Itoa(from))
-			if to != from {
-				port.DstPortEnd = field(strconv.Itoa(to))
-			}
-		}
-		if v4 {
-			rule := &libvirtxml.NWFilterRule{Action: r.Action, Direction: r.Direction, Priority: rulePriority + i}
-			switch r.Protocol {
-			case "tcp":
-				rule.TCP = &libvirtxml.NWFilterRuleTCP{NWFilterRuleCommonIP: ip, NWFilterRuleCommonPort: port, Comment: r.Comment}
-			case "udp":
-				rule.UDP = &libvirtxml.NWFilterRuleUDP{NWFilterRuleCommonIP: ip, NWFilterRuleCommonPort: port, Comment: r.Comment}
-			case "icmp":
-				rule.ICMP = &libvirtxml.NWFilterRuleICMP{NWFilterRuleCommonIP: ip, Comment: r.Comment}
-			default:
-				rule.All = &libvirtxml.NWFilterRuleAll{NWFilterRuleCommonIP: ip, Comment: r.Comment}
-			}
-			f.Entries = append(f.Entries, libvirtxml.NWFilterEntry{Rule: rule})
-		}
-		if v6 {
-			rule := &libvirtxml.NWFilterRule{Action: r.Action, Direction: r.Direction, Priority: rulePriority + i}
-			switch r.Protocol {
-			case "tcp":
-				rule.TCPIPv6 = &libvirtxml.NWFilterRuleTCPIPv6{NWFilterRuleCommonIP: ip, NWFilterRuleCommonPort: port, Comment: r.Comment}
-			case "udp":
-				rule.UDPIPv6 = &libvirtxml.NWFilterRuleUDPIPv6{NWFilterRuleCommonIP: ip, NWFilterRuleCommonPort: port, Comment: r.Comment}
-			case "icmp":
-				rule.ICMPv6 = &libvirtxml.NWFilterRuleICMPIPv6{NWFilterRuleCommonIP: ip, Comment: r.Comment}
-			default:
-				rule.AllIPv6 = &libvirtxml.NWFilterRuleAllIPv6{NWFilterRuleCommonIP: ip, Comment: r.Comment}
-			}
-			f.Entries = append(f.Entries, libvirtxml.NWFilterEntry{Rule: rule})
-		}
+		f.Entries = append(f.Entries, ruleEntries(r, rulePriority+i)...)
 	}
 	for _, p := range []string{fw.DefaultIn, fw.DefaultOut} {
 		if p != "" && p != "accept" && p != "drop" {
@@ -213,6 +176,65 @@ func buildFilter(name string, fw Firewall) (string, error) {
 				AllIPv6: &libvirtxml.NWFilterRuleAllIPv6{Comment: "VirtoMir default " + d.dir}}})
 	}
 	return f.Marshal()
+}
+
+// ruleEntries writes one valid rule as nwfilter rules, one per address family it is for.
+func ruleEntries(r FirewallRule, priority int) []libvirtxml.NWFilterEntry {
+	var out []libvirtxml.NWFilterEntry
+	var ip libvirtxml.NWFilterRuleCommonIP
+	v4, v6 := true, true
+	if r.Remote != "" {
+		addr, mask, is6, _ := parseRemote(r.Remote)
+		v4, v6 = !is6, is6
+		if r.Direction == "in" {
+			ip.SrcIPAddr = field(addr)
+			if mask != "" {
+				ip.SrcIPMask = field(mask)
+			}
+		} else {
+			ip.DstIPAddr = field(addr)
+			if mask != "" {
+				ip.DstIPMask = field(mask)
+			}
+		}
+	}
+	var port libvirtxml.NWFilterRuleCommonPort
+	if r.Ports != "" {
+		from, to, _ := parsePorts(r.Ports)
+		port.DstPortStart = field(strconv.Itoa(from))
+		if to != from {
+			port.DstPortEnd = field(strconv.Itoa(to))
+		}
+	}
+	if v4 {
+		rule := &libvirtxml.NWFilterRule{Action: r.Action, Direction: r.Direction, Priority: priority}
+		switch r.Protocol {
+		case "tcp":
+			rule.TCP = &libvirtxml.NWFilterRuleTCP{NWFilterRuleCommonIP: ip, NWFilterRuleCommonPort: port, Comment: r.Comment}
+		case "udp":
+			rule.UDP = &libvirtxml.NWFilterRuleUDP{NWFilterRuleCommonIP: ip, NWFilterRuleCommonPort: port, Comment: r.Comment}
+		case "icmp":
+			rule.ICMP = &libvirtxml.NWFilterRuleICMP{NWFilterRuleCommonIP: ip, Comment: r.Comment}
+		default:
+			rule.All = &libvirtxml.NWFilterRuleAll{NWFilterRuleCommonIP: ip, Comment: r.Comment}
+		}
+		out = append(out, libvirtxml.NWFilterEntry{Rule: rule})
+	}
+	if v6 {
+		rule := &libvirtxml.NWFilterRule{Action: r.Action, Direction: r.Direction, Priority: priority}
+		switch r.Protocol {
+		case "tcp":
+			rule.TCPIPv6 = &libvirtxml.NWFilterRuleTCPIPv6{NWFilterRuleCommonIP: ip, NWFilterRuleCommonPort: port, Comment: r.Comment}
+		case "udp":
+			rule.UDPIPv6 = &libvirtxml.NWFilterRuleUDPIPv6{NWFilterRuleCommonIP: ip, NWFilterRuleCommonPort: port, Comment: r.Comment}
+		case "icmp":
+			rule.ICMPv6 = &libvirtxml.NWFilterRuleICMPIPv6{NWFilterRuleCommonIP: ip, Comment: r.Comment}
+		default:
+			rule.AllIPv6 = &libvirtxml.NWFilterRuleAllIPv6{NWFilterRuleCommonIP: ip, Comment: r.Comment}
+		}
+		out = append(out, libvirtxml.NWFilterEntry{Rule: rule})
+	}
+	return out
 }
 
 // ipv6Basics keeps IPv6 working under a default drop: neighbor discovery (router and
@@ -246,6 +268,9 @@ func parseFilter(doc string) (Firewall, error) {
 	for _, e := range f.Entries {
 		if e.Ref != nil {
 			fw.AntiSpoof = fw.AntiSpoof || e.Ref.Filter == "clean-traffic"
+			if id, ok := strings.CutPrefix(e.Ref.Filter, aclPrefix); ok {
+				fw.ACLs = append(fw.ACLs, id)
+			}
 			continue
 		}
 		r := e.Rule
@@ -415,18 +440,8 @@ func (c *Client) SetFirewall(uuid string, fw Firewall) (FirewallResult, error) {
 	ref := ""
 	if fw.Enabled {
 		// Define (or redefine) the filter first: libvirt re-applies it to running adapters.
-		// A redefinition must carry the filter's UUID, or libvirt refuses the same name.
-		if f, err := l.NwfilterLookupByName(name); err == nil {
-			var x libvirtxml.NWFilter
-			if err := x.Unmarshal(doc); err == nil {
-				x.UUID = formatUUID(f.UUID)
-				if out, err := x.Marshal(); err == nil {
-					doc = out
-				}
-			}
-		}
-		if _, err := l.NwfilterDefineXML(doc); err != nil {
-			return res, fmt.Errorf("network filters: %w (is libvirt's nwfilter driver installed?)", classify(err))
+		if err := defineFilter(l, name, doc); err != nil {
+			return res, err
 		}
 		ref = name
 	}
@@ -483,6 +498,38 @@ func (c *Client) SetFirewall(uuid string, fw Firewall) (FirewallResult, error) {
 	}
 	c.log.Info("firewall", "domain", d.Name, "enabled", fw.Enabled, "rules", len(fw.Rules))
 	return res, nil
+}
+
+// defineFilter defines or redefines a filter. A redefinition must carry the filter's UUID, or
+// libvirt refuses the same name.
+func defineFilter(l *libvirt.Libvirt, name, doc string) error {
+	if f, err := l.NwfilterLookupByName(name); err == nil {
+		var x libvirtxml.NWFilter
+		if err := x.Unmarshal(doc); err == nil {
+			x.UUID = formatUUID(f.UUID)
+			if out, err := x.Marshal(); err == nil {
+				doc = out
+			}
+		}
+	}
+	if _, err := l.NwfilterDefineXML(doc); err != nil {
+		return fmt.Errorf("network filters: %w (is libvirt's nwfilter driver installed?)", classify(err))
+	}
+	return nil
+}
+
+// DefineFirewall writes the filter of a machine that is about to arrive from another host,
+// whose adapters refer to it.
+func (c *Client) DefineFirewall(uuid string, fw Firewall) error {
+	doc, err := buildFilter(FilterName(uuid), fw)
+	if err != nil {
+		return err
+	}
+	l, err := c.conn()
+	if err != nil {
+		return err
+	}
+	return defineFilter(l, FilterName(uuid), doc)
 }
 
 // RemoveFirewall deletes a machine's filter after the machine itself was deleted.

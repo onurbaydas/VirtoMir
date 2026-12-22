@@ -53,6 +53,8 @@ type Replica struct {
 	MemoryKiB uint64    `json:"memoryKiB"`
 	XML       string    `json:"xml"`
 	Updated   time.Time `json:"updated"`
+	// Firewall is the filter the definition refers to: without it the machine does not start.
+	Firewall *virt.Firewall `json:"firewall,omitempty"`
 }
 
 // newer reports whether r should replace old.
@@ -572,6 +574,12 @@ func (m *Manager) selfFence(local []virt.Domain) bool {
 	return ok
 }
 
+// firewalls is the part of the hypervisor that keeps machines' firewalls.
+type firewalls interface {
+	Firewall(uuid string) (virt.Firewall, error)
+	DefineFirewall(uuid string, fw virt.Firewall) error
+}
+
 // replicate sends the definitions of this member's protected machines to every member and
 // keeps autostart off for them (HA starts them, so a returning host does not start a
 // machine that now runs elsewhere).
@@ -590,6 +598,11 @@ func (m *Manager) replicate(ctx context.Context, cfg Config, local []virt.Domain
 		r := Replica{UUID: u, Name: d.Name, Owner: self, OwnerName: selfName, Epoch: epoch,
 			Running: d.State == virt.StateRunning || d.State == virt.StateBlocked || d.State == virt.StatePaused,
 			VCPUs:   d.VCPUs, MemoryKiB: d.MaxMemoryKiB, XML: x, Updated: m.now()}
+		if f, ok := m.hv.(firewalls); ok {
+			if fw, err := f.Firewall(d.UUID); err == nil && fw.Enabled {
+				r.Firewall = &fw
+			}
+		}
 		reps = append(reps, r)
 		if d.Autostart {
 			if err := m.hv.SetAutostart(d.UUID, false); err == nil {
