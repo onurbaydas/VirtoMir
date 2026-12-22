@@ -44,6 +44,12 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - Expert **QEMU command line** (extra arguments and environment), clearly marked as such
 - **Import**: OVA appliances, a libvirt domain XML, or a disk image already on the host
 - **From VMware** (experimental): read the inventory of a vCenter or a standalone ESXi host and convert its machines with `virt-v2v` — not tested on real VMware hardware yet
+- **From Proxmox VE, XCP-ng / XenServer, Hyper-V and VMware Workstation, Fusion or Player** (experimental): lists the machines, says what stands in the way of each (running, checkpoints, paravirtualized, on another node) and copies the switched-off ones you tick: disks, processors, memory, BIOS or UEFI, Secure Boot, TPM and adapters with their MAC addresses, onto the networks or bridges you choose. The source is only read
+  - Proxmox VE over SSH, from any storage it has (LVM-thin, ZFS, Ceph, files, linked clones), with the UEFI boot entries
+  - XCP-ng, XenServer and Citrix Hypervisor through their own API; the password is not kept, and an unknown certificate is shown for you to compare
+  - Hyper-V over the SSH server of Windows (VHD and VHDX)
+  - VMware Workstation, Fusion and Player from the machine's folder on this host, split disks and snapshot chains included
+  - Tried here with a real SSH server, `qemu-nbd`, `qemu-img`, libvirt and PowerShell, but not yet against a real Proxmox, Xen or Hyper-V host
 - **Snapshots** as a tree: take, revert, delete
 - **Backups**: live (no downtime) or offline, restore as a new machine; **automatic snapshots and backups** on a schedule with retention; the Backups page lists the machines without automatic backups (one click protects them) and the automatic backups whose last run failed
 - **Off-site copies** with restic — encrypted and deduplicated, to S3 (or MinIO, Wasabi, Ceph RGW …), Backblaze B2, Azure, Google Cloud Storage, SFTP, a REST server or a disk; every scheduled backup can be copied right after it is made, with its own retention, and brought back with one click

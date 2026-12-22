@@ -286,6 +286,7 @@ type Server struct {
 	stateDir        string
 	hostnet         *hostnet.Manager
 	offsite         *offsite.Store
+	importSlots     chan struct{} // one for each machine copied at the same time
 	vmwareStore     ConnectionStorer
 	vmwareWaves     WaveRunner
 	vmwareLister    InventoryLister
@@ -375,6 +376,7 @@ func NewServer(o Options) *Server {
 		cluster:           o.Cluster, fingerprint: o.Fingerprint, hostName: o.HostName, listenPort: o.ListenPort,
 		confighist: o.ConfigHistory, configDrift: o.ConfigDrift, timeline: o.Timeline, quotas: o.Quotas, groupsOf: o.GroupsOf,
 		ha: o.HA, reports: o.Reports, respools: o.Respools, hostinfo: o.HostInfo, updater: o.Updater, stateDir: o.StateDir, hostnet: o.HostNet, offsite: o.Offsite,
+		importSlots: make(chan struct{}, 2),
 		vmwareStore: o.VMwareStore, vmwareWaves: o.VMwareWaves, vmwareLister: vl, vmwarePreflight: vp, vmwareConverter: vc,
 		drs: o.DRS, placement: o.Placement, projects: o.Projects, rateLimiter: rl, zfsRep: o.ZFSRep,
 		catalog: o.Catalog, leaseMgr: o.LeaseMgr,
@@ -460,6 +462,7 @@ func (s *Server) Handler() http.Handler {
 	s.timelineRoutes(mux)
 	s.importRoutes(mux)
 	s.vmwareRoutes(mux)
+	s.platformImportRoutes(mux)
 	s.hostdevRoutes(mux)
 	s.extraDeviceRoutes(mux)
 	s.hostSetupRoutes(mux)

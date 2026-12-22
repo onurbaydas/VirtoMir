@@ -44,7 +44,9 @@ describe('i18n', () => {
       eager: true,
     }) as Record<string, string>
     const code = Object.values(sources).join('\n').replace(/\\(['"\\])/g, '$1')
-    const unused = [...Object.keys(tr), ...untranslated].filter((k) => !code.includes(k))
+    // Nearly every key is a t('…'): only the others need a search through all of the code.
+    const direct = new Set([...code.matchAll(/\bt\(\s*(['"])(.*?)\1\s*[,)]/g)].map((m) => m[2]))
+    const unused = [...Object.keys(tr), ...untranslated].filter((k) => !direct.has(k) && !code.includes(k))
     expect(unused).toEqual([])
   })
 

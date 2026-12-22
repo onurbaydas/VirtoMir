@@ -64,6 +64,9 @@ internal/engines/    ← application containers (ADR-0083): Docker and Podman th
 internal/hypervisors/ ← machines of other hypervisors (ADR-0084): libvirt.go (ch, Xen, bhyve; local or over SSH), incus.go (REST on its socket),
                        microvm.go (Firecracker, crosvm: kept in /var/lib/virtomir-microvm, one systemd unit each), kubevirt.go (kubeconfig).
                        API: internal/api/hypervisors.go; TestLive runs one machine's whole life on a real hypervisor (see its comment)
+internal/imports/    ← machines from other platforms (ADR-0085): proxmox.go (SSH + qemu-nbd), xapi.go (XCP-ng, XenServer), hyperv.go (PowerShell
+                       + SFTP over SSH), vmx.go (Workstation folders); internal/virt/importmachine.go writes the disks and defines the
+                       machine. API: internal/api/platformimports.go; TestLive needs an SSH server (see its comment)
 internal/live/       ← 1 s sampling hub + 60 s backlog, per-VM bulk stats, host /proc I/O (SSE)
 internal/api/        ← HTTP/JSON API (/api/v1), sign-in guard, SSE stream, serves the embedded UI
 internal/auth/       ← PAM (build tag `pam`), sessions, lockout, self-signed TLS (ADR-0010), roles + API tokens (ADR-0015),
@@ -107,7 +110,7 @@ web/                 ← Svelte 5 + Vite + TS UI (ADR-0007); `web/dist` is embed
   src/lib/reply.ts   ← read every list in a reply with list() (null or a missing field is []), show every
                        error with errorText() (never String(e)), judge per-host results with allFailed()
   src/lib/pages/     ← Overview, ContainersPage + ContainerPage (Docker, Podman, containerd), HypervisorsPage + HypervisorMachinePage, MachinePage (#console|#settings|#hardware|#snapshots|#backups, and #advanced with
-                       #changes|#timeline|#firewall|#xml), NewMachine, Import, Storage, Networks, Hardware (host PCI/USB), Backups,
+                       #changes|#timeline|#firewall|#xml), NewMachine, Import, PlatformImportPage, Storage, Networks, Hardware (host PCI/USB), Backups,
                        Alerts, Account (own role, 2FA, API tokens), HostSettings (/settings: updates, sign-in, quotas,
                        integrations, setup), Setup, Console (full-screen /console/<uuid>), Login; the grouped pages
                        (Operations, Datacenter, Self-service in components/Sidebar.svelte) are the rest

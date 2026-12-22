@@ -29,6 +29,7 @@ import type { DRSHostMetric, DRSMode, DRSRecommendation, DRSStatus, PlacementRul
 import type { K8sCluster, K8sNode } from '../k8s'
 import type { BMHost } from '../baremetal'
 import { containersDemo, engineInstalled, enginesDemo, enginesOf } from './containers'
+import { importsDemo } from './imports'
 import { hypervisorsDemo, hypervisorsOf } from './hypervisors'
 import * as w from './world'
 
@@ -1609,6 +1610,13 @@ export function handle(method: string, url: URL, body: any): Reply {
     if (a.job) return json(job('container', a.job.title, a.job.ms, a.job.run), a.status)
     if (a.text !== undefined) return { status: a.status, body: a.text, type: 'text/plain; charset=utf-8' }
     return a.json === undefined ? none() : json(a.json, a.status)
+  }
+  if (parts[0] === 'imports' && method === 'POST') {
+    const a = importsDemo(parts[1], body)
+    if (!a.machine) return json(a.json, a.status)
+    const m = a.machine
+    if (w.machines.some((x) => x.host === host.id && x.name === m.name)) return json({ error: `A machine named ${m.name} already exists.` }, 409)
+    return json(job('import', `Import ${m.name}`, 4000, () => addMachine(host.id, m).uuid), a.status)
   }
   if (parts[0] === 'hypervisors') {
     const a = hypervisorsDemo(hypervisorsOf(host.id, host.id === w.SELF.id), method, parts.slice(1), body, { memoryMiB: Math.floor((host.info.memoryKiB ?? 0) / 1024), cpus: host.info.cpus ?? 0 })

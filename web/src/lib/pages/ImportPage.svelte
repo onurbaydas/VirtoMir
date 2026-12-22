@@ -7,6 +7,7 @@
   import HardDrive from '@lucide/svelte/icons/hard-drive'
   import Server from '@lucide/svelte/icons/server'
   import { api, errorText, type Pool } from '../api'
+  import { IMPORT_NAMES } from '../imports'
   import { activePools } from '../media'
   import { machineHref, router } from '../router.svelte'
   import { session } from '../session.svelte'
@@ -75,7 +76,7 @@
 <header class="page-head">
   <div>
     <h1>{t('Import a machine')}</h1>
-    <p class="lead">{t('Bring a machine over from VMware, VirtualBox or another libvirt host.')}</p>
+    <p class="lead">{t('Bring a machine over from VMware, Proxmox VE, Hyper-V, XCP-ng, VirtualBox or another libvirt host.')}</p>
   </div>
 </header>
 
@@ -150,6 +151,16 @@
       <a class="ui-btn" href={router.scoped('/machines/import/vmware')} onclick={router.link}>{t('Start VMware migration')}</a>
     </div>
   </section>
+
+  <section class="ui-panel card">
+    <h2><Server size={16} /> {t('Another platform')} <span class="fmt-pill">{t('experimental')}</span></h2>
+    <p class="hint">{t('Machines straight from Proxmox VE, XCP-ng or XenServer and Hyper-V, or from a VMware Workstation, Fusion or Player folder on this host: disks, processors, memory, firmware and network adapters.')}</p>
+    <div class="actions wrap">
+      {#each Object.entries(IMPORT_NAMES) as [kind, name] (kind)}
+        <a class="ui-btn" href={router.scoped(`/machines/import/${kind}`)} onclick={router.link}>{name}</a>
+      {/each}
+    </div>
+  </section>
 </div>
 
 <style>
@@ -194,6 +205,9 @@
     justify-content: flex-end;
     gap: 8px;
     margin-top: auto;
+  }
+  .wrap {
+    flex-wrap: wrap;
   }
   .hint {
     margin: 0;

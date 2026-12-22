@@ -27,6 +27,7 @@
   import PhysnetPage from './lib/pages/PhysnetPage.svelte'
   import ContainersPage from './lib/pages/ContainersPage.svelte'
   import ContainerPage from './lib/pages/ContainerPage.svelte'
+  import PlatformImportPage from './lib/pages/PlatformImportPage.svelte'
   import HypervisorsPage from './lib/pages/HypervisorsPage.svelte'
   import HypervisorMachinePage from './lib/pages/HypervisorMachinePage.svelte'
   import K8sPage from './lib/pages/K8sPage.svelte'
@@ -146,6 +147,8 @@
           <NewMachine />
         {:else if route.name === 'import'}
           <ImportPage />
+        {:else if route.name === 'platform-import'}
+          {#key route.kind}<PlatformImportPage kind={route.kind} />{/key}
         {:else if route.name === 'vmware-import'}
           <VMwareImportPage />
         {:else if route.name === 'storage'}

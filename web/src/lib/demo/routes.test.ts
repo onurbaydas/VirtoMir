@@ -888,6 +888,23 @@ describe('demo API', () => {
     }
   })
 
+  it('imports machines from other platforms', () => {
+    vi.useFakeTimers()
+    try {
+      const xen = { kind: 'xen', address: 'xcp', username: 'root', password: 'x' }
+      const first = call('POST', '/api/v1/imports/inventory', xen).json
+      expect(first.machines).toEqual([])
+      expect(call('POST', '/api/v1/imports/inventory', { ...xen, fingerprint: first.fingerprint }).json.machines.length).toBeGreaterThan(0)
+      const pve = { kind: 'proxmox', address: 'root@pve', pool: 'default', os: 'linux', networks: {} }
+      expect(call('POST', '/api/v1/imports/machines', { ...pve, machine: '103', name: 'a' }).status).toBe(422)
+      expect(call('POST', '/api/v1/imports/machines', { ...pve, machine: '100', name: 'from-pve' }).status).toBe(202)
+      vi.advanceTimersByTime(6000)
+      expect(call('POST', '/api/v1/imports/machines', { ...pve, machine: '100', name: 'from-pve' }).status).toBe(409)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('runs the machines of other hypervisors', () => {
     vi.useFakeTimers()
     try {
