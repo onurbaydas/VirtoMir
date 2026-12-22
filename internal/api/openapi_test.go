@@ -3,7 +3,11 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/onurbaydas/virtomir/internal/auth"
 )
 
 func TestOpenAPI(t *testing.T) {
@@ -64,6 +68,43 @@ func TestSentence(t *testing.T) {
 	for in, want := range map[string]string{"listDomains": "List domains", "getDomainXML": "Get domain XML", "addDHCPHost": "Add DHCP host"} {
 		if got := sentence(in); got != want {
 			t.Errorf("sentence(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestTypeSchema(t *testing.T) {
+	type inner struct {
+		ID string `json:"id"`
+	}
+	type node struct {
+		inner
+		When   time.Time         `json:"when,omitzero"`
+		Role   auth.Role         `json:"role"`
+		Kids   []*node           `json:"kids,omitempty"`
+		Labels map[string]uint64 `json:"labels"`
+		Hidden string            `json:"-"`
+		secret string
+	}
+	_ = node{secret: ""}
+	got, _ := json.Marshal(schemaFor[node]())
+	want := `{"properties":{"id":{"type":"string"},"kids":{"items":{"type":"object"},"type":"array"},"labels":{"additionalProperties":{"type":"integer"},"type":"object"},"role":{"type":"string"},"when":{"format":"date-time","type":"string"}},"type":"object"}`
+	if string(got) != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+// TestTypedRoutesExist: a renamed route must not leave its description behind.
+func TestTypedRoutesExist(t *testing.T) {
+	doc := loadOpenAPI(t)
+	for p := range typedBodies {
+		if doc.Paths[p]["post"]["requestBody"] == nil && doc.Paths[p]["put"]["requestBody"] == nil {
+			t.Errorf("%s takes no body", p)
+		}
+	}
+	for r := range responseSchemas {
+		m, p, _ := strings.Cut(r, " ")
+		if doc.Paths[p][strings.ToLower(m)] == nil {
+			t.Errorf("no route %s", r)
 		}
 	}
 }

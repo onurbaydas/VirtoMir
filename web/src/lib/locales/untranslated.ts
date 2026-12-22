@@ -76,7 +76,6 @@ export const untranslated = new Set<string>([
   "RDP (3389)",
   "Red Hat",
   "Redfish",
-  "s3:https://s3.example.com/bucket/virtomir",
   "SCSI",
   "Secure Boot",
   "Skylake-Client, EPYC-Rome, Westmere…",

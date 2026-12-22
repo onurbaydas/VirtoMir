@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { handle } from './routes'
 
+// The demo's list of import sources needs the API client, whose router belongs to a page.
+vi.mock('../router.svelte', () => ({ router: {} }))
+
 const call = (method: string, path: string, body?: unknown) => {
   const r = handle(method, new URL('http://demo' + path), body)
   return { status: r.status, json: r.body && r.type?.startsWith('application/json') ? JSON.parse(r.body) : r.body }
