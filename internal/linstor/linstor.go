@@ -65,7 +65,7 @@ type Manager struct {
 
 	mu    sync.Mutex
 	pools map[string]Pool
-	links map[string]string
+	boot  string // what Tmpfiles holds
 	space map[string]spaceAt
 }
 
@@ -533,11 +533,8 @@ func (m *Manager) link(pools map[string]Pool, want map[string]string) error {
 		}
 		changed[filepath.Base(filepath.Dir(link))] = true
 	}
-	if m.links == nil || !maps.Equal(m.links, want) {
-		if err := m.writeTmpfiles(pools, want); err != nil {
-			return err
-		}
-		m.links = want
+	if err := m.writeTmpfiles(pools, want); err != nil {
+		return err
 	}
 	if m.Refresh != nil {
 		for name := range changed {
@@ -557,6 +554,7 @@ func (m *Manager) writeTmpfiles(pools map[string]Pool, want map[string]string) e
 		if err := os.Remove(m.Tmpfiles); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
+		m.boot = ""
 		return nil
 	}
 	b := []string{"# Written by VirtoMir: the volumes of its LINSTOR pools."}
@@ -566,7 +564,15 @@ func (m *Manager) writeTmpfiles(pools map[string]Pool, want map[string]string) e
 	for _, l := range slices.Sorted(maps.Keys(want)) {
 		b = append(b, "L "+l+" - - - - "+want[l])
 	}
-	return atomicfile.Write(m.Tmpfiles, []byte(strings.Join(b, "\n")+"\n"), 0o644)
+	text := strings.Join(b, "\n") + "\n"
+	if text == m.boot {
+		return nil
+	}
+	if err := atomicfile.Write(m.Tmpfiles, []byte(text), 0o644); err != nil {
+		return err
+	}
+	m.boot = text
+	return nil
 }
 
 // Run keeps the links current: volumes made on other hosts, a reboot.
