@@ -257,14 +257,15 @@ function addPool(spec?: { name?: string; type?: string; path?: string; source?: 
   return undefined
 }
 
-function addNetwork(spec?: { name?: string; mode?: string; subnet?: string; bridge?: string; dhcp?: boolean }): Reply | undefined {
+function addNetwork(spec?: { name?: string; mode?: string; subnet?: string; bridge?: string; dhcp?: boolean; vni?: number; encrypted?: boolean }): Reply | undefined {
   const name = spec?.name?.trim() ?? ''
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name)) return json({ error: 'give the network a name: letters, digits, ".", "_" or "-"' }, 422)
   if (w.networks.some((n) => n.name === name)) return json({ error: `a network named ${name} already exists` }, 409)
   const n = w.networks.length
   w.networks.push({
     name, uuid: newUUID(), active: true, autostart: true, persistent: true, mode: spec?.mode ?? 'nat',
-    bridge: spec?.bridge || `virbr${n}`, subnet: spec?.subnet,
+    bridge: spec?.bridge || (spec?.mode === 'vxlan' ? `vxbr${spec.vni}` : `virbr${n}`), subnet: spec?.subnet, vni: spec?.vni, encrypted: spec?.encrypted,
+    ...(spec?.mode === 'vxlan' ? { peers: w.HOSTS.slice(1).map((_, i) => `10.20.0.1${i + 2}`) } : {}),
     usedBy: [],
     dhcpHosts: [],
   } satisfies VNetwork)
@@ -454,6 +455,13 @@ function applyDRS(id: string): Reply {
 
 const jobs = new Map<string, Job>()
 let siem: Record<string, unknown> = { enabled: false, target: '', facility: 1, tag: 'virtomir', hostname: '' }
+const zfsReplicas = [
+  {
+    uuid: '7d2e4c10-3b5a-4f6e-9c81-5a6b7c8d9e10', name: 'intranet-01', sourceId: w.HOSTS[1].id, sourceName: w.HOSTS[1].name,
+    disks: [{ dev: 'vda', path: '/dev/zvol/tank/vms/intranet-01', dataset: 'tank/dr/intranet-01', task: 'rep-demo00000002', snapshot: 'virtomir-rep-demo', synced: new Date(Date.now() - 9 * 60e3).toISOString() }],
+    missing: [], updated: new Date(Date.now() - 9 * 60e3).toISOString(), source: 'running', here: false, reversed: false,
+  },
+]
 let heartbeat: Record<string, unknown> = { enabled: false, url: '' }
 
 let jobSeq = 0
@@ -1593,6 +1601,9 @@ function storageEffDemo(method: string, parts: string[], body: any): Reply | und
     if (p.type === 'rbd') return json({ pool: p.name, kind: 'ceph', ceph: w.cephPools.find((c) => c.name === p.source) })
     return json({ pool: p.name, kind: 'none' })
   }
+  if (parts[1] === 'zfs' && parts[2] === 'replicas' && parts[3] && method === 'POST') {
+    return json({ error: 'intranet-01 still runs on ' + w.HOSTS[1].name + ': shut it down there first, or migrate it' }, 409)
+  }
   if (parts[1] === 'pools' && parts[3] === 'zfs' && method === 'PUT') {
     const z = w.zfsEfficiency[parts[2]]
     if (!z) return json({ error: parts[2] + ' is not a ZFS pool' }, 422)
@@ -1861,8 +1872,11 @@ export function handle(method: string, url: URL, body: any): Reply {
       if (body?.enabled && !/^https?:\/\/[^/]+/.test(String(body.url))) return json({ error: 'the address must look like https://hc-ping.com/your-check' }, 422)
       heartbeat = { enabled: !!body?.enabled, url: String(body?.url ?? ''), ...(body?.enabled ? { lastPing: new Date().toISOString() } : {}) }
       return json(heartbeat)
+    case 'GET /api/v1/storage/zfs/replicas':
+      return json({ replicas: zfsReplicas })
     case 'GET /api/v1/storage/zfs/replications':
       return json({
+        datasets: ['tank/vms', 'tank/vms/db-01-disk0', 'tank/vms/erp-disk0', 'tank/backup'],
         replications: [
           {
             spec: { id: 'rep-demo00000001', sourcePool: 'tank/vms', sourceVolume: 'db-01-disk0', targetHost: 'root@10.20.0.12', targetPool: 'dr', intervalMinutes: 15, enabled: true, keep: 3 },

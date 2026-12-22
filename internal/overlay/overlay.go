@@ -38,6 +38,23 @@ type Tunnel struct {
 	VNI    uint
 	Bridge string
 	Peers  []netip.Addr
+	// Local is this host's address inside WireGuard when the overlay is encrypted; Peers
+	// are then inner addresses too.
+	Local netip.Addr
+}
+
+func (t Tunnel) port() int {
+	if t.Local.IsValid() {
+		return EncryptedPort
+	}
+	return Port
+}
+
+func (t Tunnel) mtu() int {
+	if t.Local.IsValid() {
+		return EncryptedMTU
+	}
+	return MTU
 }
 
 // Runner runs ip and bridge (tests replace it).
@@ -103,7 +120,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, want []Tunnel) error {
 	var errs []error
 	for name, l := range have {
 		t, ok := wanted[name]
-		if ok && l.LinkInfo.Data.ID == t.VNI && l.LinkInfo.Data.Port == Port {
+		if ok && l.LinkInfo.Data.ID == t.VNI && l.LinkInfo.Data.Port == t.port() {
 			continue
 		}
 		if _, err := r.run.Run(ctx, "ip", "link", "del", name); err != nil {
@@ -125,14 +142,18 @@ func (r *Reconciler) apply(ctx context.Context, t Tunnel, have map[string]link) 
 	dev := Device(t.VNI)
 	l, exists := have[dev]
 	if !exists {
-		if _, err := r.run.Run(ctx, "ip", "link", "add", dev, "mtu", strconv.Itoa(MTU), "type", "vxlan",
-			"id", strconv.FormatUint(uint64(t.VNI), 10), "dstport", strconv.Itoa(Port)); err != nil {
+		args := []string{"link", "add", dev, "mtu", strconv.Itoa(t.mtu()), "type", "vxlan",
+			"id", strconv.FormatUint(uint64(t.VNI), 10), "dstport", strconv.Itoa(t.port())}
+		if t.Local.IsValid() {
+			args = append(args, "local", t.Local.String(), "dev", SecureDevice)
+		}
+		if _, err := r.run.Run(ctx, "ip", args...); err != nil {
 			return fmt.Errorf("create %s: %w", dev, err)
 		}
 		r.log.Info("vxlan tunnel created", "device", dev, "bridge", t.Bridge, "peers", len(t.Peers))
 	}
-	if exists && l.MTU != MTU {
-		if _, err := r.run.Run(ctx, "ip", "link", "set", dev, "mtu", strconv.Itoa(MTU)); err != nil {
+	if exists && l.MTU != t.mtu() {
+		if _, err := r.run.Run(ctx, "ip", "link", "set", dev, "mtu", strconv.Itoa(t.mtu())); err != nil {
 			return fmt.Errorf("set the MTU of %s: %w", dev, err)
 		}
 	}

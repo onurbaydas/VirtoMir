@@ -7,6 +7,7 @@
   import { cluster } from '../cluster.svelte'
   import { formatBytes } from '../format'
   import Dialog from './Dialog.svelte'
+  import ZfsReplicas from './ZfsReplicas.svelte'
   import RefreshCw from '@lucide/svelte/icons/refresh-cw'
   import Trash from '@lucide/svelte/icons/trash'
   import Plus from '@lucide/svelte/icons/plus'
@@ -28,12 +29,14 @@
   let intervalMinutes = $state(15)
   let keep = $state(3)
   let creating = $state(false)
+  /** This host's datasets and volumes, to pick from. */
+  let datasets = $state<string[]>([])
   let formError = $state('')
 
   async function load() {
     loading = true
     try {
-      replications = await ent.zfsReplications()
+      ;[replications, datasets] = await Promise.all([ent.zfsReplications(), ent.zfsDatasets().catch(() => [])])
     } catch (e) {
       toasts.push({ kind: 'error', title: t('Failed to load ZFS replications'), detail: errorText(e) })
     } finally {
@@ -205,6 +208,20 @@
       <form class="add-box ui-panel" onsubmit={createSchedule}>
         <h3>{t('Configure ZFS Differential Replication')}</h3>
         <div class="grid2">
+          {#if datasets.length}
+            <label class="ui-field">
+              <span class="label">{t('Dataset or volume to replicate')}</span>
+              <select class="ui-input mono" required value={sourcePool ? `${sourcePool}/${sourceVolume}` : ''} onchange={(e) => {
+                const v = e.currentTarget.value
+                const i = v.lastIndexOf('/')
+                sourcePool = v.slice(0, i)
+                sourceVolume = v.slice(i + 1)
+              }}>
+                <option value="" disabled>{t('Pick one…')}</option>
+                {#each datasets.filter((d) => d.includes('/')) as d (d)}<option value={d}>{d}</option>{/each}
+              </select>
+            </label>
+          {:else}
           <label class="ui-field">
             <span class="label">{t('Source Pool')}</span>
             <input class="ui-input mono" bind:value={sourcePool} placeholder="tank/vms" required />
@@ -213,6 +230,7 @@
             <span class="label">{t('Source Dataset / Zvol')}</span>
             <input class="ui-input mono" bind:value={sourceVolume} placeholder="vm-101-disk-0" required />
           </label>
+          {/if}
         </div>
         <div class="grid2">
           <label class="ui-field">
@@ -301,6 +319,8 @@
         {/each}
       </div>
     {/if}
+
+    {#if open}<ZfsReplicas onchange={load} />{/if}
   </div>
 
   {#snippet footer()}

@@ -898,6 +898,8 @@ export interface VNetwork {
   vni?: number
   /** VXLAN: the other hosts' addresses. */
   peers?: string[]
+  /** A cluster overlay whose traffic between the hosts is encrypted. */
+  encrypted?: boolean
   /** hostdev (SR-IOV): the NIC whose virtual functions machines get. */
   pf?: string
 }
@@ -912,6 +914,7 @@ export interface NetworkSpec {
   bridge?: string
   vni?: number
   peers?: string[]
+  encrypted?: boolean
   /** Bridge mode: the host bridge is Open vSwitch; vlan tags every machine on it. */
   ovs?: boolean
   vlan?: number

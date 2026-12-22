@@ -172,12 +172,12 @@ func (s *Server) zfsReplications(w http.ResponseWriter) (*zfsrep.Manager, bool) 
 	return s.zfsRep, true
 }
 
-func (s *Server) listZFSReplications(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) listZFSReplications(w http.ResponseWriter, r *http.Request) {
 	m, ok := s.zfsReplications(w)
 	if !ok {
 		return
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"replications": m.List()})
+	s.writeJSON(w, http.StatusOK, map[string]any{"replications": m.List(), "datasets": m.Datasets(r.Context())})
 }
 
 func (s *Server) createZFSReplication(w http.ResponseWriter, r *http.Request) {

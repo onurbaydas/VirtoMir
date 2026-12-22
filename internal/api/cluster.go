@@ -209,6 +209,12 @@ func (s *Server) createClusterNetwork(w http.ResponseWriter, r *http.Request) {
 func (s *Server) createClusterVXLAN(w http.ResponseWriter, r *http.Request, spec virt.NetworkSpec) {
 	spec.Cluster = true // members that join later get it too (syncOverlays)
 	members, _ := s.cluster.Members()
+	if spec.Encrypted {
+		if err := s.checkEncryption(r.Context(), members); err != nil {
+			s.writeError(w, err)
+			return
+		}
+	}
 	addr := map[string]string{}
 	for _, n := range members {
 		a, err := memberIP(r.Context(), n.Address)

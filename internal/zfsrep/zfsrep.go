@@ -111,6 +111,8 @@ type Manager struct {
 	now  func() time.Time
 	// SSH is the ssh command and options used to reach targets.
 	SSH []string
+	// Done is called after a pass that went well.
+	Done func(ctx context.Context, st Status)
 
 	mu    sync.Mutex
 	ctx   context.Context // passes end with it (set by Run)
@@ -241,6 +243,12 @@ func (m *Manager) Start(id string) (Status, error) {
 	go func() {
 		defer m.wg.Done()
 		snap, n, err := m.pass(ctx, spec)
+		var done *Status
+		defer func() {
+			if done != nil && m.Done != nil {
+				m.Done(ctx, *done)
+			}
+		}()
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		delete(m.busy, id)
@@ -254,6 +262,8 @@ func (m *Manager) Start(id string) (Status, error) {
 		} else {
 			t.State, t.LastSync, t.LastSnapshot, t.BytesTransferred = "idle", m.now().UTC(), snap, n
 			m.log.Info("zfs replication done", "source", spec.Source(), "target", spec.TargetHost+":"+spec.Target(), "snapshot", snap, "bytes", n)
+			c := *t
+			done = &c
 		}
 		_ = m.saveLocked()
 	}()
@@ -311,6 +321,9 @@ func (m *Manager) pass(ctx context.Context, s Spec) (string, uint64, error) {
 	targetExists := err == nil
 	if err != nil && !strings.Contains(err.Error(), "does not exist") {
 		return "", 0, fmt.Errorf("target %s:%s: %w", s.TargetHost, dst, err)
+	}
+	if targetExists && m.inUse(ctx, remote("zfs"), dst) {
+		return "", 0, fmt.Errorf("a machine was started from the copy %s:%s: nothing is sent there any more. Turn the replication round on that host", s.TargetHost, dst)
 	}
 	base := ""
 	for i := len(local) - 1; i >= 0; i-- { // newest first

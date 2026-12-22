@@ -32,6 +32,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/compliance"
 	"github.com/onurbaydas/virtomir/internal/confighist"
 	"github.com/onurbaydas/virtomir/internal/content"
+	"github.com/onurbaydas/virtomir/internal/dnszone"
 	"github.com/onurbaydas/virtomir/internal/drs"
 	"github.com/onurbaydas/virtomir/internal/gpool"
 	"github.com/onurbaydas/virtomir/internal/ha"
@@ -45,12 +46,12 @@ import (
 	"github.com/onurbaydas/virtomir/internal/k8s"
 	"github.com/onurbaydas/virtomir/internal/lcm"
 	"github.com/onurbaydas/virtomir/internal/live"
-	"github.com/onurbaydas/virtomir/internal/offsite"
-	"github.com/onurbaydas/virtomir/internal/physnet"
-	"github.com/onurbaydas/virtomir/internal/placement"
-	"github.com/onurbaydas/virtomir/internal/dnszone"
 	"github.com/onurbaydas/virtomir/internal/netacl"
 	"github.com/onurbaydas/virtomir/internal/netfwd"
+	"github.com/onurbaydas/virtomir/internal/offsite"
+	"github.com/onurbaydas/virtomir/internal/overlay"
+	"github.com/onurbaydas/virtomir/internal/physnet"
+	"github.com/onurbaydas/virtomir/internal/placement"
 	"github.com/onurbaydas/virtomir/internal/profile"
 	"github.com/onurbaydas/virtomir/internal/project"
 	"github.com/onurbaydas/virtomir/internal/quota"
@@ -363,6 +364,10 @@ func run(c config, log *slog.Logger) error {
 	if pjStore != nil {
 		opts.Projects = pjStore
 	}
+	if st, err := zfsrep.OpenReplicas(filepath.Join(c.stateDir, "zfs-replicas.json")); st != nil {
+		opts.ZFSReplicas = st
+		logStoreErr(log, "ZFS replicas", err)
+	}
 	if zr, err := zfsrep.Open(filepath.Join(c.stateDir, "zfs-replication.json"), zfsrep.Exec{}, log); zr == nil {
 		log.Warn("zfs replication", "err", err)
 	} else {
@@ -423,6 +428,11 @@ func run(c config, log *slog.Logger) error {
 		logStoreErr(log, "profiles", err)
 	} else {
 		log.Error("profiles", "err", err)
+	}
+	if sec, err := overlay.OpenSecure(filepath.Join(c.stateDir, "overlay.key"), overlay.Exec{}); err != nil {
+		log.Error("key for encrypted overlays", "err", err)
+	} else {
+		opts.SecureOverlay = sec
 	}
 	if st, err := netacl.Open(filepath.Join(c.stateDir, "network-acls.json")); st != nil {
 		opts.NetACLs = st
@@ -509,7 +519,7 @@ func run(c config, log *slog.Logger) error {
 		safeGo(ctx, log, "port forwards", opts.Forwards.Run)
 	}
 	safeGo(ctx, log, "DNS server", opts.DNSZone.Run)
-	safeGo(ctx, log, "tunnels", func(ctx context.Context) { keepTunnels(ctx, client, log) })
+	safeGo(ctx, log, "tunnels", func(ctx context.Context) { keepTunnels(ctx, client, opts.SecureOverlay, log) })
 	if opts.Updater != nil {
 		opts.Updater.InitConfig(c.stateDir)
 		go opts.Updater.StartAutoUpdater(ctx, c.stateDir, func(action, details string) {

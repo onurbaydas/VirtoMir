@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"reflect"
 	"sync"
@@ -26,6 +27,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/compliance"
 	"github.com/onurbaydas/virtomir/internal/confighist"
 	"github.com/onurbaydas/virtomir/internal/content"
+	"github.com/onurbaydas/virtomir/internal/dnszone"
 	"github.com/onurbaydas/virtomir/internal/dr"
 	"github.com/onurbaydas/virtomir/internal/drs"
 	"github.com/onurbaydas/virtomir/internal/dsbrowse"
@@ -41,13 +43,13 @@ import (
 	"github.com/onurbaydas/virtomir/internal/jobs"
 	"github.com/onurbaydas/virtomir/internal/k8s"
 	"github.com/onurbaydas/virtomir/internal/lcm"
-	"github.com/onurbaydas/virtomir/internal/offsite"
-	"github.com/onurbaydas/virtomir/internal/otlp"
-	"github.com/onurbaydas/virtomir/internal/physnet"
-	"github.com/onurbaydas/virtomir/internal/placement"
-	"github.com/onurbaydas/virtomir/internal/dnszone"
 	"github.com/onurbaydas/virtomir/internal/netacl"
 	"github.com/onurbaydas/virtomir/internal/netfwd"
+	"github.com/onurbaydas/virtomir/internal/offsite"
+	"github.com/onurbaydas/virtomir/internal/otlp"
+	"github.com/onurbaydas/virtomir/internal/overlay"
+	"github.com/onurbaydas/virtomir/internal/physnet"
+	"github.com/onurbaydas/virtomir/internal/placement"
 	"github.com/onurbaydas/virtomir/internal/profile"
 	"github.com/onurbaydas/virtomir/internal/project"
 	"github.com/onurbaydas/virtomir/internal/quota"
@@ -193,6 +195,8 @@ type Options struct {
 	RateLimiter *auth.RateLimiter
 	// ZFSRep nil: no ZFS replication.
 	ZFSRep *zfsrep.Manager
+	// ZFSReplicas are the machines other members replicate here.
+	ZFSReplicas *zfsrep.Replicas
 	// Catalog nil: no self-service catalog (ADR-0065). LeaseMgr nil: catalog machines
 	// never expire.
 	Catalog  *catalog.Store
@@ -217,6 +221,8 @@ type Options struct {
 	NetACLs  *netacl.Store
 	Forwards *netfwd.Manager
 	DNSZone  *dnszone.Server
+	// SecureOverlay encrypts cluster overlays; nil: not available.
+	SecureOverlay *overlay.Secure
 	// Profiles nil: no profiles.
 	Profiles *profile.Store
 	// SDN nil: no software-defined networking on OVN (ADR-0072). SDNRunner runs ovs-vsctl,
@@ -317,6 +323,7 @@ type Server struct {
 	projects        *project.Store
 	rateLimiter     *auth.RateLimiter
 	zfsRep          *zfsrep.Manager
+	zfsReplicas     *zfsrep.Replicas
 	catalog         *catalog.Store
 	leaseMgr        *catalog.LeaseManager
 	content         *content.Store
@@ -327,6 +334,9 @@ type Server struct {
 	lcm             *lcm.Store
 	gpools          *gpool.Store
 	profiles        *profile.Store
+	secureOverlay   *overlay.Secure
+	overlayMu       sync.Mutex
+	overlayKeys     map[netip.Addr]string
 	netacls         *netacl.Store
 	forwards        *netfwd.Manager
 	dnszone         *dnszone.Server
@@ -410,7 +420,7 @@ func NewServer(o Options) *Server {
 		content: o.Content, contentSync: o.ContentSync, insights: o.Insights,
 		drStore: o.DRStore, drOrchestrator: o.DROrchestrator, drFailover: o.DRFailover,
 		lcm: o.LCM, upgrader: o.Upgrader, gpools: o.GPools, profiles: o.Profiles,
-		netacls: o.NetACLs, forwards: o.Forwards, dnszone: o.DNSZone,
+		zfsReplicas: o.ZFSReplicas, secureOverlay: o.SecureOverlay, netacls: o.NetACLs, forwards: o.Forwards, dnszone: o.DNSZone,
 		sdn: o.SDN, sdnRunner: o.SDNRunner, sdnDB: o.SDNNorthbound,
 		ceph: o.Ceph, cephRunner: o.CephRunner,
 		storageEff: o.StorageEff, effRunner: o.EffRunner,
@@ -486,6 +496,7 @@ func (s *Server) Handler() http.Handler {
 	s.clusterRoutes(mux)
 	s.moveRoutes(mux)
 	s.netExtraRoutes(mux)
+	s.zfsFailoverRoutes(mux)
 	s.containerSetRoutes(mux)
 	s.migrateRoutes(mux)
 	s.configHistoryRoutes(mux)

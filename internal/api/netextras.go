@@ -41,6 +41,7 @@ func (s *Server) netExtraRoutes(mux *routeMux) {
 	mux.HandleFunc("PUT /api/v1/network-acls/{id}/machines/{uuid}", s.followNetACL)
 	mux.HandleFunc("DELETE /api/v1/network-acls/{id}/machines/{uuid}", s.followNetACL)
 	mux.HandleFunc("PUT /api/v1/cluster/peer/firewall/{uuid}", s.peerFirewall)
+	mux.HandleFunc("GET /api/v1/cluster/peer/overlay", s.peerOverlay)
 	if s.forwards != nil {
 		s.forwards.Look = s.lookNetworks
 	}

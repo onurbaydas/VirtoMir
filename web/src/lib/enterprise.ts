@@ -302,6 +302,23 @@ export interface ZFSReplicationStatus {
   lastAttempt?: string
 }
 
+/** A machine another member replicates to this host (its disks are ZFS copies here). */
+export interface ZFSReplica {
+  uuid: string
+  name: string
+  sourceId: string
+  sourceName: string
+  disks: { dev: string; path: string; dataset: string; task: string; snapshot: string; synced: string }[]
+  /** Disks that are not replicated: the machine cannot start here without them. */
+  missing: string[]
+  updated: string
+  started?: string
+  /** What the source host says about the machine. */
+  source: 'running' | 'stopped' | 'gone' | 'unreachable'
+  here: boolean
+  reversed: boolean
+}
+
 /** Host CPUs and memory nodes, with the running machines' vCPUs on top (P5). */
 export interface Topology {
   nodes: { id: number; cpus: number[]; memTotalKiB: number; memFreeKiB: number }[]
@@ -514,6 +531,10 @@ export const ent = {
 
   // ZFS Asynchronous Storage Replication
   zfsReplications: async () => list((await api.get<{ replications?: ZFSReplicationStatus[] | null }>('/api/v1/storage/zfs/replications')).replications),
+  zfsDatasets: async () => list((await api.get<{ datasets?: string[] | null }>('/api/v1/storage/zfs/replications')).datasets),
+  zfsReplicas: async () => list((await api.get<{ replicas?: ZFSReplica[] | null }>('/api/v1/storage/zfs/replicas')).replicas),
+  startZFSReplica: (uuid: string, sourceIsOff: boolean) => api.post<Job>(`/api/v1/storage/zfs/replicas/${enc(uuid)}/start`, { sourceIsOff }),
+  reverseZFSReplica: (uuid: string) => api.post<Job>(`/api/v1/storage/zfs/replicas/${enc(uuid)}/reverse`),
   createZFSReplication: (spec: ZFSReplicationSpec) => api.post<ZFSReplicationStatus>('/api/v1/storage/zfs/replications', spec),
   updateZFSReplication: (spec: ZFSReplicationSpec) => api.put<ZFSReplicationStatus>(`/api/v1/storage/zfs/replications/${enc(spec.id ?? '')}`, spec),
   deleteZFSReplication: (id: string) => api.delete<void>(`/api/v1/storage/zfs/replications/${enc(id)}`),

@@ -40,6 +40,8 @@ type VNetwork struct {
 	Peers []string `json:"peers,omitempty"`
 	// ClusterWide: a VXLAN overlay over the whole cluster, kept on every member (#37).
 	ClusterWide bool `json:"clusterWide,omitempty"`
+	// Encrypted: a VXLAN overlay whose traffic between the hosts goes through WireGuard (#33).
+	Encrypted bool `json:"encrypted,omitempty"`
 	// PF: the SR-IOV NIC whose virtual functions a hostdev network hands out (ADR-0075).
 	PF string `json:"pf,omitempty"`
 }
@@ -101,6 +103,7 @@ func parseNetwork(raw string) (VNetwork, error) {
 	}
 	if vx, ok := parseVXLANMeta(x.Metadata); ok {
 		v.Mode, v.VNI, v.Peers, v.ClusterWide = "vxlan", vx.VNI, vx.peers(), vx.Cluster
+		v.Encrypted = vx.Encrypted
 	}
 
 	if x.Domain != nil {
@@ -261,6 +264,8 @@ type NetworkSpec struct {
 	// Cluster marks an overlay over the whole cluster: members that join later get it too,
 	// and every member's peer list follows the member list.
 	Cluster bool `json:"cluster,omitempty"`
+	// Encrypted sends a cluster overlay's traffic between the hosts through WireGuard.
+	Encrypted bool `json:"encrypted,omitempty"`
 	// PF (hostdev mode, SR-IOV): machines on the network get a free virtual function of this
 	// NIC, passed through (ADR-0075). VLAN tags their traffic. Experimental: not tested on
 	// hardware.

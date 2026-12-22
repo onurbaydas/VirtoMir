@@ -19,14 +19,18 @@ const (
 	vxlanURI = "https://github.com/onurbaydas/virtomir/xmlns/vxlan/1"
 	// VXLANMTU is the bridge and guest MTU on a 1500-byte underlay.
 	VXLANMTU = 1450
-	maxVNI   = 1<<24 - 1
+	// VXLANEncryptedMTU is what WireGuard leaves (overlay.EncryptedMTU).
+	VXLANEncryptedMTU = 1350
+	maxVNI            = 1<<24 - 1
 )
 
 type vxlanMeta struct {
 	XMLName xml.Name `xml:"https://github.com/onurbaydas/virtomir/xmlns/vxlan/1 vxlan"`
 	VNI     uint     `xml:"vni,attr"`
 	Cluster bool     `xml:"cluster,attr,omitempty"`
-	Peer    []struct {
+	// Encrypted: the frames travel inside the cluster's WireGuard (#33).
+	Encrypted bool `xml:"encrypted,attr,omitempty"`
+	Peer      []struct {
 		Address string `xml:"address,attr"`
 	} `xml:"peer"`
 }
@@ -44,25 +48,31 @@ func VXLANBridge(vni uint) string { return fmt.Sprintf("vxbr%d", vni) }
 
 // vxlanNetwork fills in the bridge, MTU and metadata of a VXLAN network.
 func vxlanNetwork(x *libvirtxml.Network, spec NetworkSpec) error {
-	raw, err := vxlanMetaXML(spec.VNI, spec.Peers, spec.Cluster)
+	raw, err := vxlanMetaXML(spec.VNI, spec.Peers, spec.Cluster, spec.Encrypted)
 	if err != nil {
 		return err
 	}
 	x.Bridge = &libvirtxml.NetworkBridge{Name: VXLANBridge(spec.VNI), STP: "off", Delay: "0"}
 	x.MTU = &libvirtxml.NetworkMTU{Size: VXLANMTU}
+	if spec.Encrypted {
+		x.MTU.Size = VXLANEncryptedMTU
+	}
 	x.Metadata = &libvirtxml.NetworkMetadata{XML: raw}
 	return nil
 }
 
 // vxlanMetaXML validates a VXLAN network's VNI and peers and returns its <metadata> element.
-func vxlanMetaXML(vni uint, peers []string, cluster bool) (string, error) {
+func vxlanMetaXML(vni uint, peers []string, cluster, encrypted bool) (string, error) {
 	if vni < 1 || vni > maxVNI {
 		return "", invalidf("A VXLAN network identifier (VNI) is between 1 and %d.", maxVNI)
 	}
 	if len(peers) > 64 {
 		return "", invalidf("At most 64 peers.")
 	}
-	m := vxlanMeta{VNI: vni, Cluster: cluster}
+	if encrypted && !cluster {
+		return "", invalidf("Only an overlay over the whole cluster can be encrypted: its hosts know each other's keys.")
+	}
+	m := vxlanMeta{VNI: vni, Cluster: cluster, Encrypted: encrypted}
 	seen := map[netip.Addr]bool{}
 	for _, p := range peers {
 		a, err := netip.ParseAddr(strings.TrimSpace(p))
@@ -104,7 +114,7 @@ func (c *Client) SetVXLANPeers(name string, peers []string) error {
 	if !ok {
 		return invalidf("%s is not a VXLAN network.", name)
 	}
-	doc, err := vxlanMetaXML(m.VNI, peers, m.Cluster)
+	doc, err := vxlanMetaXML(m.VNI, peers, m.Cluster, m.Encrypted)
 	if err != nil {
 		return err
 	}
@@ -145,6 +155,8 @@ type Tunnel struct {
 	VNI    uint
 	Bridge string
 	Peers  []netip.Addr
+	// Encrypted: over WireGuard, or not at all.
+	Encrypted bool
 }
 
 // VXLANTunnels lists the tunnels of the active VXLAN networks.
@@ -158,7 +170,7 @@ func (c *Client) VXLANTunnels() ([]Tunnel, error) {
 		if n.Mode != "vxlan" || !n.Active || n.Bridge == "" {
 			continue
 		}
-		t := Tunnel{VNI: n.VNI, Bridge: n.Bridge}
+		t := Tunnel{VNI: n.VNI, Bridge: n.Bridge, Encrypted: n.Encrypted}
 		for _, p := range n.Peers {
 			if a, err := netip.ParseAddr(p); err == nil {
 				t.Peers = append(t.Peers, a)
