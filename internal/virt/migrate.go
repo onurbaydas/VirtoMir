@@ -73,6 +73,9 @@ func (c *Client) PlanMigration(uuid string) (MigrationSource, error) {
 	if err != nil {
 		return MigrationSource{}, err
 	}
+	if c.isLXC(l) {
+		return MigrationSource{}, refusedf("%s is a container: it cannot move while it runs. Shut it down first.", d.Name)
+	}
 	sum, err := summary(l, d)
 	if err != nil {
 		return MigrationSource{}, classify(err)

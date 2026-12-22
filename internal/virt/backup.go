@@ -26,6 +26,7 @@ type Backup struct {
 	ID          string       `json:"id"` // "<machine dir>/<timestamp>"
 	Domain      string       `json:"domain"`
 	DomainUUID  string       `json:"domainUuid"`
+	Kind        string       `json:"kind,omitempty"` // "container": its files in one tar (see containerdata.go)
 	Created     time.Time    `json:"created"`
 	Live        bool         `json:"live"`      // taken while running (libvirt backup job)
 	Automatic   bool         `json:"automatic"` // made by a schedule (subject to its retention)
@@ -334,6 +335,9 @@ func (c *Client) BackupDomain(ctx context.Context, dir BackupDir, uuid string, o
 	x, err := c.parseDomain(l, d, true)
 	if err != nil {
 		return Backup{}, err
+	}
+	if c.isLXC(l) {
+		return c.backupContainer(ctx, l, d, dir, x, isOn(sum.State), opts, report)
 	}
 	disks := backupDisks(x)
 	if len(disks) == 0 {
@@ -700,6 +704,14 @@ func (c *Client) RestoreBackup(ctx context.Context, dir BackupDir, id, name, poo
 	var x libvirtxml.Domain
 	if err := x.Unmarshal(string(raw)); err != nil {
 		return "", err
+	}
+	if b.Kind == containerKind {
+		release, err := c.leases.take("restore", false, nameKey(name))
+		if err != nil {
+			return "", err
+		}
+		defer release()
+		return c.restoreContainer(ctx, p, b, &x, name, force, report)
 	}
 	l, err := c.conn()
 	if err != nil {

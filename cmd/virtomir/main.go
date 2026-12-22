@@ -21,6 +21,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/onurbaydas/virtomir/internal/ctinit"
 	"golang.org/x/term"
 	"gopkg.in/yaml.v3"
 )
@@ -92,6 +93,10 @@ func exitCode(err error) int {
 }
 
 func main() {
+	if os.Args[0] == ctinit.Path { // as the first process of an application container
+		ctinit.Main()
+		return
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	a := &app{in: os.Stdin, out: os.Stdout, err: os.Stderr, tty: term.IsTerminal(int(os.Stdin.Fd()))}

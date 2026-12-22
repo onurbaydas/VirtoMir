@@ -674,6 +674,33 @@ export interface ContainerImage {
   label: string
 }
 
+/** How an application image runs in a container. Mirrors virt.AppSpec. */
+export interface AppSpec {
+  env?: Record<string, string>
+  command?: string[]
+  restart?: 'no' | 'on-failure' | 'always'
+  address?: string
+  gateway?: string
+  dns?: string[]
+}
+
+/** A container's limits and rights. Mirrors virt.ContainerSettings. */
+export interface ContainerSet {
+  cpus: number
+  memoryMiB: number
+  cpuWeight?: number
+  ioWeight?: number
+  nesting: boolean
+  gpus: string[]
+  app?: AppSpec
+  image?: string
+  digest?: string
+  ports?: string[]
+  hostGpus: { id: string; name: string; nvidia: boolean }[]
+  hostCpus: number
+  hostMemoryMiB: number
+}
+
 /** An official cloud image of the catalogue; baseImage takes it as "catalog:<id>". */
 export interface CatalogImage {
   id: string
@@ -717,6 +744,9 @@ export interface CreateSpec {
   /** Containers: a ContainerImage key and root's password. */
   image?: string
   rootPassword?: string
+  /** Makes image an application image (nginx, ghcr.io/a/b:1.2) instead of a system. */
+  app?: AppSpec
+  nesting?: boolean
   /** A storage policy picks the pool of a new disk (ADR-0073). */
   storagePolicy?: string
   /** A fixed address of an IP pool, set through cloud-init and registered in DNS (ADR-0075). */
@@ -1896,6 +1926,11 @@ export const api = {
 
   snapshots: async (uuid: string) =>
     list((await request<{ snapshots?: SnapshotInfo[] | null }>('GET', `${domainPath(uuid)}/snapshots`)).snapshots),
+  /** Why this container can have no snapshots; '' when it can. */
+  snapshotsUnsupported: async (uuid: string) => (await request<{ unsupported?: string }>('GET', `${domainPath(uuid)}/snapshots`)).unsupported ?? '',
+  containerSet: (uuid: string) => request<ContainerSet>('GET', `${domainPath(uuid)}/container`),
+  saveContainerSet: (uuid: string, set: ContainerSet) => request<{ appliesOnNextBoot: boolean }>('PUT', `${domainPath(uuid)}/container`, set),
+  containerLog: async (uuid: string) => (await send('GET', `${domainPath(uuid)}/container/log`, { accept: 'text/plain' })).text(),
   createSnapshot: (uuid: string, name: string, description: string) =>
     request<{ name: string }>('POST', `${domainPath(uuid)}/snapshots`, { name, description }),
   /** Takes a safety snapshot of the current state first (safety=false skips it). */

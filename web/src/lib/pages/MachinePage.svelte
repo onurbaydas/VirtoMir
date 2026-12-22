@@ -39,6 +39,7 @@
   import ChangesPanel from '../components/ChangesPanel.svelte'
   import MachineTimeline from '../components/MachineTimeline.svelte'
   import QemuArgsCard from '../components/QemuArgsCard.svelte'
+  import ContainerSettings from '../components/ContainerSettings.svelte'
   import MachineProfiles from '../components/MachineProfiles.svelte'
   import FirewallPanel from '../components/FirewallPanel.svelte'
   import type { MenuItem } from '../components/ActionMenu.svelte'
@@ -120,17 +121,14 @@
   type Sub = 'firewall' | 'changes' | 'timeline' | 'profiles' | 'xml'
   const TABS: Tab[] = ['overview', 'console', 'settings', 'hardware', 'snapshots', 'backups', 'advanced']
   const SUBS: Sub[] = ['changes', 'timeline', 'firewall', 'profiles', 'xml']
-  // A system container (ADR-0055) has no VM settings, firewall, snapshots or backups.
-  const VM_ONLY: Tab[] = ['settings', 'snapshots', 'backups']
   let container = $derived(detail?.kind === 'container')
   let hash = $derived(router.route.name === 'machine' ? router.route.tab : '')
   let tab = $derived.by<Tab>(() => {
-    const want: Tab = SUBS.includes(hash as Sub) ? 'advanced' : TABS.includes(hash as Tab) ? (hash as Tab) : 'overview'
-    return container && VM_ONLY.includes(want) ? 'overview' : want
+    return SUBS.includes(hash as Sub) ? 'advanced' : TABS.includes(hash as Tab) ? (hash as Tab) : 'overview'
   })
   let sub = $derived.by<Sub>(() => {
     const want: Sub = SUBS.includes(hash as Sub) ? (hash as Sub) : 'changes'
-    return container && want === 'firewall' ? 'changes' : want
+    return container && (want === 'firewall' || want === 'profiles') ? 'changes' : want
   })
 
   // ---- Management ---------------------------------------------------------------------
@@ -155,7 +153,7 @@
     ]
     if (cluster.clustered && detail.persistent)
       items.push({ label: t('Move to another host…'), icon: ArrowRightLeft, run: () => (dlg = 'move'), disabled: admin })
-    if (detail.persistent)
+    if (detail.persistent && !container)
       items.push(
         { label: t('Export…'), icon: FileDown, run: () => (archiveDlg = 'export'), disabled: admin },
         { label: t('Copy to another VirtoMir…'), icon: Send, run: () => (archiveDlg = 'copy'), disabled: admin },
@@ -520,22 +518,18 @@
         {t('Console')}
       </button>
     {/if}
-    {#if !container}
     <button role="tab" aria-selected={tab === 'settings'} class:on={tab === 'settings'} onclick={() => setTab('settings')}>
       {t('Settings')}
     </button>
-    {/if}
     <button role="tab" aria-selected={tab === 'hardware'} class:on={tab === 'hardware'} onclick={() => setTab('hardware')}>
       {t('Hardware')} <span class="count num">{detail.devices.length}</span>
     </button>
-    {#if !container}
     <button role="tab" aria-selected={tab === 'snapshots'} class:on={tab === 'snapshots'} onclick={() => setTab('snapshots')}>
       {t('Snapshots')}
     </button>
     <button role="tab" aria-selected={tab === 'backups'} class:on={tab === 'backups'} onclick={() => setTab('backups')}>
       {t('Backups')}
     </button>
-    {/if}
     <button role="tab" aria-selected={tab === 'advanced'} class:on={tab === 'advanced'} onclick={() => setTab('advanced')}>{t('Advanced')}</button>
   </div>
 
@@ -650,15 +644,19 @@
     </div>
   {:else if tab === 'settings'}
     <div role="tabpanel">
-      <SettingsPanel {uuid} {active} onsaved={load} ondirty={(d) => (settingsDirty = d)} />
+      {#if container}
+        <ContainerSettings {uuid} name={dom.name} {active} onsaved={load} />
+      {:else}
+        <SettingsPanel {uuid} {active} onsaved={load} ondirty={(d) => (settingsDirty = d)} />
+      {/if}
     </div>
   {:else if tab === 'backups'}
     <div role="tabpanel">
-      <BackupsPanel {uuid} name={dom.name} {active} />
+      <BackupsPanel {uuid} name={dom.name} {active} {container} />
     </div>
   {:else if tab === 'snapshots'}
     <div role="tabpanel">
-      <SnapshotsPanel {uuid} {active} onchange={load} />
+      <SnapshotsPanel {uuid} {active} {container} onchange={load} />
     </div>
   {:else}
     <div role="tabpanel">

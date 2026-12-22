@@ -125,6 +125,9 @@ func (c *Client) Delete(uuid string, removeStorage bool) (DeleteResult, error) {
 		return res, refusedf("%s is the template of linked clones that read its disks: %s. Delete them first.", d.Name, strings.Join(clones, ", "))
 	}
 	if c.isLXC(l) { // a container: its storage is the root file system VirtoMir unpacked
+		if x, err := c.parseDomain(l, d, true); err == nil {
+			defer c.dropAddress(x)
+		}
 		if removeStorage {
 			if err := c.removeContainerFiles(l, d); err != nil {
 				return res, fmt.Errorf("remove the files of %s: %w", d.Name, err)
@@ -315,6 +318,9 @@ func (c *Client) Clone(ctx context.Context, uuid, name string, report func(strin
 	}
 	if sum.State != StateShutoff && sum.State != StateCrashed {
 		return "", refusedf("Shut %s down first: a running machine's disks cannot be copied consistently.", d.Name)
+	}
+	if c.isLXC(l) {
+		return c.cloneContainer(ctx, l, d, name, report)
 	}
 	x, err := c.parseDomain(l, d, true)
 	if err != nil {

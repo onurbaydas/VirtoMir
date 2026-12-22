@@ -23,13 +23,16 @@ type Snapshot struct {
 	Current bool   `json:"current"`
 	// Memory: the running state (RAM) was saved too, so reverting resumes where it was.
 	Memory   bool   `json:"memory"`
-	Location string `json:"location"` // internal (inside the qcow2) or external (overlay files)
+	Location string `json:"location"` // internal (inside the qcow2), external (overlay files), or btrfs / zfs for a container
 }
 
 func (c *Client) ListSnapshots(uuid string) ([]Snapshot, error) {
 	l, d, err := c.lookup(uuid)
 	if err != nil {
 		return nil, err
+	}
+	if c.isLXC(l) {
+		return c.listContainerSnapshots(l, d)
 	}
 	snaps, _, err := l.DomainListAllSnapshots(d, 1, 0)
 	if err != nil {
@@ -163,6 +166,9 @@ func (c *Client) CreateSnapshot(uuid string, spec SnapshotSpec) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	if c.isLXC(l) {
+		return c.snapshotContainer(l, d, spec)
+	}
 	raw, err := l.DomainGetXMLDesc(d, 0)
 	if err != nil {
 		return "", classify(err)
@@ -213,6 +219,9 @@ func (c *Client) RevertSnapshot(uuid, name string, safety bool) (RevertResult, e
 	l, d, err := c.lookup(uuid)
 	if err != nil {
 		return res, err
+	}
+	if c.isLXC(l) {
+		return c.revertContainer(l, d, name, safety)
 	}
 	if err := c.guardTemplate(l, d, "go back to a snapshot"); err != nil {
 		return res, err
@@ -289,6 +298,9 @@ func (c *Client) DeleteSnapshot(uuid, name string) error {
 	l, d, err := c.lookup(uuid)
 	if err != nil {
 		return err
+	}
+	if c.isLXC(l) {
+		return c.deleteContainerSnapshot(l, d, name)
 	}
 	s, err := l.DomainSnapshotLookupByName(d, name, 0)
 	if err != nil {

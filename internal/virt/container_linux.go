@@ -56,6 +56,11 @@ func containerPower(ctl int32, reboot bool) error {
 	exe, _ := os.Readlink(fmt.Sprintf("/proc/%d/exe", pid))
 	var sig syscall.Signal
 	switch {
+	case strings.HasSuffix(exe, "/.virtomir/init"): // an application container (ctinit)
+		sig = syscall.SIGTERM
+		if reboot {
+			sig = syscall.SIGHUP
+		}
 	case strings.Contains(exe, "systemd"):
 		sig = syscall.Signal(38) // SIGRTMIN+4 (glibc SIGRTMIN is 34): poweroff; SIGINT reboots
 		if reboot {

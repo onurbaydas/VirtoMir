@@ -18,7 +18,7 @@
   import { physnet, type IPPool } from '../physnet'
   import { sdn, type SecurityGroup, type Subnet, type VPC } from '../sdn'
   import { track } from '../jobs'
-  import { NAME_RE, cloudInitProblem, createBlocker } from '../newmachine'
+  import { NAME_RE, cloudInitProblem, createBlocker, parseEnv, splitCommand } from '../newmachine'
   import { live } from '../live.svelte'
   import { formatBytes, formatKiB } from '../format'
   import { machineHref, router } from '../router.svelte'
@@ -298,6 +298,17 @@
   let ctReason = $state('')
   let ctImage = $state('debian-13')
   let rootPassword = $state('')
+  // Application containers (#65): any image of Docker Hub, GHCR or another registry.
+  let ctApp = $state(false)
+  let app = $state({ image: '', env: '', command: '', restart: 'always' as 'no' | 'on-failure' | 'always', address: '', gateway: '' })
+  let nesting = $state(false)
+  const POPULAR = ['nginx', 'postgres:18', 'redis', 'mariadb', 'grafana/grafana', 'louislam/uptime-kuma:2', 'vaultwarden/server', 'adguard/adguardhome', 'caddy', 'n8nio/n8n']
+  /** Variables an image does not start without. */
+  const NEEDS: Record<string, string> = { postgres: 'POSTGRES_PASSWORD=', mariadb: 'MARIADB_ROOT_PASSWORD=', mysql: 'MYSQL_ROOT_PASSWORD=' }
+  function pickImage() {
+    const key = app.image.split('/').pop()?.split(':')[0] ?? ''
+    if (NEEDS[key] && !app.env.trim()) app.env = NEEDS[key]
+  }
   let rootPasswordOK = $derived(rootPassword.length >= 8 && !/[:\u0000-\u001f]/.test(rootPassword))
   $effect(() => {
     if (kind !== 'container' || ctImages.length) return
@@ -318,6 +329,7 @@
   let blocker = $derived(
     createBlocker({
       kind, name, vcpus, memGiB, source, withDisk, iso, baseImage, existingDisk, ciUser, ciPassword, rootPassword,
+      app: ctApp ? { image: app.image, env: app.env, needsAddress: netChoice === 'bridge', address: app.address } : undefined,
       takenNames: (live.snapshot?.domains ?? []).map((d) => d.name),
       ciKeys: keys,
       containersAvailable: ctAvailable,
@@ -369,8 +381,15 @@
     tpm: false,
     pool: '',
     diskGiB: 0,
-    image: ctImage,
-    rootPassword,
+    image: ctApp ? app.image.trim() : ctImage,
+    rootPassword: ctApp ? undefined : rootPassword,
+    app: ctApp
+      ? {
+          env: parseEnv(app.env) ?? undefined, command: app.command.trim() ? splitCommand(app.command) : undefined, restart: app.restart,
+          address: netChoice === 'bridge' ? app.address.trim() : undefined, gateway: netChoice === 'bridge' ? app.gateway.trim() || undefined : undefined,
+        }
+      : undefined,
+    nesting: !ctApp && nesting ? true : undefined,
     network,
     start,
     project: project || undefined,
@@ -501,6 +520,39 @@
       {#if !ctAvailable}
         <div class="ui-error-box">{ctReason}</div>
       {:else}
+        <div class="seg" role="radiogroup" aria-label={t('What runs in it')}>
+          <label class:on={!ctApp}><input type="radio" bind:group={ctApp} value={false} /> {t('A system')}</label>
+          <label class:on={ctApp}><input type="radio" bind:group={ctApp} value={true} /> {t('An application (Docker image)')}</label>
+        </div>
+        {#if ctApp}
+        <div class="two">
+          <label class="ui-field">
+            <span class="label">{t('Image')}</span>
+            <input class="ui-input mono" list="popular-images" bind:value={app.image} onchange={pickImage} placeholder="nginx, ghcr.io/owner/app:1.2" spellcheck="false" autocapitalize="off" />
+            <datalist id="popular-images">{#each POPULAR as p (p)}<option value={p}></option>{/each}</datalist>
+            <span class="hint">{t('From Docker Hub, GHCR or any other registry; every layer is checked against its digest. Docker is not needed.')}</span>
+          </label>
+          <label class="ui-field">
+            <span class="label">{t('When it ends')}</span>
+            <select class="ui-input" bind:value={app.restart}>
+              <option value="always">{t('Start it again')}</option><option value="on-failure">{t('Start it again after an error')}</option><option value="no">{t('Stop the container')}</option>
+            </select>
+          </label>
+          <label class="ui-field">
+            <span class="label">{t('Variables')}</span>
+            <textarea class="ui-input mono" rows="3" bind:value={app.env} placeholder="NAME=value" spellcheck="false"></textarea>
+          </label>
+          <label class="ui-field">
+            <span class="label">{t('Command (optional)')}</span>
+            <input class="ui-input mono" bind:value={app.command} spellcheck="false" />
+            <span class="hint">{t('Instead of the one in the image.')}</span>
+          </label>
+          {#if netChoice === 'bridge'}
+            <label class="ui-field"><span class="label">{t('Address')}</span><input class="ui-input mono" bind:value={app.address} placeholder="10.0.0.5/24" /></label>
+            <label class="ui-field"><span class="label">{t('Gateway')}</span><input class="ui-input mono" bind:value={app.gateway} placeholder="10.0.0.1" /></label>
+          {/if}
+        </div>
+        {:else}
         <div class="two">
           <label class="ui-field">
             <span class="label">{t('System')}</span>
@@ -515,6 +567,8 @@
             <span class="hint" class:warn={rootPassword !== '' && !rootPasswordOK}>{t('At least 8 characters, no colon. Sign in as root on the console.')}</span>
           </label>
         </div>
+        <label class="ui-switch"><input type="checkbox" bind:checked={nesting} /> {t('Run containers inside it (Docker, Podman)')}</label>
+        {/if}
       {/if}
     </section>
     {:else}
@@ -835,7 +889,7 @@
       <dt>{t('Type')}</dt><dd>{kind === 'container' ? t('System Container (LXC)') : t('Virtual Machine (KVM)')}</dd>
       <dt>{t('Name')}</dt><dd>{name || '—'}</dd>
       {#if kind === 'container'}
-      <dt>{t('System')}</dt><dd>{ctImages.find((i) => i.key === ctImage)?.label ?? '—'}</dd>
+      <dt>{t('System')}</dt><dd>{ctApp ? app.image || '—' : (ctImages.find((i) => i.key === ctImage)?.label ?? '—')}</dd>
       <dt>{t('CPU / RAM')}</dt><dd>{t('{vcpus} vCPU · {memGiB} GiB', { vcpus: vcpus, memGiB: memGiB })}</dd>
       <dt>{t('Network')}</dt><dd>{netLabel}</dd>
       {:else}

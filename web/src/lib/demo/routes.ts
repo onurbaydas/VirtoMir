@@ -852,6 +852,17 @@ function domainRoute(host: w.DemoHost, method: string, rest: string[], q: URLSea
       if (body?.memoryMiB && body.memoryMiB !== m.memoryMiB) (m.memoryMiB = body.memoryMiB), changed.push('memory')
       return json({ appliesOnNextBoot: false, appliedLive: live ? changed : [], liveErrors: [] })
     }
+    case op === 'GET container':
+      return m.container ? json(m.container) : json({ error: `${m.name} is a virtual machine, not a container.` }, 409)
+    case op === 'PUT container': {
+      if (!m.container) return json({ error: `${m.name} is a virtual machine, not a container.` }, 409)
+      const later = m.container.nesting !== body.nesting || JSON.stringify(m.container.app) !== JSON.stringify(body.app)
+      m.container = { ...m.container, ...body }
+      ;[m.vcpus, m.memoryMiB] = [body.cpus, body.memoryMiB]
+      return json({ appliesOnNextBoot: later && m.state === 'running' })
+    }
+    case op === 'GET container/log':
+      return { status: 200, type: 'text/plain; charset=utf-8', body: m.state === 'running' ? `[notice] 1#1: ${m.container?.image ?? 'app'} started\n[notice] 1#1: ready for connections\n` : '' }
     case op === 'GET snapshots':
       return json({ snapshots: m.snapshots })
     case op === 'POST snapshots': {
@@ -1057,6 +1068,9 @@ function createMachine(host: w.DemoHost, spec: CreateSpec): Reply {
       project: spec.project,
       state: 'shutoff',
       profile: 'web',
+      container: spec.kind === 'container'
+        ? { cpus: spec.vcpus, memoryMiB: spec.memoryMiB, nesting: !!spec.nesting, gpus: [], hostGpus: [], hostCpus: host.info.cpus ?? 8, hostMemoryMiB: hostMiB, ...(spec.app ? { app: spec.app, image: spec.image, digest: 'sha256:' + 'd3'.repeat(32), ports: ['80/tcp'] } : {}) }
+        : undefined,
     })
     plugSDN(m.uuid, spec.network)
     if (spec.start) setTimeout(() => (m.state = 'running'), 1500)

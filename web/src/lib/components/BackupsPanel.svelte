@@ -9,7 +9,7 @@
   import BackupList from './BackupList.svelte'
   import SchedulesCard from './SchedulesCard.svelte'
 
-  let { uuid, name, active }: { uuid: string; name: string; active: boolean } = $props()
+  let { uuid, name, active, container = false }: { uuid: string; name: string; active: boolean; container?: boolean } = $props()
 
   let backups = $state<BackupInfo[] | null>(null)
   let dir = $state('')
@@ -53,16 +53,18 @@
       <h2><Archive size={16} /> {t('Backups')}</h2>
       <p class="muted">
         {t('Stored in')} <span class="mono">{dir || '…'}</span>.
-        {active ? 'Backing up a running machine does not stop it.' : t('The machine is off: its disks are copied as they are.')}
+        {container ? (active ? t('Its files are packed into one archive. The container is paused meanwhile, or only for a moment where its folder is on btrfs or ZFS.') : t('Its files are packed into one archive.')) : active ? 'Backing up a running machine does not stop it.' : t('The machine is off: its disks are copied as they are.')}
       </p>
     </div>
     <div class="now">
       <button class="ui-btn primary" disabled={!session.can('operator') || starting} title={session.why('operator')} onclick={backupNow}>
         <Archive size={15} /> {t('Back up now')}
       </button>
+      {#if !container}
       <label class="ui-switch" title={t('A running machine with qcow2 disks copies only what changed since its previous backup; otherwise the backup is full.')}>
         <input type="checkbox" bind:checked={incremental} /> {t('Only what changed')}
       </label>
+      {/if}
     </div>
   </header>
   {#if error}

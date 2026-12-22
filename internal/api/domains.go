@@ -642,7 +642,13 @@ func (s *Server) listSnapshots(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, err)
 		return
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"snapshots": snaps})
+	out := map[string]any{"snapshots": snaps}
+	if b, ok := s.backend.(interface{ SnapshotsUnsupported(uuid string) string }); ok {
+		if why := b.SnapshotsUnsupported(r.PathValue("uuid")); why != "" {
+			out["unsupported"] = why
+		}
+	}
+	s.writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) createSnapshot(w http.ResponseWriter, r *http.Request) {

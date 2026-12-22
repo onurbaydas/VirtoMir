@@ -15,6 +15,7 @@ import (
 // the move fail halfway.
 type MovePlan struct {
 	UUID     string     `json:"uuid"`
+	Kind     string     `json:"kind,omitempty"` // "container": its files travel as one tar, not as disks
 	Name     string     `json:"name"`
 	XML      string     `json:"-"`
 	Disks    []MoveDisk `json:"disks"`
@@ -57,6 +58,15 @@ func (c *Client) PlanMove(uuid string) (MovePlan, error) {
 		return MovePlan{}, err
 	}
 	p := MovePlan{UUID: formatUUID(d.UUID), Name: d.Name, Disks: []MoveDisk{}, Networks: []string{}, Bridges: []string{}, Notes: []string{}}
+	if c.isLXC(l) {
+		if _, err := c.containerRoot(x); err != nil {
+			return MovePlan{}, err
+		}
+		p.Kind = containerKind
+		if snaps, _ := c.listContainerSnapshots(l, d); len(snaps) > 0 {
+			return MovePlan{}, refusedf("%s has snapshots, which cannot move with it. Delete them first (or back it up).", d.Name)
+		}
+	}
 	for _, disk := range backupDisks(x) {
 		if disk.Source.File == nil {
 			return MovePlan{}, refusedf("Disk %s of %s is not an image file (a block device or network disk); it cannot be copied to another host.", disk.Target.Dev, d.Name)
@@ -129,6 +139,9 @@ func (c *Client) AdoptDomain(doc string) (string, error) {
 	if err := x.Unmarshal(doc); err != nil {
 		return "", invalidf("The XML is not valid: %v", err)
 	}
+	if x.Type == "lxc" {
+		return c.adoptContainer(&x)
+	}
 	l, err := c.conn()
 	if err != nil {
 		return "", err
@@ -147,6 +160,25 @@ func (c *Client) AdoptDomain(doc string) (string, error) {
 	}
 	c.log.Info("domain adopted", "domain", d.Name)
 	return formatUUID(d.UUID), nil
+}
+
+// adoptContainer defines a container whose files PutContainerFiles unpacked here.
+func (c *Client) adoptContainer(x *libvirtxml.Domain) (string, error) {
+	if !nameRE.MatchString(x.Name) {
+		return "", invalidf("Machine name %q is not allowed.", x.Name)
+	}
+	l, err := c.lxc()
+	if err != nil {
+		return "", err
+	}
+	if c.nameTaken(l, x.Name) {
+		return "", refusedf("A machine named %s already exists here.", x.Name)
+	}
+	root := filepath.Join(c.containerDir(), x.Name, "rootfs")
+	if _, err := os.Stat(root); err != nil {
+		return "", refusedf("The files of %s are not on this host yet.", x.Name)
+	}
+	return c.defineContainer(l, x, root)
 }
 
 // backingFile is the backing image of a disk opened as format ("" for none or when it cannot

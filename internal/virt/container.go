@@ -193,7 +193,7 @@ func imageFile(ctx context.Context, dir, name string) ([]byte, error) {
 // prepareRootfs unpacks tarball into rootfs, names the system, sets root's password and
 // hands every file to the container's ID range.
 func prepareRootfs(ctx context.Context, tarball, rootfs, hostname, password string) error {
-	if err := os.MkdirAll(rootfs, 0o755); err != nil {
+	if err := makeRootfs(ctx, rootfs); err != nil {
 		return err
 	}
 	if out, err := exec.CommandContext(ctx, "tar", "-xJf", tarball, "-C", rootfs, "--numeric-owner", "--xattrs", "--xattrs-include=*").CombinedOutput(); err != nil {
@@ -258,6 +258,7 @@ func containerXML(s CreateSpec, rootfs string) *libvirtxml.Domain {
 			GIDs: []libvirtxml.DomainIDMapRange{{Start: 0, Target: idBase, Count: idCount}},
 		},
 		Features:   &libvirtxml.DomainFeatureList{PrivNet: &libvirtxml.DomainFeature{}},
+		CPUTune:    cpuShare(s.VCPUs),
 		Clock:      &libvirtxml.DomainClock{Offset: "utc"},
 		OnPoweroff: "destroy", OnReboot: "restart", OnCrash: "destroy",
 		Devices: &libvirtxml.DomainDeviceList{
@@ -284,6 +285,9 @@ func containerXML(s CreateSpec, rootfs string) *libvirtxml.Domain {
 			x.Devices.Interfaces = []libvirtxml.DomainInterface{ifc}
 		}
 	}
+	if s.Nesting {
+		setNesting(x, true)
+	}
 	return x
 }
 
@@ -293,6 +297,9 @@ func (c *Client) CreateContainer(ctx context.Context, spec CreateSpec, report fu
 	spec.Kind = "container"
 	if err := spec.normalize(); err != nil {
 		return CreateResult{}, err
+	}
+	if spec.App != nil {
+		return c.createAppContainer(ctx, spec, report)
 	}
 	var img ContainerImage
 	for _, i := range ContainerImages {
@@ -326,17 +333,17 @@ func (c *Client) CreateContainer(ctx context.Context, spec CreateSpec, report fu
 	report("Unpacking " + img.Label + "…")
 	rootfs := filepath.Join(home, "rootfs")
 	if err := prepareRootfs(ctx, tarball, rootfs, spec.Name, spec.RootPassword); err != nil {
-		_ = os.RemoveAll(home)
+		_ = removeRootfsHome(context.WithoutCancel(ctx), home)
 		return CreateResult{}, err
 	}
 	doc, err := containerXML(spec, rootfs).Marshal()
 	if err != nil {
-		_ = os.RemoveAll(home)
+		_ = removeRootfsHome(context.WithoutCancel(ctx), home)
 		return CreateResult{}, err
 	}
 	d, err := l.DomainDefineXML(doc)
 	if err != nil {
-		_ = os.RemoveAll(home)
+		_ = removeRootfsHome(context.WithoutCancel(ctx), home)
 		return CreateResult{}, classify(err)
 	}
 	res := CreateResult{UUID: formatUUID(d.UUID)}
@@ -346,7 +353,7 @@ func (c *Client) CreateContainer(ctx context.Context, spec CreateSpec, report fu
 	c.log.Info("container created", "name", spec.Name, "image", img.Key)
 	if spec.Start {
 		report("Starting…")
-		if err := l.DomainCreate(d); err != nil {
+		if err := c.startContainer(l, d); err != nil {
 			res.StartError = classify(err).Error()
 		}
 	}
@@ -370,7 +377,7 @@ func (c *Client) removeContainerFiles(l *libvirt.Libvirt, d libvirt.Domain) erro
 		}
 		home := filepath.Dir(filepath.Clean(f.Source.Mount.Dir)) // <dir>/<name>/rootfs
 		if strings.HasPrefix(home+string(filepath.Separator), base) && home+string(filepath.Separator) != base {
-			return os.RemoveAll(home)
+			return removeRootfsHome(context.Background(), home)
 		}
 	}
 	return nil

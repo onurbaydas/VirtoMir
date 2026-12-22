@@ -84,7 +84,11 @@ func (c *Client) DomainAction(uuid string, action Action) error {
 		if err := c.leases.mustStayOff(formatUUID(d.UUID)); err != nil {
 			return err
 		}
-		err = l.DomainCreate(d)
+		if c.isLXC(l) {
+			err = c.startContainer(l, d)
+		} else {
+			err = l.DomainCreate(d)
+		}
 	case ActionShutdown, ActionReboot:
 		switch {
 		case c.isLXC(l):

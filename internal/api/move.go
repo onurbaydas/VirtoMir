@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -27,6 +28,8 @@ type Mover interface {
 func (s *Server) moveRoutes(mux *routeMux) {
 	mux.HandleFunc("POST /api/v1/domains/{uuid}/move", s.moveDomain)
 	mux.HandleFunc("POST /api/v1/domains/import", s.importDomain)
+	mux.HandleFunc("PUT /api/v1/containers/files/{name}", s.putContainerFiles)
+	mux.HandleFunc("DELETE /api/v1/containers/files/{name}", s.dropContainerFiles)
 }
 
 func (s *Server) mover(w http.ResponseWriter) (Mover, bool) {
@@ -187,6 +190,19 @@ func (s *Server) migrateLive(w http.ResponseWriter, r *http.Request, p *cluster.
 // checkMoveTarget makes sure the target has the pool, the networks and room for the names.
 func checkMoveTarget(ctx context.Context, p *cluster.Peer, plan virt.MovePlan, pool string) (string, error) {
 	host := p.Node.Name
+	if plan.Kind == "container" {
+		var img struct {
+			Available bool   `json:"available"`
+			Reason    string `json:"reason"`
+		}
+		if err := p.Call(ctx, http.MethodGet, "/api/v1/containers/images", nil, &img); err != nil {
+			return "", err
+		}
+		if !img.Available {
+			return "", fmt.Errorf("%s cannot run containers: %s", host, img.Reason)
+		}
+		return "", checkMoveNames(ctx, p, plan)
+	}
 	var pools struct{ Pools []virt.Pool }
 	if err := p.Call(ctx, http.MethodGet, "/api/v1/storage/pools", nil, &pools); err != nil {
 		return "", fmt.Errorf("%s: %w", host, err)
@@ -207,27 +223,8 @@ func checkMoveTarget(ctx context.Context, p *cluster.Peer, plan virt.MovePlan, p
 	if free := pools.Pools[i].AvailableBytes; free > 0 && free < need {
 		return "", fmt.Errorf("storage pool %s on %s has %d MiB free, the disks need %d MiB", pool, host, free>>20, need>>20)
 	}
-	var doms struct{ Domains []virt.Domain }
-	if err := p.Call(ctx, http.MethodGet, "/api/v1/domains", nil, &doms); err != nil {
+	if err := checkMoveNames(ctx, p, plan); err != nil {
 		return "", err
-	}
-	for _, d := range doms.Domains {
-		if strings.EqualFold(d.UUID, plan.UUID) || d.Name == plan.Name {
-			return "", fmt.Errorf("%s already has a machine named %s", host, d.Name)
-		}
-	}
-	var nets struct{ Networks []virt.VNetwork }
-	if err := p.Call(ctx, http.MethodGet, "/api/v1/networks", nil, &nets); err != nil {
-		return "", err
-	}
-	var missing []string
-	for _, n := range plan.Networks {
-		if !slices.ContainsFunc(nets.Networks, func(x virt.VNetwork) bool { return x.Name == n }) {
-			missing = append(missing, n)
-		}
-	}
-	if len(missing) > 0 {
-		return "", fmt.Errorf("%s has no network named %s; create it there first", host, strings.Join(missing, ", "))
 	}
 	var vols struct{ Volumes []virt.Volume }
 	if err := p.Call(ctx, http.MethodGet, "/api/v1/storage/pools/"+url.PathEscape(pool)+"/volumes", nil, &vols); err != nil {
@@ -242,7 +239,38 @@ func checkMoveTarget(ctx context.Context, p *cluster.Peer, plan virt.MovePlan, p
 	return pools.Pools[i].Path, nil
 }
 
+// checkMoveNames makes sure the target has the networks and no machine of the same name.
+func checkMoveNames(ctx context.Context, p *cluster.Peer, plan virt.MovePlan) error {
+	host := p.Node.Name
+	var doms struct{ Domains []virt.Domain }
+	if err := p.Call(ctx, http.MethodGet, "/api/v1/domains", nil, &doms); err != nil {
+		return err
+	}
+	for _, d := range doms.Domains {
+		if strings.EqualFold(d.UUID, plan.UUID) || d.Name == plan.Name {
+			return fmt.Errorf("%s already has a machine named %s", host, d.Name)
+		}
+	}
+	var nets struct{ Networks []virt.VNetwork }
+	if err := p.Call(ctx, http.MethodGet, "/api/v1/networks", nil, &nets); err != nil {
+		return err
+	}
+	var missing []string
+	for _, n := range plan.Networks {
+		if !slices.ContainsFunc(nets.Networks, func(x virt.VNetwork) bool { return x.Name == n }) {
+			missing = append(missing, n)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("%s has no network named %s; create it there first", host, strings.Join(missing, ", "))
+	}
+	return nil
+}
+
 func (s *Server) runMove(ctx context.Context, p *cluster.Peer, plan virt.MovePlan, pool, _ string, report func(string)) (string, error) {
+	if plan.Kind == "container" {
+		return s.moveContainer(ctx, p, plan, report)
+	}
 	volPath := "/api/v1/storage/pools/" + url.PathEscape(pool)
 	var copied []string // volume names on the target, removed again on failure
 	cleanup := func() {
@@ -307,6 +335,80 @@ func (s *Server) runMove(ctx context.Context, p *cluster.Peer, plan virt.MovePla
 	if len(notes) > 0 {
 		msg += " " + strings.Join(notes, " ")
 	}
+	return msg, nil
+}
+
+// containerFiles is the part of the backend that moves containers' files (#35).
+type containerFiles interface {
+	PackContainer(ctx context.Context, uuid string, w io.Writer) error
+	PutContainerFiles(ctx context.Context, name string, r io.Reader) (string, error)
+	DropContainerFiles(name string) error
+}
+
+func (s *Server) containerFiles(w http.ResponseWriter) (containerFiles, bool) {
+	b, ok := s.backend.(containerFiles)
+	if !ok {
+		s.writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "system containers are not available"})
+	}
+	return b, ok
+}
+
+// putContainerFiles takes the files of a container that another member moves here.
+func (s *Server) putContainerFiles(w http.ResponseWriter, r *http.Request) {
+	b, ok := s.containerFiles(w)
+	if !ok {
+		return
+	}
+	if _, err := b.PutContainerFiles(r.Context(), r.PathValue("name"), r.Body); err != nil {
+		s.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) dropContainerFiles(w http.ResponseWriter, r *http.Request) {
+	b, ok := s.containerFiles(w)
+	if !ok {
+		return
+	}
+	if err := b.DropContainerFiles(r.PathValue("name")); err != nil {
+		s.writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// moveContainer moves a stopped container: its files as one stream, then its definition.
+func (s *Server) moveContainer(ctx context.Context, p *cluster.Peer, plan virt.MovePlan, report func(string)) (string, error) {
+	b, ok := s.backend.(containerFiles)
+	if !ok {
+		return "", errors.New("system containers are not available")
+	}
+	files := "/api/v1/containers/files/" + url.PathEscape(plan.Name)
+	report("Copying the files of " + plan.Name + " to " + p.Node.Name + "…")
+	pr, pw := io.Pipe()
+	go func() { pw.CloseWithError(b.PackContainer(ctx, plan.UUID, pw)) }()
+	err := p.Send(ctx, http.MethodPut, files, pr, -1, nil)
+	pr.Close() // stops the packing when the target gave up
+	cleanup := func() {
+		c, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		_ = p.Call(c, http.MethodDelete, files, nil, nil)
+	}
+	if err != nil {
+		return "", fmt.Errorf("copy the files to %s: %w", p.Node.Name, err)
+	}
+	report("Defining " + plan.Name + " on " + p.Node.Name + "…")
+	if err := p.Call(ctx, http.MethodPost, "/api/v1/domains/import", map[string]string{"xml": plan.XML}, nil); err != nil {
+		cleanup()
+		return "", fmt.Errorf("define on %s: %w", p.Node.Name, err)
+	}
+	report("Removing " + plan.Name + " from this host…")
+	msg := "Moved to " + p.Node.Name + "."
+	if _, err := s.backend.Delete(plan.UUID, true); err != nil {
+		msg += " It is still defined here too and must be deleted by hand: " + err.Error()
+	}
+	s.log.Info("container moved", "container", plan.Name, "to", p.Node.Name)
 	return msg, nil
 }
 

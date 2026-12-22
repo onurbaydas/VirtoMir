@@ -473,6 +473,7 @@ func (s *Server) Handler() http.Handler {
 	s.templateRoutes(mux)
 	s.clusterRoutes(mux)
 	s.moveRoutes(mux)
+	s.containerSetRoutes(mux)
 	s.migrateRoutes(mux)
 	s.configHistoryRoutes(mux)
 	s.timelineRoutes(mux)

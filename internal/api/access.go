@@ -144,7 +144,8 @@ func requiredRole(method, path string) auth.Role {
 		return auth.Admin // who may sign in and who may create what is the admins' business
 	case strings.HasPrefix(path, "/api/v1/containers/") && strings.HasSuffix(path, "/shell"):
 		return auth.Admin // root in a container that mounts host folders is root on the host
-	case strings.HasPrefix(path, "/api/v1/containers/") && strings.HasSuffix(path, "/logs"):
+	case strings.HasPrefix(path, "/api/v1/containers/") && strings.HasSuffix(path, "/logs"),
+		strings.HasPrefix(path, "/api/v1/domains/") && strings.HasSuffix(path, "/container/log"):
 		return auth.Operator // applications write their users' data and tokens there
 	case strings.Contains(path, "/console/"), strings.HasPrefix(path, "/api/v1/hypervisors/") && strings.HasSuffix(path, "/console"):
 		return auth.Operator // a console is control over the machine

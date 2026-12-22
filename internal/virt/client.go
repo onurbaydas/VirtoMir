@@ -58,6 +58,8 @@ type Client struct {
 	// ContainerDir holds the containers' root file systems and the downloaded images
 	// ("" = /var/lib/virtomir/containers).
 	ContainerDir string
+	// RegistryAuth answers saved sign-ins of image registries (nil: none).
+	RegistryAuth RegistryAuth
 
 	// ProtectedDirs, when set, returns the directories VirtoMir keeps its own files in (the
 	// state directory, the backup location); no storage pool may be created in them.

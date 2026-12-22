@@ -42,6 +42,9 @@ func (c *Client) TestBackup(ctx context.Context, dir BackupDir, uuid string, rep
 			newest = b
 		}
 	}
+	if newest.Kind == containerKind {
+		return c.testContainerBackup(ctx, dir, newest, report)
+	}
 	name := testPrefix + newest.Domain
 	if err := c.dropTestMachine(name); err != nil {
 		return "", err
@@ -205,4 +208,81 @@ func (c *Client) dropTestMachine(name string) error {
 	}
 	_, err = c.Delete(formatUUID(d.UUID), true)
 	return err
+}
+
+// testContainerBackup restores a container's backup, runs it for a while without a network
+// and deletes it again.
+func (c *Client) testContainerBackup(ctx context.Context, dir BackupDir, b Backup, report func(string)) (string, error) {
+	name := testPrefix + b.Domain
+	drop := func() error {
+		l, err := c.lxc()
+		if err != nil {
+			return err
+		}
+		d, err := l.DomainLookupByName(name)
+		if err != nil {
+			return nil
+		}
+		x, err := c.parseDomain(l, d, true)
+		if err != nil {
+			return err
+		}
+		if x.Description != testDescription {
+			return refusedf("%s exists and is not a restore test's container.", name)
+		}
+		_ = l.DomainDestroy(d)
+		_, err = c.Delete(formatUUID(d.UUID), true)
+		return err
+	}
+	if err := drop(); err != nil {
+		return "", err
+	}
+	from := b.Created.Local().Format("2 Jan 15:04")
+	id, err := c.RestoreBackup(ctx, dir, b.ID, name, "", false, report)
+	if err != nil {
+		return "", fmt.Errorf("the backup of %s cannot be restored: %w", from, err)
+	}
+	defer func() {
+		if err := drop(); err != nil {
+			slog.Warn("restore test: the test container stays", "container", name, "err", err)
+		}
+	}()
+	l, d, err := c.lookup(id)
+	if err != nil {
+		return "", err
+	}
+	x, err := c.parseDomain(l, d, true)
+	if err != nil {
+		return "", err
+	}
+	c.dropAddress(x)
+	isolated := x.Devices.Filesystems // only its own files: isolateForTest takes every shared folder off
+	isolateForTest(x, MemAvailableKiB())
+	for _, f := range isolated {
+		if f.Target != nil && f.Target.Dir == "/" {
+			x.Devices.Filesystems = append(x.Devices.Filesystems, f)
+		}
+	}
+	doc, err := x.Marshal()
+	if err != nil {
+		return "", err
+	}
+	if d, err = l.DomainDefineXML(doc); err != nil {
+		return "", classify(err)
+	}
+	report("Starting the restored container without a network…")
+	if err := c.startContainer(l, d); err != nil {
+		return "", fmt.Errorf("the restored container does not start: %w", classify(err))
+	}
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case <-time.After(15 * time.Second):
+	}
+	if on, err := l.DomainIsActive(d); err != nil {
+		return "", classify(err)
+	} else if on != 1 {
+		return "", errors.New("the restored container stopped by itself within 15 s")
+	}
+	return fmt.Sprintf("the backup of %s was restored and ran for 15 s", from), nil
 }

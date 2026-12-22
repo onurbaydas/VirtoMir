@@ -26,6 +26,11 @@ type CreateSpec struct {
 	// Containers: one of ContainerImages and root's password.
 	Image        string `json:"image,omitempty"`
 	RootPassword string `json:"rootPassword,omitempty"`
+	// App makes Image an application image of a registry, such as nginx or ghcr.io/a/b:1.2,
+	// instead of a system (see appcontainer.go).
+	App *AppSpec `json:"app,omitempty"`
+	// Nesting lets programs in a container run containers of their own.
+	Nesting bool `json:"nesting,omitempty"`
 	// Disk: a new empty volume (Pool + DiskGiB), a copy of a cloud image grown to DiskGiB
 	// (BaseImage), an existing image used as is (DiskPath), or none.
 	Pool         string `json:"pool"`
@@ -73,6 +78,9 @@ func (s *CreateSpec) normalize() error {
 		}
 		if s.MemoryMiB < 64 || s.MemoryMiB > 16<<20 {
 			return invalidf("Memory must be between 64 MiB and 16 TiB.")
+		}
+		if s.App != nil {
+			return s.App.check(s)
 		}
 		if len(s.RootPassword) < 8 || strings.ContainsFunc(s.RootPassword, func(r rune) bool { return r == ':' || r < ' ' }) {
 			return invalidf("Give root a password of at least 8 characters (no colon or line break); you sign in with it on the console.")

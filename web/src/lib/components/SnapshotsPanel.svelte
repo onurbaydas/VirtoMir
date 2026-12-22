@@ -11,7 +11,8 @@
   import ConfirmButton from './ConfirmButton.svelte'
   import { router } from '../router.svelte'
 
-  let { uuid, active, onchange }: { uuid: string; active: boolean; onchange: () => void } = $props()
+  let { uuid, active, container = false, onchange }: { uuid: string; active: boolean; container?: boolean; onchange: () => void } = $props()
+  let unsupported = $state('')
 
   let snaps = $state<SnapshotInfo[] | null>(null)
   let error = $state('')
@@ -22,6 +23,7 @@
   async function load() {
     try {
       snaps = await api.snapshots(uuid)
+      if (container) unsupported = await api.snapshotsUnsupported(uuid)
       error = ''
     } catch (e) {
       error = errorText(e)
@@ -82,14 +84,18 @@
       <input class="ui-input" bind:value={name} placeholder={t('Name (optional, e.g. before-upgrade)')} pattern="[A-Za-z0-9][A-Za-z0-9._+-]*" spellcheck="false" />
       <input class="ui-input" bind:value={description} placeholder={t('Note (optional)')} />
     </div>
-    <button class="ui-btn primary" disabled={busy || !session.can('operator')} title={session.why('operator')}><Camera size={15} /> {busy ? 'Taking…' : t('Take snapshot')}</button>
+    <button class="ui-btn primary" disabled={busy || !!unsupported || !session.can('operator')} title={session.why('operator')}><Camera size={15} /> {busy ? 'Taking…' : t('Take snapshot')}</button>
   </form>
+  {#if container}
+    <p class="hint">{unsupported || (active ? t('The container is paused for the moment of the snapshot. Its memory is not saved.') : t('Saves the files as they are now.'))}</p>
+  {:else}
   <p class="hint">
     {t('{v} Snapshots of qcow2 disks are stored inside the image.', { v: active
       ? 'The machine keeps running. Its memory is saved too, so reverting brings it back exactly as it is now.'
       : 'Saves the disks as they are now.' })}
     <a href="#backups" onclick={(e) => (e.preventDefault(), router.navigate(location.pathname + '#backups', { replace: true }))}>{t('Take them automatically →')}</a>
   </p>
+  {/if}
 
   {#if error}
     <div class="ui-error-box">{error}</div>

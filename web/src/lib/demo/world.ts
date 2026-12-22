@@ -79,6 +79,8 @@ export interface DemoMachine {
   /** Its profiles (#60) and what it has of theirs. */
   profiles?: string[]
   profileParts?: string[]
+  /** A system or application container (#65). */
+  container?: import('../api').ContainerSet
   profile: Profile
   network: string
   mac: string
@@ -362,6 +364,7 @@ export function liveDomain(m: DemoMachine, i: number): Domain {
     owner: m.owner,
     project: m.project,
     profiles: m.profiles,
+    ...(m.container ? { kind: 'container' as const } : {}),
     cpuPercent: 0,
   }
   if (!running(m.state)) return base
@@ -518,6 +521,7 @@ export function detail(m: DemoMachine): DomainDetail {
     linkedFrom: m.linkedFrom,
     owner: m.owner,
     profiles: m.profiles,
+    ...(m.container ? { kind: 'container' as const } : {}),
     project: m.project,
     title: m.title,
     description: m.description,

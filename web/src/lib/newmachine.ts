@@ -19,6 +19,8 @@ export interface CreateInput {
   ciKeys: string[]
   containersAvailable: boolean
   rootPassword: string
+  /** An application container: its image and its variables, one NAME=value per line. */
+  app?: { image: string; env: string; needsAddress: boolean; address: string }
   /** The host's memory in GiB; 0 while unknown. */
   hostMemGiB?: number
   /** The host's CPU threads; 0 while unknown. */
@@ -30,6 +32,34 @@ export function cloudInitProblem(i: Pick<CreateInput, 'source' | 'ciUser' | 'ciP
   if (i.source !== 'cloud') return ''
   if (!/^[a-z_][a-z0-9_-]{0,31}$/.test(i.ciUser)) return t('User name: lowercase letters, digits, "_" or "-".')
   if (!i.ciPassword && i.ciKeys.length === 0) return t('Set a password or an SSH key to be able to sign in.')
+  return ''
+}
+
+/** Variables typed one per line; null when a line is no NAME=value. */
+export function parseEnv(text: string): Record<string, string> | null {
+  const out: Record<string, string> = {}
+  for (const line of text.split('\n')) {
+    if (!line.trim() || line.trim().startsWith('#')) continue
+    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)=(.*)$/.exec(line)
+    if (!m) return null
+    out[m[1]] = m[2]
+  }
+  return out
+}
+
+/** A command line split into words, with quotes. */
+export function splitCommand(line: string): string[] {
+  return Array.from(line.matchAll(/(?:[^\s"']+|"((?:[^"\\]|\\.)*)"|'([^']*)')+/g), (m) => m[0].replace(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g, (_, d, s) => (d !== undefined ? d.replace(/\\(.)/g, '$1') : s)))
+}
+
+const IMAGE_RE = /^(?:[a-z0-9.-]+(?::\d+)?\/)?[a-z0-9]+(?:[._\/-]+[a-z0-9]+)*(?::[\w][\w.-]{0,127})?(?:@sha256:[0-9a-f]{64})?$/i
+
+/** What is wrong with an application container's settings, or ''. */
+export function appProblem(a: NonNullable<CreateInput['app']>): string {
+  if (!a.image.trim()) return t('Name the image, for example nginx.')
+  if (!IMAGE_RE.test(a.image.trim())) return t('That is not an image name, such as nginx or ghcr.io/owner/app:1.2.')
+  if (parseEnv(a.env) === null) return t('Write each variable as NAME=value, one per line.')
+  if (a.needsAddress && !/^[0-9a-f.:]+\/\d{1,3}$/i.test(a.address.trim())) return t('On a bridge the container needs a fixed address, such as 10.0.0.5/24.')
   return ''
 }
 
@@ -45,6 +75,7 @@ export function createBlocker(i: CreateInput): string {
     return t('The host has {n} CPU threads; give the machine at most that many vCPUs.', { n: i.hostCPUs })
   if (i.kind === 'container') {
     if (!i.containersAvailable) return t('System containers are not available on this host.')
+    if (i.app) return appProblem(i.app)
     if (i.rootPassword.length < 8 || /[:\u0000-\u001f]/.test(i.rootPassword)) return t('Set a root password of at least 8 characters.')
     return ''
   }
