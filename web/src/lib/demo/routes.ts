@@ -230,6 +230,13 @@ const oidcCallback = () => `${typeof location === 'undefined' ? 'https://demo.vi
 
 // ---- Settings the demo keeps while the page is open ----------------------------------------
 
+/** Backup software reading a machine right now. */
+const demoSessions = [
+  {
+    id: 'demo-session', machine: 'web-01', uuid: '4f1c2a7e-9b3d-4c21-8e5f-0a1b2c3d4e01', client: 'bareos', started: ago(4 * 60e3), expires: ago(-26 * 60e3), live: true,
+    consistency: 'frozen', incremental: true, from: 'client-bareos-20261221-010000.000', checkpoint: 'client-bareos-20261222-010000.000', disks: [{ target: 'vda', sizeBytes: 42949672960 }],
+  },
+]
 const settings = {
   quotas: [
     { kind: 'group', name: 'ml-team', machines: 6, vcpus: 48, memoryMiB: 196608, diskGiB: 2000 },
@@ -1719,6 +1726,17 @@ export function handle(method: string, url: URL, body: any): Reply {
     return a.json === undefined ? none() : json(a.json, a.status)
   }
   if (parts[0] === 'permissions') return permissionsDemo(method, parts[1], q, body)
+  if (parts[0] === 'backup-sessions') return json({ sessions: demoSessions })
+  if (parts[0] === 'restore-sessions') return method === 'GET' ? json({ sessions: [] }) : json({ error: DEMO_ONLY }, 422)
+  if (parts[0] === 'domains' && parts[2] === 'backup-sessions') {
+    if (method === 'DELETE') {
+      demoSessions.splice(0, demoSessions.length, ...demoSessions.filter((x) => x.id !== parts[3]))
+      return { status: 204, body: '', type: 'application/json' }
+    }
+    if (method === 'GET' && !parts[3]) return json({ sessions: demoSessions.filter((x) => x.uuid === parts[1]) })
+    return json({ error: DEMO_ONLY }, 422)
+  }
+  if (parts[0] === 'domains' && parts[2] === 'checkpoints') return method === 'GET' ? json({ checkpoints: [] }) : json({ error: DEMO_ONLY }, 422)
   if (parts[0] === 's3') return bucketsDemo(method, parts.slice(1), body)
   if (parts[0] === 'storage' && parts[1] === 'backends') return backendsDemo()
   if (parts[0] === 'port-forwards') return forwardsDemo(host.id, method, parts[1], body)
@@ -1765,7 +1783,7 @@ export function handle(method: string, url: URL, body: any): Reply {
         ],
       })
     case 'POST /api/v1/tokens':
-      return json({ token: { id: 'tok-new', name: body?.name ?? 'token', owner: 'demo', role: body?.scope ? 'member' : (body?.role ?? 'viewer'), scope: body?.scope, created: new Date().toISOString() }, secret: 'vmt_demo_0000000000000000000000000000' })
+      return json({ token: { id: 'tok-new', name: body?.name ?? 'token', owner: 'demo', role: body?.scope || body?.role === 'backup' ? 'member' : (body?.role ?? 'viewer'), scope: body?.scope ?? (body?.role === 'backup' ? [{ object: { kind: 'cluster' }, relations: ['can_backup'] }] : undefined), created: new Date().toISOString() }, secret: 'vmt_demo_0000000000000000000000000000' })
     case 'GET /api/v1/quotas/mine':
       return json({ unlimited: true })
     case 'GET /api/v1/quotas':

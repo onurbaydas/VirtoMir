@@ -151,6 +151,8 @@ func requiredRole(method, path string) auth.Role {
 		strings.HasPrefix(path, "/api/v1/twofactor/"),
 		path == "/api/v1/host/capture", // other people's network traffic
 		strings.HasPrefix(path, "/api/v1/vmware"),
+		strings.HasPrefix(path, "/api/v1/domains/") && (strings.Contains(path, "/backup-sessions") || strings.Contains(path, "/checkpoints")),
+		path == "/api/v1/backup-sessions", strings.HasPrefix(path, "/api/v1/restore-sessions"),
 		path == "/api/v1/offsite/key", path == "/api/v1/archives", strings.HasPrefix(path, "/api/v1/remotes"),
 		strings.HasPrefix(path, "/api/v1/domains/") && strings.HasSuffix(path, "/export"), // the contents of its disks
 		strings.HasSuffix(path, "/guest/files"),                                           // any file of the machine, read as root
@@ -366,7 +368,9 @@ func peerProtocol(p string) bool {
 // chatter is member-to-member traffic every few seconds (HA heartbeats and definitions):
 // not a change anybody made, so it stays out of the activity log.
 func chatter(path string) bool {
-	return path == "/api/v1/cluster/peer/ha/heartbeat" || path == "/api/v1/cluster/peer/ha/replicas"
+	return path == "/api/v1/cluster/peer/ha/heartbeat" || path == "/api/v1/cluster/peer/ha/replicas" ||
+		// Thousands of pieces of one restore; its start and end are recorded.
+		strings.HasPrefix(path, "/api/v1/restore-sessions/") && (strings.HasSuffix(path, "/data") || strings.HasSuffix(path, "/zero"))
 }
 
 // authenticate resolves an API token or the session cookie. A token's role is capped by
@@ -470,9 +474,9 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var b struct {
-		Name    string    `json:"name"`
-		Role    auth.Role `json:"role"`
-		TTLDays int       `json:"ttlDays"` // 0: no expiry
+		Name    string `json:"name"`
+		Role    string `json:"role"`    // viewer, operator, admin or backup
+		TTLDays int    `json:"ttlDays"` // 0: no expiry
 		// Scope narrows the token to these objects; the role does not count then.
 		Scope []perm.Rule `json:"scope"`
 	}
@@ -484,7 +488,19 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "tokens cannot create tokens; sign in to the web UI"})
 		return
 	}
-	secret, tok, err := s.tokens.Create(id, b.Name, b.Role, time.Duration(b.TTLDays)*24*time.Hour, b.Scope...)
+	var role auth.Role
+	if b.Role == "backup" {
+		if len(b.Scope) == 0 { // every machine, their disks and nothing else
+			b.Scope = []perm.Rule{{Object: perm.Object{Kind: perm.Cluster}, Relations: []string{perm.Backup}}}
+		}
+	} else if len(b.Scope) == 0 {
+		var err error
+		if role, err = auth.ParseRole(b.Role); err != nil {
+			s.writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+	secret, tok, err := s.tokens.Create(id, b.Name, role, time.Duration(b.TTLDays)*24*time.Hour, b.Scope...)
 	if err != nil {
 		s.writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
 		return

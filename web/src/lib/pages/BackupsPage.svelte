@@ -11,6 +11,7 @@
   import { toasts } from '../toast.svelte'
   import BackupList from '../components/BackupList.svelte'
   import OffsitePanel from '../components/OffsitePanel.svelte'
+  import BackupSoftware from '../components/BackupSoftware.svelte'
 
   import { cluster } from '../cluster.svelte'
 
@@ -261,6 +262,7 @@
 {/if}
 
 <OffsitePanel {localIds} onchange={load} onready={(r) => (offsiteReady = r)} />
+{#if session.can('admin')}<BackupSoftware />{/if}
 
 <style>
   .row {

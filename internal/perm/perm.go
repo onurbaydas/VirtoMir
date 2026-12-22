@@ -21,10 +21,12 @@ const (
 	Console = "can_console"
 	Edit    = "can_edit"
 	Delete  = "can_delete"
+	// Backup reads whole disks and makes machines from copies (backup software, #79).
+	Backup = "can_backup"
 )
 
 // Relations in the order they are shown.
-var Relations = []string{View, Console, Operate, Edit, Delete}
+var Relations = []string{View, Console, Operate, Edit, Delete, Backup}
 
 // Kinds of objects.
 const (

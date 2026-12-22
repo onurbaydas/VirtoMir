@@ -654,6 +654,7 @@ func run(c config, log *slog.Logger) error {
 			log.Info("closing the connections still open", "reason", err)
 			_ = srv.Close()
 		}
+		client.EndSessions() // backup software's: the machines' backup jobs end
 		// Jobs were cancelled with ctx. They get the time to clean up after themselves (a
 		// half-written copy, a partial backup) before the process ends.
 		if n := jobManager.Running(); n > 0 {

@@ -69,6 +69,9 @@ jobs:
               print('ok', f)
           EOF
 
+      - name: Bareos plug-in
+        run: python3 -m unittest discover -s contrib/bareos
+
       - name: Terraform provider
         working-directory: integrations/terraform-provider-virtomir
         run: |

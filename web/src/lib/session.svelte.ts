@@ -19,7 +19,7 @@ class SessionStore {
 
   /** Whether the user may do r with a machine. */
   may(uuid: string | null | undefined, r: Relation): boolean {
-    const need: Role = r === 'can_view' ? 'viewer' : r === 'can_edit' || r === 'can_delete' ? 'admin' : 'operator'
+    const need: Role = r === 'can_view' ? 'viewer' : r === 'can_edit' || r === 'can_delete' || r === 'can_backup' ? 'admin' : 'operator'
     return RANK[this.role] >= RANK[need] || (!!uuid && !!this.access?.machines[uuid]?.includes(r))
   }
 

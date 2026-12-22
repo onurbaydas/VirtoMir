@@ -2,7 +2,7 @@
 import { api, type Role } from './api'
 import { list } from './reply'
 
-export type Relation = 'can_view' | 'can_console' | 'can_operate' | 'can_edit' | 'can_delete'
+export type Relation = 'can_view' | 'can_console' | 'can_operate' | 'can_edit' | 'can_delete' | 'can_backup'
 export type ObjectKind = 'machine' | 'pool' | 'network' | 'project' | 'cluster'
 
 export interface PermObject {
@@ -27,7 +27,7 @@ export interface MyAccess {
   machines: Record<string, Relation[]>
 }
 
-const ALL: Relation[] = ['can_view', 'can_console', 'can_operate', 'can_edit', 'can_delete']
+const ALL: Relation[] = ['can_view', 'can_console', 'can_operate', 'can_edit', 'can_delete', 'can_backup']
 export const RELATIONS_OF: Record<ObjectKind, Relation[]> = {
   machine: ALL,
   project: ALL,
@@ -43,6 +43,7 @@ export const RELATION_LABEL: Record<Relation, string> = {
   can_operate: 'Operate',
   can_edit: 'Edit',
   can_delete: 'Delete',
+  can_backup: 'Read disks (backup)',
 }
 export function relationHint(kind: ObjectKind, r: Relation): string {
   if (kind === 'pool') return { can_view: 'See it and its volumes', can_edit: 'Create, upload and grow volumes', can_delete: 'Delete its volumes' }[r as 'can_view'] ?? ''
@@ -54,13 +55,14 @@ export function relationHint(kind: ObjectKind, r: Relation): string {
     can_operate: 'Start, stop, change CDs, take snapshots and backups',
     can_edit: 'Change its settings, name and firewall, delete snapshots',
     can_delete: 'Delete the machine',
+    can_backup: 'Read its whole disks through the backup API, for backup software',
   }[r]
 }
 
 /** Ticks or unticks a relation: operating, editing and deleting need seeing. */
 export function toggled(have: Relation[], r: Relation): Relation[] {
   let next = have.includes(r) ? have.filter((x) => x !== r) : [...have, r]
-  const needsView = (x: Relation) => x !== 'can_view' && x !== 'can_console'
+  const needsView = (x: Relation) => x !== 'can_view' && x !== 'can_console' && x !== 'can_backup'
   if (r === 'can_view' && have.includes(r)) next = next.filter((x) => !needsView(x))
   else if (next.some(needsView) && !next.includes('can_view')) next.push('can_view')
   return ALL.filter((x) => next.includes(x))

@@ -61,6 +61,8 @@ func need(method, path string) (o perm.Object, relation string, ok bool) {
 		return pick(perm.Pool, parts[2], parts[3:], poolNeeds)
 	case len(parts) >= 2 && parts[0] == "networks" && parts[1] != "wifi":
 		return pick(perm.Network, parts[1], parts[2:], networkNeeds)
+	case parts[0] == "restore-sessions" || parts[0] == "backup-sessions" && len(parts) == 1:
+		return perm.Object{Kind: perm.Cluster}, perm.Backup, true // a new machine, anywhere
 	case len(parts) == 2 && parts[0] == "projects" && get:
 		return pick(perm.Project, parts[1], nil, nil)
 	}
@@ -75,7 +77,11 @@ var (
 		"POST snapshots/*/revert": perm.Operate, "POST backup": perm.Operate, "GET container/log": perm.Operate,
 		"PUT settings": perm.Edit, "POST settings/preview": perm.Edit, "PUT autostart": perm.Edit, "POST rename": perm.Edit,
 		"DELETE snapshots/*": perm.Edit, "PUT firewall": perm.Edit,
-		"DELETE ": perm.Delete,
+		"DELETE ":             perm.Delete,
+		"GET backup-sessions": perm.Backup, "POST backup-sessions": perm.Backup, "GET backup-sessions/*": perm.Backup,
+		"DELETE backup-sessions/*": perm.Backup, "GET backup-sessions/*/disks/*/extents": perm.Backup,
+		"GET backup-sessions/*/disks/*/data": perm.Backup, "HEAD backup-sessions/*/disks/*/data": perm.Backup,
+		"GET checkpoints": perm.Backup, "DELETE checkpoints/*": perm.Backup,
 	}
 	poolNeeds = map[string]string{
 		"POST volumes": perm.Edit, "POST volumes/*/resize": perm.Edit, "POST upload": perm.Edit,
@@ -226,7 +232,9 @@ func (s *Server) view(id auth.Identity) func(d virt.Domain) (virt.Domain, bool) 
 
 // sees filters a list of pools or networks.
 func (s *Server) sees(id auth.Identity, kind, name string) bool {
-	return seesAll(id) || slices.Contains(s.relations(id, perm.Object{Kind: kind, ID: name}), perm.View) &&
+	may := slices.Contains(s.relations(id, perm.Object{Kind: kind, ID: name}), perm.View) ||
+		slices.Contains(s.relations(id, perm.Object{Kind: perm.Cluster}), perm.Backup) // it has to say where a restore goes
+	return seesAll(id) || may &&
 		(id.Scope == nil || s.sees(id.Owner(), kind, name))
 }
 

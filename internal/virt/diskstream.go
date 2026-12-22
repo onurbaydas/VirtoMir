@@ -89,7 +89,13 @@ func (c *Client) pullBackup(l *libvirt.Libvirt, d libvirt.Domain, s *diskStreams
 		return refusedf("Reading the disks of a running machine is not possible with this host's libvirt. Shut %s down first.", d.Name)
 	}
 	sock := filepath.Join(dirs[0], "virtomir-nbd.sock")
-	_ = os.Remove(sock)
+	if _, err := os.Lstat(sock); err == nil {
+		// A job of ours that a crash left behind: the machine's lease says none runs now.
+		if typ, _, err := l.DomainGetJobStats(d, 0); err == nil && libvirt.DomainJobType(typ) != libvirt.DomainJobNone {
+			_ = l.DomainAbortJob(d)
+		}
+		_ = os.Remove(sock)
+	}
 	var b strings.Builder
 	b.WriteString("<domainbackup mode='pull'>")
 	if from != "" {

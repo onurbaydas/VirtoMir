@@ -517,6 +517,7 @@ func (s *Server) Handler() http.Handler {
 	s.timelineRoutes(mux)
 	s.importRoutes(mux)
 	s.archiveRoutes(mux)
+	s.backupSessionRoutes(mux)
 	s.vmwareRoutes(mux)
 	s.platformImportRoutes(mux)
 	s.hostdevRoutes(mux)

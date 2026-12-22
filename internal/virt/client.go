@@ -72,6 +72,8 @@ type Client struct {
 	metas metaCache
 
 	leases leaseSet // long operations per machine (lease.go)
+
+	sessions sessionSet // of backup software (backupsession.go)
 }
 
 func NewClient(socket string, log *slog.Logger) *Client {
