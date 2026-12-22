@@ -32,7 +32,7 @@
           ])
           for (const p of pools as Pool[]) {
             if (!p.active) continue
-            const shared = ['netfs', 'rbd', 'iscsi', 'gluster'].includes(p.type)
+            const shared = ['netfs', 'rbd', 'linstor', 'iscsi', 'gluster'].includes(p.type)
             const key = shared ? `${p.type}:${p.name}:${p.capacityBytes}` : `${m.id}:${p.name}`
             if (!seen.has(key)) {
               seen.add(key)

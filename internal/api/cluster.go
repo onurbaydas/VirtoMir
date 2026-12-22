@@ -180,8 +180,15 @@ func (s *Server) createClusterPool(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &spec) {
 		return
 	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 4*time.Minute)
+	defer cancel()
+	if err := s.cephFSAccess(ctx, &spec); err != nil { // once, for every member
+		s.writeError(w, err)
+		return
+	}
+	local := func() error { return s.createPoolHere(ctx, &spec) }
 	// Mounting an unreachable NFS server takes libvirt a few minutes to give up.
-	results := s.everyHost(r, 4*time.Minute, func() error { return s.backend.CreatePool(spec) }, "/api/v1/storage/pools", spec)
+	results := s.everyHost(r, 4*time.Minute, local, "/api/v1/storage/pools", spec)
 	s.writeJSON(w, http.StatusOK, map[string]any{"results": results})
 }
 

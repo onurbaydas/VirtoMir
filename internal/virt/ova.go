@@ -231,7 +231,7 @@ func (c *Client) ImportOVA(ctx context.Context, pool, name string, r io.Reader, 
 		return CreateResult{}, classify(err)
 	}
 	var px libvirtxml.StoragePool
-	if err := px.Unmarshal(praw); err != nil || px.Target == nil || px.Target.Path == "" || (px.Type != "dir" && px.Type != "netfs") {
+	if err := px.Unmarshal(praw); err != nil || px.Target == nil || px.Target.Path == "" || isBlockPool(px.Name) || (px.Type != "dir" && px.Type != "netfs") {
 		return CreateResult{}, invalidf("Import into a directory or NFS pool (pool %s is not one).", pool)
 	}
 	tmp, err := os.MkdirTemp(px.Target.Path, ".virtomir-import-")

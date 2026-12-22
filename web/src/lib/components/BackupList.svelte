@@ -32,7 +32,7 @@
   const when = (s: string) => new Date(s).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
   const took = (s: number) => (s < 60 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`)
 
-  const RESTORE_POOLS = ['dir', 'netfs', 'fs', 'logical', 'zfs']
+  const RESTORE_POOLS = ['dir', 'netfs', 'fs', 'logical', 'zfs', 'linstor']
 
   async function verify(b: BackupInfo) {
     try {

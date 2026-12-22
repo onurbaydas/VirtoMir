@@ -36,7 +36,7 @@ func refusedf(format string, a ...any) error {
 // dropVolume deletes a volume an operation created before it failed (rollback). If that
 // fails too, the leftover is logged so an admin can find and remove it.
 func dropVolume(log *slog.Logger, l *libvirt.Libvirt, v libvirt.StorageVol) {
-	if err := l.StorageVolDelete(v, libvirt.StorageVolDeleteNormal); err != nil {
+	if err := deleteVol(l, v); err != nil {
 		log.Warn("rollback: could not delete a volume left by a failed operation; remove it by hand",
 			"pool", v.Pool, "volume", v.Name, "path", v.Key, "err", err)
 	}

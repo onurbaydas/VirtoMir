@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/digitalocean/go-libvirt"
@@ -244,7 +246,7 @@ func buildDomain(s CreateSpec, diskPath, diskFormat, seedPath string, diskVolume
 		src := &libvirtxml.DomainDiskSource{}
 		switch {
 		case diskVol != nil:
-			src.Volume = diskVol
+			src = volumeSource(diskVol.Pool, diskVol.Volume)
 		case strings.HasPrefix(diskPath, "/dev/"): // a LUN, disk or logical volume given as is
 			src.Block = &libvirtxml.DomainDiskSourceBlock{Dev: diskPath}
 		default:
@@ -508,6 +510,17 @@ func copyVolumeInto(l *libvirt.Libvirt, src, pool, name, format string, minBytes
 	if _, err := l.StorageVolLookupByName(p, name); err == nil {
 		return libvirt.StorageVol{}, "", refusedf("Pool %s already has a volume named %s.", pool, name)
 	}
+	if poolKeepsFiles(l, pool) && poolKeepsFiles(l, srcVol.Pool) {
+		if vol, path, ok := reflinkInto(l, p, srcVol, src, name, format); ok {
+			if minBytes > srcCap {
+				if err := resizeVol(l, vol, minBytes); err != nil {
+					dropVolume(slog.Default(), l, vol)
+					return libvirt.StorageVol{}, "", classify(err)
+				}
+			}
+			return vol, path, nil
+		}
+	}
 	nv := libvirtxml.StorageVolume{
 		Name:     name,
 		Capacity: &libvirtxml.StorageVolumeSize{Unit: "bytes", Value: srcCap},
@@ -522,7 +535,7 @@ func copyVolumeInto(l *libvirt.Libvirt, src, pool, name, format string, minBytes
 		return libvirt.StorageVol{}, "", classify(err)
 	}
 	if minBytes > srcCap {
-		if err := l.StorageVolResize(vol, minBytes, 0); err != nil {
+		if err := resizeVol(l, vol, minBytes); err != nil {
 			dropVolume(slog.Default(), l, vol)
 			return libvirt.StorageVol{}, "", classify(err)
 		}
@@ -533,6 +546,34 @@ func copyVolumeInto(l *libvirt.Libvirt, src, pool, name, format string, minBytes
 		return libvirt.StorageVol{}, "", classify(err)
 	}
 	return vol, path, nil
+}
+
+// reflinkInto copies an image of the same format at once when both directories are on one
+// btrfs or XFS file system.
+func reflinkInto(l *libvirt.Libvirt, p libvirt.StoragePool, srcVol libvirt.StorageVol, src, name, format string) (libvirt.StorageVol, string, bool) {
+	var none libvirt.StorageVol
+	raw, err := l.StoragePoolGetXMLDesc(p, 0)
+	if err != nil {
+		return none, "", false
+	}
+	var px libvirtxml.StoragePool
+	if px.Unmarshal(raw) != nil || px.Target == nil || px.Target.Path == "" {
+		return none, "", false
+	}
+	info, err := volumeInfo(l, srcVol)
+	if err != nil || info.Format != format || info.Backing != "" {
+		return none, "", false
+	}
+	dst := filepath.Join(px.Target.Path, name)
+	if reflink(src, dst) != nil {
+		return none, "", false
+	}
+	vol, path, err := findVolume(l, p, name)
+	if err != nil {
+		_ = os.Remove(dst)
+		return none, "", false
+	}
+	return vol, path, true
 }
 
 // uploadBytes stores data as a new raw volume (e.g. a cloud-init seed ISO).

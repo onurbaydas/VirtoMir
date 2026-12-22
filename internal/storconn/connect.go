@@ -136,16 +136,74 @@ func MountSMB(ctx context.Context, r Runner, pool, server, share string, c Crede
 		auth = "credentials=" + cred
 	}
 	uid, gid := qemuIDs()
+	what := "//" + server + "/" + share
+	return mountOnBoot(ctx, r, pool, what, what, "cifs", fmt.Sprintf("%s,uid=%s,gid=%s,file_mode=0660,dir_mode=0770", auth, uid, gid), &undo)
+}
+
+// MountCephFS mounts a Ceph file system (or a folder of it) below Base on every boot. The
+// key sits in a root-only file under CredDir.
+func MountCephFS(ctx context.Context, r Runner, pool, fsName, folder string, monitors []string, user, key string) (_ string, err error) {
+	if !poolRE.MatchString(pool) {
+		return "", invalidf("%q cannot name a pool: use letters, digits, '.', '_', '+' and '-'", pool)
+	}
+	if !poolRE.MatchString(fsName) || !poolRE.MatchString(user) {
+		return "", invalidf("give the Ceph file system's name and a user name")
+	}
+	if folder == "" {
+		folder = "/"
+	}
+	if !strings.HasPrefix(folder, "/") || strings.Contains(folder, "..") || strings.ContainsAny(folder+key, "\n\r\x00") || strings.TrimSpace(key) == "" {
+		return "", invalidf("give a folder of the file system, such as /vms, and the user's key")
+	}
+	var mons []string
+	for _, m := range monitors {
+		if !monitorRE.MatchString(m) {
+			return "", invalidf("%q is not a monitor address", m)
+		}
+		if !strings.Contains(m, ":") {
+			m += ":6789"
+		}
+		mons = append(mons, m)
+	}
+	if len(mons) == 0 {
+		return "", invalidf("name at least one Ceph monitor")
+	}
+	if _, err := os.Stat(filepath.Join(Base, pool)); err == nil {
+		return "", invalidf("%s already exists", filepath.Join(Base, pool))
+	}
+	var undo []func()
+	defer func() {
+		if err != nil {
+			for i := len(undo) - 1; i >= 0; i-- {
+				undo[i]()
+			}
+		}
+	}()
+	if err := os.MkdirAll(CredDir, 0o700); err != nil {
+		return "", err
+	}
+	cred := filepath.Join(CredDir, pool)
+	undo = append(undo, func() { _ = os.Remove(cred) })
+	if err := os.WriteFile(cred, []byte(strings.TrimSpace(key)+"\n"), 0o600); err != nil {
+		return "", err
+	}
+	return mountOnBoot(ctx, r, pool, strings.Join(mons, ",")+":"+folder, "Ceph file system "+fsName, "ceph", "name="+user+",secretfile="+cred+",fs="+fsName, &undo)
+}
+
+var monitorRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?$`)
+
+// mountOnBoot writes and starts the mount unit of a pool below Base.
+func mountOnBoot(ctx context.Context, r Runner, pool, what, title, fsType, options string, undo *[]func()) (string, error) {
+	dir := filepath.Join(Base, pool)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	undo = append(undo, func() { _ = os.Remove(dir) })
+	*undo = append(*undo, func() { _ = os.Remove(dir) })
 	b, err := r.Run(ctx, "systemd-escape", "-p", "--suffix=mount", dir)
 	unit := strings.TrimSpace(string(b))
 	if err != nil || unit == "" {
 		return "", fmt.Errorf("name the mount unit for %s: %v", dir, err)
 	}
-	what := "//" + server + "/" + share
 	text := fmt.Sprintf(`# Storage pool connected by VirtoMir to %s.
 [Unit]
 Description=VirtoMir storage pool %s
@@ -155,14 +213,14 @@ After=network-online.target
 [Mount]
 What=%s
 Where=%s
-Type=cifs
-Options=%s,uid=%s,gid=%s,file_mode=0660,dir_mode=0770,nofail,_netdev
+Type=%s
+Options=%s,nofail,_netdev
 
 [Install]
 WantedBy=remote-fs.target
-`, what, unitValue(pool), unitValue(what), unitValue(dir), unitValue(auth), uid, gid)
+`, title, unitValue(pool), unitValue(what), unitValue(dir), fsType, unitValue(options))
 	unitFile := filepath.Join(UnitDir, unit)
-	undo = append(undo, func() {
+	*undo = append(*undo, func() {
 		_, _ = r.Run(ctx, "systemctl", "disable", "--now", unit)
 		_ = os.Remove(unitFile)
 		_, _ = r.Run(ctx, "systemctl", "daemon-reload")
@@ -174,7 +232,7 @@ WantedBy=remote-fs.target
 		return "", err
 	}
 	if _, err := r.Run(ctx, "systemctl", "enable", "--now", unit); err != nil {
-		return "", fmt.Errorf("mount %s: %w", what, err)
+		return "", fmt.Errorf("mount %s: %w", title, err)
 	}
 	return dir, nil
 }

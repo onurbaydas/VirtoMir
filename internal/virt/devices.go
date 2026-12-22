@@ -152,7 +152,7 @@ func (c *Client) AttachDisk(uuid string, spec DiskSpec) (string, error) {
 		if _, _, err := volumePath(l, spec.Pool, spec.Volume); err != nil {
 			return "", err
 		}
-		disk.Source = &libvirtxml.DomainDiskSource{Volume: &libvirtxml.DomainDiskSourceVolume{Pool: spec.Pool, Volume: spec.Volume}}
+		disk.Source = volumeSource(spec.Pool, spec.Volume)
 	case spec.Pool != "" && spec.Volume != "":
 		p, format, err := volumePath(l, spec.Pool, spec.Volume)
 		if err != nil {
@@ -177,7 +177,7 @@ func (c *Client) AttachDisk(uuid string, spec DiskSpec) (string, error) {
 		created = &vol
 		disk.Source = &libvirtxml.DomainDiskSource{File: &libvirtxml.DomainDiskSourceFile{File: p}}
 		if !files {
-			disk.Source = &libvirtxml.DomainDiskSource{Volume: &libvirtxml.DomainDiskSourceVolume{Pool: spec.Pool, Volume: name}}
+			disk.Source = volumeSource(spec.Pool, name)
 		}
 		disk.Driver.Type = format
 	case spec.Device == "cdrom":

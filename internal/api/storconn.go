@@ -207,8 +207,11 @@ func (s *Server) poolOrigin(ctx context.Context, p virt.Pool) string {
 	if carve.Carved(ctx, s.cephRunner, p.Name) {
 		return "carved"
 	}
-	if storconn.SMBShare(ctx, s.cephRunner, p.Name) != "" {
+	switch from := storconn.SMBShare(ctx, s.cephRunner, p.Name); {
+	case strings.HasPrefix(from, "//"):
 		return "smb"
+	case from != "":
+		return "cephfs"
 	}
 	return ""
 }

@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"path/filepath"
 	"syscall"
+	"time"
 
 	"github.com/onurbaydas/virtomir/internal/perm"
 	"github.com/onurbaydas/virtomir/internal/storconn"
@@ -24,6 +26,7 @@ func (s *Server) storageRoutes(mux *routeMux) {
 	mux.HandleFunc("DELETE /api/v1/storage/pools/{pool}/volumes/{vol}", s.deleteVolume)
 	mux.HandleFunc("POST /api/v1/storage/pools/{pool}/upload", s.upload)
 	mux.HandleFunc("GET /api/v1/storage/sources", s.carveSources)
+	mux.HandleFunc("GET /api/v1/storage/backends", s.storageBackends)
 	mux.HandleFunc("POST /api/v1/storage/pools/carve", s.carvePool)
 
 	mux.HandleFunc("GET /api/v1/storage/zfs/replications", s.listZFSReplications)
@@ -59,7 +62,9 @@ func (s *Server) createPool(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &spec) {
 		return
 	}
-	if err := s.backend.CreatePool(spec); err != nil {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 4*time.Minute)
+	defer cancel()
+	if err := s.createPoolHere(ctx, &spec); err != nil {
 		s.writeError(w, err)
 		return
 	}
@@ -81,6 +86,11 @@ func (s *Server) deletePool(w http.ResponseWriter, r *http.Request) {
 	if err := s.backend.DeletePool(name); err != nil {
 		s.writeError(w, err)
 		return
+	}
+	if s.linstor != nil {
+		if err := s.linstor.Remove(r.Context(), name); err != nil {
+			s.log.Warn("LINSTOR pool", "pool", name, "err", err)
+		}
 	}
 	if smb { // a share is mounted only for its pool; its files stay on the server
 		if err := storconn.UnmountSMB(r.Context(), s.cephRunner, name); err != nil {

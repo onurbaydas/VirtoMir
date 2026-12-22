@@ -43,8 +43,10 @@ import (
 	"github.com/onurbaydas/virtomir/internal/jobs"
 	"github.com/onurbaydas/virtomir/internal/k8s"
 	"github.com/onurbaydas/virtomir/internal/lcm"
+	"github.com/onurbaydas/virtomir/internal/linstor"
 	"github.com/onurbaydas/virtomir/internal/netacl"
 	"github.com/onurbaydas/virtomir/internal/netfwd"
+	"github.com/onurbaydas/virtomir/internal/objstore"
 	"github.com/onurbaydas/virtomir/internal/offsite"
 	"github.com/onurbaydas/virtomir/internal/otlp"
 	"github.com/onurbaydas/virtomir/internal/overlay"
@@ -226,6 +228,10 @@ type Options struct {
 	DNSZone  *dnszone.Server
 	// SecureOverlay encrypts cluster overlays; nil: not available.
 	SecureOverlay *overlay.Secure
+	// Buckets nil: no S3 buckets for projects.
+	Buckets *objstore.Store
+	// LINSTOR nil: no pools on LINSTOR.
+	LINSTOR *linstor.Manager
 	// Profiles nil: no profiles.
 	Profiles *profile.Store
 	// SDN nil: no software-defined networking on OVN (ADR-0072). SDNRunner runs ovs-vsctl,
@@ -341,6 +347,8 @@ type Server struct {
 	secureOverlay   *overlay.Secure
 	overlayMu       sync.Mutex
 	overlayKeys     map[netip.Addr]string
+	linstor         *linstor.Manager
+	buckets         *objstore.Store
 	netacls         *netacl.Store
 	forwards        *netfwd.Manager
 	dnszone         *dnszone.Server
@@ -424,7 +432,7 @@ func NewServer(o Options) *Server {
 		content: o.Content, contentSync: o.ContentSync, insights: o.Insights,
 		drStore: o.DRStore, drOrchestrator: o.DROrchestrator, drFailover: o.DRFailover,
 		lcm: o.LCM, upgrader: o.Upgrader, gpools: o.GPools, profiles: o.Profiles,
-		perms: o.Perms, zfsReplicas: o.ZFSReplicas, secureOverlay: o.SecureOverlay, netacls: o.NetACLs, forwards: o.Forwards, dnszone: o.DNSZone,
+		perms: o.Perms, zfsReplicas: o.ZFSReplicas, secureOverlay: o.SecureOverlay, netacls: o.NetACLs, forwards: o.Forwards, linstor: o.LINSTOR, buckets: o.Buckets, dnszone: o.DNSZone,
 		sdn: o.SDN, sdnRunner: o.SDNRunner, sdnDB: o.SDNNorthbound,
 		ceph: o.Ceph, cephRunner: o.CephRunner,
 		storageEff: o.StorageEff, effRunner: o.EffRunner,
@@ -487,6 +495,7 @@ func (s *Server) Handler() http.Handler {
 	s.domainRoutes(mux)
 	s.storageRoutes(mux)
 	s.storconnRoutes(mux)
+	s.bucketRoutes(mux)
 	s.fileRoutes(mux)
 	s.wifiRoutes(mux)
 	s.networkRoutes(mux)

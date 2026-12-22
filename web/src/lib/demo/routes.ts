@@ -42,6 +42,7 @@ export interface Reply {
 
 import { machineProfiles, profilesDemo } from './profiles'
 import { permissionsDemo } from './permissions'
+import { backendsDemo, bucketsDemo } from './buckets'
 import { aclsDemo, forwardsDemo, zoneDemo } from './netextras'
 
 const json = (v: unknown, status = 200): Reply => ({ status, body: JSON.stringify(v), type: 'application/json' })
@@ -249,6 +250,15 @@ function addPool(spec?: { name?: string; type?: string; path?: string; source?: 
   if (w.pools.some((p) => p.name === name)) return json({ error: `a pool named ${name} already exists` }, 409)
   const type = spec?.type ?? 'dir'
   const cap = type === 'dir' ? 3.6e12 : 8e12
+  if (type === 'btrfs' || type === 'cephfs' || type === 'linstor') {
+    w.pools.push({
+      name, uuid: newUUID(), type: type === 'linstor' ? 'linstor' : 'dir', active: true, autostart: true, volumes: 0,
+      path: type === 'btrfs' ? spec?.path : type === 'cephfs' ? `/srv/virtomir/${name}` : `/dev/virtomir/${name}`,
+      source: type === 'linstor' ? `virtomir-${name}` : undefined, fileSystem: type === 'linstor' ? undefined : type,
+      capacityBytes: cap, allocationBytes: 0, availableBytes: cap,
+    })
+    return undefined
+  }
   w.pools.push({
     name, uuid: newUUID(), type, active: true, autostart: true, volumes: 0,
     path: type === 'dir' || type === 'netfs' ? spec?.path || `/var/lib/libvirt/${name}` : undefined,
@@ -1709,6 +1719,8 @@ export function handle(method: string, url: URL, body: any): Reply {
     return a.json === undefined ? none() : json(a.json, a.status)
   }
   if (parts[0] === 'permissions') return permissionsDemo(method, parts[1], q, body)
+  if (parts[0] === 's3') return bucketsDemo(method, parts.slice(1), body)
+  if (parts[0] === 'storage' && parts[1] === 'backends') return backendsDemo()
   if (parts[0] === 'port-forwards') return forwardsDemo(host.id, method, parts[1], body)
   if (parts[0] === 'dns-zone') return zoneDemo(method, parts[1], body)
   if (parts[0] === 'network-acls') return aclsDemo(host.id, method, parts.slice(1), body)

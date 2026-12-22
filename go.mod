@@ -12,6 +12,7 @@ require (
 	github.com/kdomanski/iso9660 v0.4.0
 	github.com/klauspost/compress v1.18.4
 	github.com/msteinert/pam/v2 v2.1.0
+	github.com/secure-io/sio-go v0.3.1
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/ulikunitz/xz v0.5.18
 	github.com/vmware/govmomi v0.56.2

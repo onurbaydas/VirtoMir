@@ -22,7 +22,7 @@
   let error = $state('')
   let unchecked = $state<string[]>([])
 
-  const SHARED = ['netfs', 'rbd', 'iscsi', 'iscsi-direct', 'gluster']
+  const SHARED = ['netfs', 'rbd', 'linstor', 'iscsi', 'iscsi-direct', 'gluster']
 
   async function scan() {
     scanning = true

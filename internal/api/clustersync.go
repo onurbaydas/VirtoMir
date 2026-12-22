@@ -43,6 +43,7 @@ type SharedState struct {
 	Permissions *sharedstore.Shared[perm.Grant]      `json:"permissions,omitempty"`
 	ACLs        *sharedstore.Shared[netacl.ACL]      `json:"networkAcls,omitempty"`
 	SDN         *sdn.Shared                          `json:"sdn,omitempty"`
+	Buckets     sharedBuckets                        `json:"s3"`
 	Policies    *ceph.PoliciesShared                 `json:"storagePolicies,omitempty"`
 	Tiers       *storageeff.TiersShared              `json:"storageTiers,omitempty"`
 	Physnet     *physnet.Shared                      `json:"physnet,omitempty"`
@@ -90,6 +91,7 @@ func (s *Server) sharedState() SharedState {
 	st.Profiles = sharedOf(s.profiles)
 	st.ACLs = sharedOf(s.netacls)
 	st.Permissions = sharedOf(s.perms)
+	st.Buckets = s.sharedBuckets()
 	if s.sdn != nil {
 		n := s.sdn.Shared()
 		st.SDN = &n
@@ -179,6 +181,7 @@ func (s *Server) syncShared(ctx context.Context, members []cluster.Node) {
 		}
 		adoptShared(s, "profiles", n.Name, s.profiles, st.Profiles)
 		adoptShared(s, "permissions", n.Name, s.perms, st.Permissions)
+		s.adoptBuckets(n.Name, st.Buckets)
 		if s.netacls != nil && st.ACLs != nil && st.ACLs.Version > s.netacls.Shared().Version {
 			adoptShared(s, "rule sets", n.Name, s.netacls, st.ACLs)
 			if err := s.defineACLs(nil); err != nil {

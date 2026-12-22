@@ -286,6 +286,14 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
+	if s.buckets != nil {
+		for _, b := range s.buckets.Buckets.List() {
+			if b.Project == r.PathValue("id") {
+				s.writeJSON(w, http.StatusConflict, map[string]string{"error": "the project still has the S3 bucket " + b.Name + "; delete it first"})
+				return
+			}
+		}
+	}
 	if s.projects == nil {
 		s.writeJSON(w, http.StatusConflict, map[string]string{"error": "projects are not available on this host"})
 		return

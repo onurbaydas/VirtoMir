@@ -19,11 +19,12 @@ type Runner interface {
 
 // Kinds of storage.
 const (
-	KindISCSI = "iscsi"
-	KindNFS   = "nfs"
-	KindSMB   = "smb"
-	KindFC    = "fc"
-	KindLUN   = "lun" // a multipath SAN disk that is not Fibre Channel (SAS, iSCSI outside libvirt)
+	KindISCSI  = "iscsi"
+	KindNFS    = "nfs"
+	KindSMB    = "smb"
+	KindFC     = "fc"
+	KindCephFS = "cephfs"
+	KindLUN    = "lun" // a multipath SAN disk that is not Fibre Channel (SAS, iSCSI outside libvirt)
 )
 
 // ErrInvalid marks a request that cannot be done as asked.
@@ -40,6 +41,7 @@ var tools = map[string][]tool{
 	KindISCSI:   {{"iscsiadm", "open-iscsi", "iscsi-initiator-utils"}},
 	KindNFS:     {{"showmount", "nfs-common", "nfs-utils"}, {"mount.nfs", "nfs-common", "nfs-utils"}},
 	KindSMB:     {{"smbclient", "smbclient", "samba-client"}, {"mount.cifs", "cifs-utils", "cifs-utils"}},
+	KindCephFS:  {{"mount.ceph", "ceph-common", "ceph-common"}},
 	"multipath": {{"multipath", "multipath-tools", "device-mapper-multipath"}},
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path"
 	"slices"
 	"strings"
@@ -183,7 +184,7 @@ func (c *Client) Delete(uuid string, removeStorage bool) (DeleteResult, error) {
 			res.KeptVolumes = append(res.KeptVolumes, KeptVolume{p, "the base image of " + strings.Join(backers, ", ")})
 			continue
 		}
-		if err := l.StorageVolDelete(vol, libvirt.StorageVolDeleteNormal); err != nil {
+		if err := deleteVol(l, vol); err != nil {
 			// On NFS libvirt deletes as the file's owner; when that is still QEMU's user,
 			// who may not write the export's directory, virtomird (root) deletes it itself.
 			// With root_squash that fails too and the disk is kept, as before.
@@ -456,6 +457,14 @@ func copyVolume(l *libvirt.Libvirt, src, newName string) (libvirt.StorageVol, st
 	if err != nil {
 		return libvirt.StorageVol{}, "", err
 	}
+	if isBlockPool(srcVol.Pool) || thin.of(srcVol.Pool) != "" {
+		return convertVolume(l, src, srcVol.Pool, newName, sv.Capacity.Value)
+	}
+	if format := nvFormat(nv); format != "" {
+		if vol, path, ok := reflinkInto(l, pool, srcVol, src, newName, format); ok {
+			return vol, path, nil
+		}
+	}
 	vol, err := l.StorageVolCreateXMLFrom(pool, doc, srcVol, 0)
 	if err != nil {
 		return libvirt.StorageVol{}, "", classify(err)
@@ -466,6 +475,27 @@ func copyVolume(l *libvirt.Libvirt, src, newName string) (libvirt.StorageVol, st
 		return libvirt.StorageVol{}, "", classify(err)
 	}
 	return vol, p, nil
+}
+
+func nvFormat(v libvirtxml.StorageVolume) string {
+	if v.Target == nil || v.Target.Format == nil {
+		return ""
+	}
+	return v.Target.Format.Type
+}
+
+// convertVolume copies a raw block volume into a new one of the same pool, where libvirt
+// itself could not make the volume.
+func convertVolume(l *libvirt.Libvirt, src, pool, name string, bytes uint64) (libvirt.StorageVol, string, error) {
+	vol, dst, err := createVolume(l, pool, name, bytes, "raw")
+	if err != nil {
+		return vol, "", err
+	}
+	if out, err := exec.Command("qemu-img", "convert", "-n", "-f", "raw", "-O", "raw", src, dst).CombinedOutput(); err != nil {
+		dropVolume(slog.Default(), l, vol)
+		return libvirt.StorageVol{}, "", fmt.Errorf("copy %s: %v: %s", src, err, strings.TrimSpace(string(out)))
+	}
+	return vol, dst, nil
 }
 
 func isOn(s DomainState) bool {

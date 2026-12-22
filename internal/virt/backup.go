@@ -737,11 +737,11 @@ func (c *Client) RestoreBackup(ctx context.Context, dir BackupDir, id, name, poo
 	if err := px.Unmarshal(praw); err != nil {
 		return "", err
 	}
-	fileTarget := px.Type == "dir" || px.Type == "netfs" || px.Type == "fs"
+	fileTarget := !isBlockPool(pool) && (px.Type == "dir" || px.Type == "netfs" || px.Type == "fs")
 	switch {
 	case fileTarget && (px.Target == nil || px.Target.Path == ""):
 		return "", invalidf("Pool %s has no target folder.", pool)
-	case !fileTarget && px.Type != "logical" && px.Type != "zfs":
+	case !fileTarget && px.Type != "logical" && px.Type != "zfs" && !isBlockPool(pool):
 		return "", invalidf("Restore into a directory, NFS, file system, LVM or ZFS pool (pool %s is %s).", pool, px.Type)
 	}
 	if !force {

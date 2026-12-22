@@ -858,6 +858,8 @@ export interface Pool {
   volumes: number
   /** LVM: the thin pool new volumes come from. */
   thin?: ThinPool
+  /** Below a directory pool, where it matters: btrfs, xfs, cephfs or smb. */
+  fileSystem?: string
 }
 
 export interface ThinPool {
@@ -940,7 +942,7 @@ export interface PoolSpec {
   path: string
   /** dir (default), netfs (NFS host:export mounted at path), iscsi (portal host + target IQN), rbd (Ceph),
    *  logical (LVM volume group in source; devices make a new one), zfs (existing zpool/dataset in source). */
-  type?: 'dir' | 'netfs' | 'iscsi' | 'rbd' | 'logical' | 'zfs'
+  type?: 'dir' | 'netfs' | 'iscsi' | 'rbd' | 'logical' | 'zfs' | 'btrfs' | 'cephfs' | 'linstor'
   host?: string
   export?: string
   target?: string
@@ -950,6 +952,10 @@ export interface PoolSpec {
   cephKey?: string
   source?: string
   devices?: string[]
+  /** cephfs: the file system (made when it does not exist and this host manages the cluster). */
+  fs?: string
+  /** linstor: how many hosts keep the data (source is the LINSTOR storage pool). */
+  copies?: number
 }
 
 /** Whether a pool can run out of space: iSCSI, SCSI and multipath pools are their LUNs, always all allocated. */

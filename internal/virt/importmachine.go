@@ -181,7 +181,7 @@ func importDevices(x *libvirtxml.Domain, s ImportSpec, paths []string, nics []li
 		driver := *model.Driver
 		bus := s.Disks[i].Bus
 		d.Driver = &driver
-		d.Source = &libvirtxml.DomainDiskSource{File: &libvirtxml.DomainDiskSourceFile{File: p}}
+		d.Source = imageSource(p)
 		d.Boot = nil
 		if i == 0 {
 			d.Boot = &libvirtxml.DomainDeviceBoot{Order: 1}
@@ -220,7 +220,7 @@ func poolDirectory(l *libvirt.Libvirt, sp libvirt.StoragePool) (string, error) {
 		return "", classify(err)
 	}
 	var px libvirtxml.StoragePool
-	if err := px.Unmarshal(raw); err != nil || px.Target == nil || px.Target.Path == "" || (px.Type != "dir" && px.Type != "netfs") {
+	if err := px.Unmarshal(raw); err != nil || px.Target == nil || px.Target.Path == "" || isBlockPool(px.Name) || (px.Type != "dir" && px.Type != "netfs") {
 		return "", invalidf("Import into a directory or NFS pool (pool %s is not one).", sp.Name)
 	}
 	return px.Target.Path, nil

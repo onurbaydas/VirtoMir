@@ -175,7 +175,7 @@ type Pool struct {
 // Shared pools (NFS, Ceph, iSCSI, Gluster) appear on several members but hold one capacity.
 func (p Pool) shared() bool {
 	switch p.Type {
-	case "netfs", "rbd", "iscsi", "iscsi-direct", "gluster":
+	case "netfs", "rbd", "linstor", "iscsi", "iscsi-direct", "gluster":
 		return true
 	}
 	return false

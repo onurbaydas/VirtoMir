@@ -115,7 +115,7 @@ func (c *Client) PlanMigration(uuid string) (MigrationSource, error) {
 			return MigrationSource{}, refusedf("Disk %s is not an image file; VirtoMir only migrates file-based disks.", disk.Target.Dev)
 		}
 		ld := LiveDisk{Target: disk.Target.Dev, Path: path, CDROM: disk.Device == "cdrom" || disk.ReadOnly != nil,
-			Network: onNetworkFS(path), Writable: disk.ReadOnly == nil && disk.Shareable == nil && orDefault(disk.Device, "disk") == "disk"}
+			Network: onNetworkFS(path) || blockPoolOf(path) != "", Writable: disk.ReadOnly == nil && disk.Shareable == nil && orDefault(disk.Device, "disk") == "disk"}
 		if ld.Writable && !ld.Network && backingFile(path, diskFormat(disk)) != "" {
 			return MigrationSource{}, refusedf("Disk %s is an overlay on another image; that chain cannot be copied live.", disk.Target.Dev)
 		}
@@ -154,7 +154,7 @@ func (c *Client) CheckPaths(paths []string) ([]PathCheck, error) {
 			continue
 		}
 		if _, err := os.Stat(p); err == nil {
-			pc.Exists, pc.Network = true, onNetworkFS(p)
+			pc.Exists, pc.Network = true, onNetworkFS(p) || blockPoolOf(p) != ""
 		}
 		for _, pool := range pools {
 			if pool.Active && pool.Path != "" && filepath.Clean(pool.Path) == filepath.Dir(p) {
@@ -297,7 +297,7 @@ func (c *Client) RemoveImage(path string) error {
 	if err := c.checkVolumeUnused(l, vol, path, path); err != nil {
 		return err
 	}
-	return classify(l.StorageVolDelete(vol, libvirt.StorageVolDeleteNormal))
+	return classify(deleteVol(l, vol))
 }
 
 func boolInt32(b bool) int32 {

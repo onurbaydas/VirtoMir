@@ -45,9 +45,11 @@ import (
 	"github.com/onurbaydas/virtomir/internal/jobs"
 	"github.com/onurbaydas/virtomir/internal/k8s"
 	"github.com/onurbaydas/virtomir/internal/lcm"
+	"github.com/onurbaydas/virtomir/internal/linstor"
 	"github.com/onurbaydas/virtomir/internal/live"
 	"github.com/onurbaydas/virtomir/internal/netacl"
 	"github.com/onurbaydas/virtomir/internal/netfwd"
+	"github.com/onurbaydas/virtomir/internal/objstore"
 	"github.com/onurbaydas/virtomir/internal/offsite"
 	"github.com/onurbaydas/virtomir/internal/overlay"
 	"github.com/onurbaydas/virtomir/internal/perm"
@@ -61,6 +63,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/respool"
 	"github.com/onurbaydas/virtomir/internal/schedule"
 	"github.com/onurbaydas/virtomir/internal/sdn"
+	"github.com/onurbaydas/virtomir/internal/sharedstore"
 	"github.com/onurbaydas/virtomir/internal/storageeff"
 	"github.com/onurbaydas/virtomir/internal/systemd"
 	"github.com/onurbaydas/virtomir/internal/timeline"
@@ -457,6 +460,24 @@ func run(c config, log *slog.Logger) error {
 		logStoreErr(log, "port forwards", err)
 	} else {
 		log.Error("port forwards", "err", err)
+	}
+	if eps, err := sharedstore.Open[objstore.Endpoint]("object storage", filepath.Join(c.stateDir, "object-storage.json")); eps != nil {
+		logStoreErr(log, "object storage", err)
+		if bs, err := sharedstore.Open[objstore.Bucket]("bucket", filepath.Join(c.stateDir, "s3-buckets.json")); bs != nil {
+			logStoreErr(log, "S3 buckets", err)
+			opts.Buckets = &objstore.Store{Endpoints: eps, Buckets: bs}
+		} else {
+			log.Error("S3 buckets", "err", err)
+		}
+	} else {
+		log.Error("object storage", "err", err)
+	}
+	if host, err := os.Hostname(); err == nil {
+		lin := &linstor.Manager{Runner: ceph.Exec{}, Log: log, Path: filepath.Join(c.stateDir, "linstor-pools.json"),
+			Base: virt.BlockPoolBase, Tmpfiles: "/etc/tmpfiles.d/virtomir-linstor.conf", Refresh: client.RefreshBlockPool, Node: host}
+		logStoreErr(log, "LINSTOR pools", lin.Open())
+		virt.Block, opts.LINSTOR = lin, lin
+		safeGo(ctx, log, "LINSTOR pools", lin.Run)
 	}
 	opts.DNSZone = &dnszone.Server{Path: filepath.Join(c.stateDir, "dns-zone.json"), Log: log}
 	if err := opts.DNSZone.Load(); err != nil {

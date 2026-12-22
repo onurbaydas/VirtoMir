@@ -68,7 +68,7 @@ func (c *Client) ResizeDisk(uuid, target string, sizeGiB uint64) error {
 		if volErr != nil {
 			return refusedf("%s is not in a storage pool, so VirtoMir cannot resize it while the machine is off.", src)
 		}
-		if err := l.StorageVolResize(vol, bytes, 0); err != nil {
+		if err := resizeVol(l, vol, bytes); err != nil {
 			return classify(err)
 		}
 	}
@@ -122,7 +122,7 @@ func (c *Client) ResizeVolume(pool, name string, sizeGiB uint64) error {
 	if sizeGiB<<30 <= capacity {
 		return invalidf("The volume is already %s. Volumes can only grow.", humanBytes(capacity))
 	}
-	return classify(l.StorageVolResize(v, sizeGiB<<30, 0))
+	return classify(resizeVol(l, v, sizeGiB<<30))
 }
 
 func humanBytes(b uint64) string {

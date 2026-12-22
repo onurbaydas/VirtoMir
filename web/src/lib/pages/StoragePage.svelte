@@ -41,6 +41,10 @@
   import NvmeDialog from '../components/NvmeDialog.svelte'
   import ActionMenu, { type MenuItem } from '../components/ActionMenu.svelte'
   import { eff, type Tier } from '../storageeff'
+  import { storage, type BackendKind, type StorageBackends } from '../storage'
+  import BackendPoolForm from '../components/BackendPoolForm.svelte'
+  import BucketsDialog from '../components/BucketsDialog.svelte'
+  import Database from '@lucide/svelte/icons/database'
 
   let { pool: selected }: { pool: string } = $props()
 
@@ -51,6 +55,7 @@
   let isoOpen = $state(false)
   let zfsOpen = $state(false)
   let nvmeOpen = $state(false)
+  let bucketsOpen = $state(false)
   // Storage tiers (ADR-0074): pool → nvme/ssd/hdd, the same on every member.
   let tiers = $state<Record<string, Tier>>({})
   const loadTiers = () => eff.tiers().then((x) => (tiers = x)).catch(() => {})
@@ -179,7 +184,11 @@
   let poolDlg = $state(false)
   let pName = $state('')
   let pPath = $state('')
-  let pType = $state<'carve' | 'dir' | 'netfs' | 'iscsi' | 'rbd' | 'logical' | 'zfs'>('dir')
+  let pType = $state<'carve' | 'dir' | 'netfs' | 'iscsi' | 'rbd' | 'logical' | 'zfs' | 'btrfs' | 'cephfs' | 'linstor'>('dir')
+  // btrfs, CephFS and LINSTOR: what this host has of each.
+  let backends = $state<StorageBackends | null>(null)
+  let backendForm = $state<Partial<PoolSpec>>({})
+  const isBackend = (k: string): k is BackendKind => k === 'btrfs' || k === 'cephfs' || k === 'linstor'
   let pSource = $state('')
   let pNewVG = $state(false)
   let pDevices = $state('')
@@ -192,7 +201,7 @@
   let pExport = $state('')
   let pEverywhere = $state(true)
   // Disks named by path are this host's own; never offer to format the same path everywhere.
-  let localDisks = $derived((pType === 'logical' && pNewVG) || pType === 'carve')
+  let localDisks = $derived((pType === 'logical' && pNewVG) || pType === 'carve' || pType === 'btrfs')
   // From free space: a pool of a chosen size out of an empty disk, a volume group or a zpool.
   let sources = $state<PoolSource[] | null>(null)
   let pSourceKey = $state('')
@@ -216,6 +225,7 @@
     pErr = ''
     sources = null
     poolDlg = true
+    storage.backends().then((b) => (backends = b)).catch(() => (backends = null))
     try {
       sources = await api.poolSources()
     } catch {
@@ -271,7 +281,9 @@
               ? { name: pName, path: '', type: 'logical', source: pSource.trim(), devices: pNewVG ? pDevices.split(/[\s,]+/).filter(Boolean) : [] }
               : pType === 'zfs'
                 ? { name: pName, path: '', type: 'zfs', source: pSource.trim() }
-                : { name: pName, path: pPath }
+                : isBackend(pType)
+                  ? { path: '', ...backendForm, name: pName, type: pType }
+                  : { name: pName, path: pPath }
     try {
       if (cluster.clustered && pEverywhere && !localDisks) {
         const res = await api.createClusterPool(spec)
@@ -300,6 +312,7 @@
     { label: t('From Content Library'), icon: BookOpen, hint: t('Browse cluster-wide content library'), run: () => router.navigate(router.scoped('/library')) },
     { label: t('ZFS Replication'), icon: RefreshCw, hint: t('Automated differential block-level storage replication between nodes'), run: () => (zfsOpen = true) },
     { label: t('NVMe/TCP'), icon: Cable, hint: t('Connect NVMe/TCP storage targets'), run: () => (nvmeOpen = true) },
+    { label: t('S3 buckets'), icon: Database, hint: t('Object storage for projects: backups and applications'), run: () => (bucketsOpen = true) },
   ]
 
   // A started pool of files (directory, NFS, SMB, carved) can be browsed folder by folder.
@@ -393,6 +406,7 @@
         <div class="v-title">
           <h2 class="keep-case">{current.name}</h2>
           <span class="chip mono">{current.type}</span>
+          {#if current.fileSystem}<span class="chip mono" title={current.fileSystem === 'btrfs' || current.fileSystem === 'xfs' ? t('Copies of images in this pool are instant and share their blocks') : undefined}>{current.fileSystem}</span>{/if}
           <label class="ui-switch small" title={t('Start this pool when the host boots')}>
             <input type="checkbox" checked={current.autostart} disabled={!session.can('admin')} onchange={(e) => toggleAutostart(current!, e.currentTarget.checked)} />
             {t('Autostart')}
@@ -567,6 +581,9 @@
       <button type="button" role="radio" aria-checked={pType === 'rbd'} class:on={pType === 'rbd'} onclick={() => (pType = 'rbd')}>{t('Ceph RBD')}</button>
       <button type="button" role="radio" aria-checked={pType === 'logical'} class:on={pType === 'logical'} onclick={() => (pType = 'logical')}>{t('LVM')}</button>
       <button type="button" role="radio" aria-checked={pType === 'zfs'} class:on={pType === 'zfs'} onclick={() => (pType = 'zfs')}>{t('ZFS')}</button>
+      {#if backends?.btrfs.length}<button type="button" role="radio" aria-checked={pType === 'btrfs'} class:on={pType === 'btrfs'} onclick={() => (pType = 'btrfs')}>btrfs</button>{/if}
+      <button type="button" role="radio" aria-checked={pType === 'cephfs'} class:on={pType === 'cephfs'} onclick={() => (pType = 'cephfs')}>CephFS</button>
+      {#if backends?.linstor.installed}<button type="button" role="radio" aria-checked={pType === 'linstor'} class:on={pType === 'linstor'} onclick={() => (pType = 'linstor')}>LINSTOR</button>{/if}
     </div>
     <label class="ui-field">
       <span class="label">{t('Name')}</span>
@@ -674,6 +691,7 @@
         <span class="hint">{t('An existing zpool or dataset (see')} <span class="mono">{t('zfs list')}</span>{t('); new disks are ZFS volumes (zvols). The host needs libvirt\'s ZFS driver (libvirt-daemon-driver-storage-zfs).')}</span>
       </label>
     {/if}
+    {#if isBackend(pType)}<BackendPoolForm kind={pType} name={pName} {backends} bind:spec={backendForm} />{/if}
     {#if pType === 'dir' || pType === 'netfs'}
     <label class="ui-field">
       <span class="label">{pType === 'netfs' ? t('Mount at') : t('Directory')}</span>
@@ -691,11 +709,12 @@
   </form>
   {#snippet footer()}
     <button class="ui-btn ghost" onclick={() => (poolDlg = false)}>{t('Cancel')}</button>
-    <button class="ui-btn primary" form="pool-form" disabled={pBusy || (pType === 'carve' && !carveSrc)}>{pBusy ? t('Creating…') : t('Create pool')}</button>
+    <button class="ui-btn primary" form="pool-form" disabled={pBusy || (pType === 'carve' && !carveSrc) || (pType === 'linstor' && !backendForm.source)}>{pBusy ? t('Creating…') : t('Create pool')}</button>
   {/snippet}
 </Dialog>
 
 <OrphanedDisksModal open={orphanedOpen} onclose={() => (orphanedOpen = false)} />
+<BucketsDialog bind:open={bucketsOpen} />
 <ZfsReplicationModal open={zfsOpen} onclose={() => (zfsOpen = false)} />
 <NvmeDialog
   bind:open={nvmeOpen}

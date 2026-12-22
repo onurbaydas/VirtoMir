@@ -135,7 +135,7 @@
         const [p, n] = await Promise.all([api.pools(), api.networks()])
         pools = p.filter((x) => x.active)
         networks = n.filter((x) => x.active)
-        const candidatePools = pools.filter((p) => ['dir', 'netfs', 'fs', 'logical', 'zfs', 'rbd'].includes(p.type))
+        const candidatePools = pools.filter((p) => ['dir', 'netfs', 'fs', 'logical', 'zfs', 'rbd', 'linstor'].includes(p.type))
         if (!candidatePools.some((x) => x.name === pool) && candidatePools[0]) pool = candidatePools[0].name
         storagePolicies = (await policies.list().catch(() => [])).filter((x) => candidatePools.some((p) => p.name === x.pool))
         ipPools = await physnet.pools().catch(() => [])
@@ -172,7 +172,7 @@
   // File pools for cloud images and seeds:
   let filePools = $derived(pools.filter((p) => ['dir', 'netfs', 'fs'].includes(p.type) && (!proj || proj.storagePools.includes(p.name))))
   // Disk pools for empty root disks: includes native LVM, ZFS and Ceph RBD block pools
-  let diskPools = $derived(pools.filter((p) => ['dir', 'netfs', 'fs', 'logical', 'zfs', 'rbd'].includes(p.type) && (!proj || proj.storagePools.includes(p.name))))
+  let diskPools = $derived(pools.filter((p) => ['dir', 'netfs', 'fs', 'logical', 'zfs', 'rbd', 'linstor'].includes(p.type) && (!proj || proj.storagePools.includes(p.name))))
   // IP pools (ADR-0075): a cloud-image machine can get a fixed address and a DNS name.
   let ipPools = $state<IPPool[]>([])
   let ipPool = $state('')
@@ -222,7 +222,7 @@
   })
   const vpcLabel = (id: string) => sdnVPCs.find((v) => v.id === id)?.name ?? id
   let selectedPool = $derived(pools.find((p) => p.name === pool))
-  let isBlockPool = $derived(selectedPool ? ['logical', 'zfs', 'rbd'].includes(selectedPool.type) : false)
+  let isBlockPool = $derived(selectedPool ? ['logical', 'zfs', 'rbd', 'linstor'].includes(selectedPool.type) : false)
   let diskTooBig = $derived(!!selectedPool && !selectedPool.thin && withDisk && diskGiB * 2 ** 30 > selectedPool.availableBytes)
   let nameValid = $derived(NAME_RE.test(name))
   let nameTaken = $derived((live.snapshot?.domains ?? []).some((d) => d.name === name))
@@ -766,7 +766,7 @@
             <span class="label">{t('Storage pool')}</span>
             <select class="ui-input" bind:value={pool} disabled={!!policy}>
               {#each diskPools as p (p.name)}
-                <option value={p.name}>{p.name}{p.type === 'logical' ? ' (LVM)' : p.type === 'zfs' ? ' (ZFS)' : p.type === 'rbd' ? ' (Ceph)' : ''} — {formatBytes(p.availableBytes)} free</option>
+                <option value={p.name}>{p.name}{p.type === 'logical' ? ' (LVM)' : p.type === 'zfs' ? ' (ZFS)' : p.type === 'rbd' ? ' (Ceph)' : p.type === 'linstor' ? ' (LINSTOR)' : ''} — {formatBytes(p.availableBytes)} free</option>
               {/each}
             </select>
             {#if isBlockPool}

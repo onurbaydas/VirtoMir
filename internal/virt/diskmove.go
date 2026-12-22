@@ -91,7 +91,7 @@ func (c *Client) MoveDisk(ctx context.Context, uuid, target, pool string, report
 			c.log.Warn("old image kept", "path", src, "reason", err)
 		} else {
 			report("Deleting the old image…")
-			if err := l.StorageVolDelete(vol, 0); err != nil {
+			if err := deleteVol(l, vol); err != nil {
 				c.log.Warn("old image kept", "path", src, "err", err)
 			}
 		}
@@ -112,7 +112,7 @@ func (c *Client) filePoolPath(l *libvirt.Libvirt, pool string) (string, error) {
 	}
 	var px libvirtxml.StoragePool
 	if err := px.Unmarshal(raw); err != nil || px.Target == nil || px.Target.Path == "" ||
-		(px.Type != "dir" && px.Type != "fs" && px.Type != "netfs") {
+		isBlockPool(pool) || (px.Type != "dir" && px.Type != "fs" && px.Type != "netfs") {
 		return "", invalidf("Move disks into a directory, file system or NFS pool (pool %s is not one).", pool)
 	}
 	return px.Target.Path, nil

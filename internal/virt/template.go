@@ -308,7 +308,7 @@ func (c *Client) Deploy(ctx context.Context, template string, spec DeploySpec, r
 	var created []libvirt.StorageVol
 	rollback := func() {
 		for _, v := range created {
-			_ = l.StorageVolDelete(v, libvirt.StorageVolDeleteNormal)
+			_ = deleteVol(l, v)
 		}
 	}
 	seedPool := ""
@@ -473,7 +473,7 @@ func overlayVolume(l *libvirt.Libvirt, base, name string) (libvirt.StorageVol, s
 	}
 	p, err := l.StorageVolGetPath(vol)
 	if err != nil {
-		_ = l.StorageVolDelete(vol, libvirt.StorageVolDeleteNormal)
+		_ = deleteVol(l, vol)
 		return libvirt.StorageVol{}, "", classify(err)
 	}
 	return vol, p, nil
