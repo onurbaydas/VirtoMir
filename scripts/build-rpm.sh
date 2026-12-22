@@ -32,6 +32,9 @@ SRC="$TOP/files"
 mkdir -p "$SRC" "$OUT"
 (cd "$ROOT" && CGO_ENABLED=1 go build -tags pam -trimpath \
 	-ldflags "-s -w -X main.version=$VERSION" -o "$SRC/virtomird" ./cmd/virtomird)
+# The command-line client is plain Go: one static binary, no PAM and no cgo.
+(cd "$ROOT" && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$SRC/virtomir" ./cmd/virtomir)
+"$SRC/virtomir" completion bash >"$SRC/virtomir.bash"
 sh "$ROOT/scripts/manpage.sh" "$SRC/virtomird" "$VERSION" | gzip -9n >"$SRC/virtomird.8.gz"
 # Fedora/RHEL PAM stack: system-auth instead of Debian's common-auth.
 cat >"$SRC/virtomir.pam" <<'EOF'
@@ -69,6 +72,8 @@ as one cluster with live migration and high availability.
 
 %install
 install -Dm0755 $SRC/virtomird %{buildroot}/usr/bin/virtomird
+install -Dm0755 $SRC/virtomir %{buildroot}/usr/bin/virtomir
+install -Dm0644 $SRC/virtomir.bash %{buildroot}/usr/share/bash-completion/completions/virtomir
 install -Dm0644 $SRC/virtomird.service %{buildroot}/usr/lib/systemd/system/virtomird.service
 install -Dm0644 $SRC/virtomir.pam %{buildroot}/etc/pam.d/virtomir
 install -Dm0644 $SRC/virtomird.sysconfig %{buildroot}/etc/sysconfig/virtomird
@@ -78,6 +83,8 @@ install -Dm0644 $SRC/virtomir.cil %{buildroot}/usr/share/virtomir/virtomir.cil
 install -Dm0644 $SRC/virtomird.8.gz %{buildroot}/usr/share/man/man8/virtomird.8.gz
 %files
 /usr/bin/virtomird
+/usr/bin/virtomir
+/usr/share/bash-completion/completions/virtomir
 /usr/lib/systemd/system/virtomird.service
 %config(noreplace) /etc/pam.d/virtomir
 %config(noreplace) /etc/sysconfig/virtomird

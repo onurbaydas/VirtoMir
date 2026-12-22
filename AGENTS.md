@@ -50,6 +50,7 @@ README.md            ← public-facing project README
 scripts/             ← build/release/install scripts, dev-run.ps1
 dev/hyperv/          ← one-command Hyper-V dev host (Debian 13 + KVM/libvirt)
 cmd/virtomird/       ← daemon entry point (Go, ADR-0006)
+cmd/virtomir/        ← the command-line client of the REST API (docs/cli.md); a static binary without cgo, also for macOS and Windows
 internal/virt/       ← libvirt gateway: connection, reconnect, libvirt → VirtoMir types
                        detail.go: domain XML (libvirtxml) → machine page model, fixtures in testdata/
                        manage/devices/snapshots/storage/networks/create.go: the management operations (ADR-0011)

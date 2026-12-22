@@ -31,6 +31,10 @@ mkdir -p "$OUT" "$PKG/DEBIAN" "$PKG/usr/bin" "$PKG/lib/systemd/system" "$PKG/etc
 (cd "$ROOT" && CGO_ENABLED=1 go build -tags pam -trimpath \
 	-ldflags "-s -w -X main.version=$VERSION" -o "$PKG/usr/bin/virtomird" ./cmd/virtomird)
 mkdir -p "$PKG/usr/share/man/man8"
+# The command-line client is plain Go: one static binary, no PAM and no cgo.
+(cd "$ROOT" && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "$PKG/usr/bin/virtomir" ./cmd/virtomir)
+mkdir -p "$PKG/usr/share/bash-completion/completions"
+"$PKG/usr/bin/virtomir" completion bash >"$PKG/usr/share/bash-completion/completions/virtomir"
 sh "$ROOT/scripts/manpage.sh" "$PKG/usr/bin/virtomird" "$VERSION" | gzip -9n >"$PKG/usr/share/man/man8/virtomird.8.gz"
 cp "$ROOT/packaging/virtomir.pam" "$PKG/etc/pam.d/virtomir"
 cat >"$PKG/etc/default/virtomird" <<'EOF'
@@ -181,7 +185,7 @@ fi
 exit 0
 EOF
 
-chmod 0755 "$PKG/DEBIAN/postinst" "$PKG/DEBIAN/prerm" "$PKG/DEBIAN/postrm" "$PKG/usr/bin/virtomird"
+chmod 0755 "$PKG/DEBIAN/postinst" "$PKG/DEBIAN/prerm" "$PKG/DEBIAN/postrm" "$PKG/usr/bin/virtomird" "$PKG/usr/bin/virtomir"
 find "$PKG" -type d -exec chmod 0755 {} +
 find "$PKG/etc" "$PKG/lib" "$PKG/usr/share" -type f -exec chmod 0644 {} +
 

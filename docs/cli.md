@@ -1,0 +1,78 @@
+# `virtomir`, the command-line client
+
+`virtomir` does the everyday work from a terminal or a script: list, create, start, snapshot, back up and
+migrate machines, and open their serial console. It talks to the same REST API as the web interface, so it
+can do what the API token's role may do, and everything it does is in the activity log.
+
+## Install
+
+The `.deb`, `.rpm` and tarball installs put it on the host next to `virtomird`. For your own computer, take
+`virtomir-cli_…` for Linux, macOS or Windows from the [releases](https://github.com/onurbaydas/VirtoMir/releases);
+it is one file without dependencies.
+
+## Connect
+
+Make an API token in VirtoMir (**Account → API tokens**), then:
+
+```bash
+virtomir remote add lab https://hv-01:8420
+```
+
+It asks for the token. If the host uses VirtoMir's own certificate, it shows the certificate's fingerprint,
+and after you confirm it, only that certificate is accepted. `virtomir remote list`, `use` and `remove`
+manage several servers, and `--remote NAME` picks one for a single command. The settings, tokens included,
+are in `~/.config/virtomir/config.json`, readable only by you.
+
+In a script or a CI job, set `VIRTOMIR_URL`, `VIRTOMIR_TOKEN` and, for a self-signed certificate,
+`VIRTOMIR_FINGERPRINT` instead.
+
+## Use
+
+```bash
+virtomir list                                   # every machine of every host
+virtomir create web-1 --image debian-13.qcow2 --user admin --ssh-key ~/.ssh/id_ed25519.pub --start
+virtomir console web-1                          # Ctrl+] leaves
+virtomir exec web-1 -- systemctl status nginx   # through the guest agent; exits with the program's code
+virtomir snapshot create web-1 before-upgrade
+virtomir snapshot restore web-1 before-upgrade
+virtomir backup web-1
+virtomir migrate web-1 hv-02                    # live while it runs
+virtomir stop web-1                             # asks the system to shut down; force-off cuts the power
+virtomir delete web-1 --disks
+```
+
+- One connection covers the whole cluster. When two hosts have a machine of the same name, write
+  `HOST/NAME`.
+- `--image` and `--iso` take the name of a file in one of the storage pools.
+- Backups, migrations and new machines are followed to their end; Ctrl+C stops waiting, not the work.
+- What cannot be undone asks first. Without a terminal it is refused unless you add `--yes`.
+
+`virtomir help` lists every command.
+
+## Scripts
+
+`--format json` and `--format yaml` print the API's fields. Results go to standard output, progress and
+errors to standard error.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | done |
+| 1 | refused, or it failed; the reason is on standard error |
+| 2 | wrong usage |
+| 3 | no such machine, snapshot or file |
+
+```bash
+for vm in $(virtomir list --format json | jq -r '.[] | select(.state == "running") | .name'); do
+	virtomir snapshot create "$vm" nightly || echo "$vm failed" >&2
+done
+```
+
+## Shell completion
+
+The packages install it for bash. Otherwise:
+
+```bash
+source <(virtomir completion bash)
+```
+
+`virtomir completion zsh` and `virtomir completion fish` print theirs; the first lines say where to put them.

@@ -45,6 +45,8 @@ as one cluster with live migration and high availability.
 export GOTOOLCHAIN=auto GOFLAGS=-buildvcs=false
 (cd web && npm ci --no-fund --no-audit && npm run build)
 CGO_ENABLED=1 go build -tags pam -trimpath -ldflags "-s -w -X main.version=%{version}" -o virtomird ./cmd/virtomird
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=%{version}" -o virtomir ./cmd/virtomir
+./virtomir completion bash >virtomir.bash
 sh scripts/manpage.sh ./virtomird %{version} | gzip -9n >virtomird.8.gz
 sed 's|ExecStart=/usr/local/bin/virtomird -listen 0.0.0.0:8420|EnvironmentFile=-/etc/sysconfig/virtomird\nExecStart=/usr/bin/virtomird $VIRTOMIRD_ARGS|' \
 	packaging/virtomird.service >virtomird.service
@@ -55,6 +57,8 @@ printf '%s\n' '# Flags for virtomird (see "virtomird -h"). Restart after changin
 
 %install
 install -Dm0755 virtomird %{buildroot}%{_bindir}/virtomird
+install -Dm0755 virtomir %{buildroot}%{_bindir}/virtomir
+install -Dm0644 virtomir.bash %{buildroot}%{_datadir}/bash-completion/completions/virtomir
 install -Dm0644 virtomird.service %{buildroot}%{_unitdir}/virtomird.service
 install -Dm0644 virtomir.pam %{buildroot}%{_sysconfdir}/pam.d/virtomir
 install -Dm0644 virtomird.sysconfig %{buildroot}%{_sysconfdir}/sysconfig/virtomird
@@ -65,6 +69,8 @@ install -Dm0644 virtomird.8.gz %{buildroot}%{_mandir}/man8/virtomird.8.gz
 %license LICENSE
 %doc README.md
 %{_bindir}/virtomird
+%{_bindir}/virtomir
+%{_datadir}/bash-completion/completions/virtomir
 %{_unitdir}/virtomird.service
 %config(noreplace) %{_sysconfdir}/pam.d/virtomir
 %config(noreplace) %{_sysconfdir}/sysconfig/virtomird

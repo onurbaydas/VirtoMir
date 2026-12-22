@@ -53,6 +53,7 @@ jobs:
             out/*.tar.gz
             out/*.deb
             out/*.rpm
+            out/virtomir-cli_*
             out/*.sha256
 
   publish:
