@@ -67,14 +67,17 @@ func local(dir string, names ...string) string {
 	return ""
 }
 
-func rawPlan(size int64, write func(ctx context.Context, f *os.File, report func(string)) error) plan {
+// keepSize leaves the file as long as write made it.
+const keepSize = true
+
+func rawPlan(size int64, write func(ctx context.Context, f *os.File, report func(string)) error, keep ...bool) plan {
 	return func(ctx context.Context, dir string, report func(string)) (virt.ImportSource, error) {
 		file := filepath.Join(dir, "disk.raw")
 		f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err != nil {
 			return virt.ImportSource{}, err
 		}
-		if err = write(ctx, f, report); err == nil {
+		if err = write(ctx, f, report); err == nil && len(keep) == 0 {
 			err = f.Truncate(size)
 		}
 		if cerr := f.Close(); err == nil {
@@ -761,6 +764,9 @@ func (v *vmxFolder) machineAt(p string, d fs.DirEntry) (m Machine, bundle bool, 
 	case d.Type().IsRegular() && ext == ".vbox":
 		m, err = v.readVBox(p)
 		return m, false, err
+	}
+	if m, ok, err := v.backupAt(p, d.IsDir()); ok {
+		return m, d.IsDir(), err
 	}
 	return m, false, fs.ErrNotExist
 }

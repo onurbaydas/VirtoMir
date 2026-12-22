@@ -95,6 +95,14 @@ export function aggregateWaveStates(items: VMwareWaveItem[]): {
   return { total, pending, running, done, failed, finished, allDone, hasFailures }
 }
 
+/** Whether a machine can be migrated as it is: off, or running and copied while it runs. */
+export function canMigrate(vm: VMwareVM): boolean {
+  return vm.powerState === 'off' || isWarm(vm)
+}
+export function isWarm(vm: VMwareVM): boolean {
+  return vm.powerState === 'on' && !vm.whyOff && !vm.template
+}
+
 /** Filters VMware VMs matching a search string by name, guest OS, host, or datacenter. */
 export function filterVMs(vms: VMwareVM[], query: string): VMwareVM[] {
   const q = query.trim().toLowerCase()

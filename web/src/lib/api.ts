@@ -1097,6 +1097,17 @@ export interface VMwareVM {
   guestOs: string
   disks: VMwareDisk[]
   nics: VMwareNIC[]
+  template?: boolean
+  /** Why a running machine has to be shut down first; empty: it is copied while it runs. */
+  whyOff?: string
+}
+
+export interface VMwareLibraryItem {
+  id: string
+  name: string
+  library: string
+  sizeBytes: number
+  blocked?: string
 }
 
 export interface VMwareInventory {
@@ -1124,6 +1135,8 @@ export interface VMwareImportSpec {
   name?: string
   networkMap?: Record<string, string>
   virtioIso?: string
+  /** When machines copied while they run are shut down in VMware; empty: as soon as they are ready. */
+  cutoverAt?: string
 }
 
 export interface VMwareWaveSpec {
@@ -1132,6 +1145,8 @@ export interface VMwareWaveSpec {
   parallel?: number
   networkMap?: Record<string, string>
   virtioIso?: string
+  /** When machines copied while they run are shut down in VMware; empty: as soon as they are ready. */
+  cutoverAt?: string
 }
 
 export type VMwareWaveItemState = 'pending' | 'running' | 'done' | 'failed'
@@ -1154,6 +1169,8 @@ export interface VMwareRetrySpec {
   pool?: string
   networkMap?: Record<string, string>
   virtioIso?: string
+  /** When machines copied while they run are shut down in VMware; empty: as soon as they are ready. */
+  cutoverAt?: string
 }
 
 // Catalog (ADR-0065): blueprints, orders, leases, pricing and showback.
@@ -2132,6 +2149,8 @@ export const api = {
   vmwarePreflight: (spec: { vmIds: string[]; pool: string }, host?: string) =>
     request<VMwarePreflightResult>('POST', at(host, '/api/v1/vmware/preflight'), spec),
   vmwareImport: (spec: VMwareImportSpec, host?: string) => request<Job>('POST', at(host, '/api/v1/vmware/import'), spec),
+  vmwareLibrary: async (host?: string) => list((await request<{ items?: VMwareLibraryItem[] | null }>('GET', at(host, '/api/v1/vmware/library'))).items),
+  vmwareLibraryImport: (spec: { item: string; pool: string; name: string; template: boolean }, host?: string) => request<Job>('POST', at(host, '/api/v1/vmware/library/import'), spec),
   vmwareWave: (id: string, host?: string) => request<VMwareWave>('GET', at(host, `/api/v1/vmware/waves/${enc(id)}`)),
   vmwareWaves: async (host?: string) => list((await request<{ waves?: VMwareWave[] | null }>('GET', at(host, '/api/v1/vmware/waves'))).waves),
   vmwareCreateWave: (spec: VMwareWaveSpec, host?: string) => request<Job>('POST', at(host, '/api/v1/vmware/waves'), spec),

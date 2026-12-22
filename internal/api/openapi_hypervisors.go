@@ -22,8 +22,9 @@ func hypervisorBody(p string) (map[string]any, bool) {
 	}
 	switch {
 	case p == "/api/v1/hypervisors/remotes":
-		return obj(map[string]any{"kind": map[string]any{"type": "string", "enum": []string{"xen", "bhyve", "ch"}}, "name": str,
-			"address": map[string]any{"type": "string", "description": "user@host[:port], reached over SSH with root's key"}}), true
+		return obj(map[string]any{"kind": map[string]any{"type": "string", "enum": []string{"incus", "xen", "bhyve", "ch"}}, "name": str,
+			"address": map[string]any{"type": "string", "description": "user@host[:port], reached over SSH with root's key; incus: host:port, only where the token's addresses cannot be reached"},
+			"token":   map[string]any{"type": "string", "description": "incus: what \"incus config trust add virtomir\" prints on that host"}}), true
 	case p == "/api/v1/hypervisors/kubeconfig":
 		return obj(map[string]any{"kubeconfig": map[string]any{"type": "string", "description": "empty: this host's own Kubernetes"}}), true
 	case p == "/api/v1/hypervisors/{hv}/machines":

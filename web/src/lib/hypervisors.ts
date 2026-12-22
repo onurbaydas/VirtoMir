@@ -8,8 +8,8 @@ const enc = encodeURIComponent
 
 export type HypervisorKind = 'incus' | 'ch' | 'firecracker' | 'crosvm' | 'kubevirt' | 'xen' | 'bhyve'
 export const KIND_NAMES: Record<HypervisorKind, string> = { incus: 'Incus', ch: 'Cloud Hypervisor', firecracker: 'Firecracker', crosvm: 'crosvm', kubevirt: 'KubeVirt', xen: 'Xen', bhyve: 'bhyve' }
-/** Libvirt drivers, which can also be reached on another host over SSH. */
-export const REMOTE_KINDS: HypervisorKind[] = ['xen', 'bhyve', 'ch']
+/** Can also be reached on another host: libvirt drivers over SSH, Incus over HTTPS. */
+export const REMOTE_KINDS: HypervisorKind[] = ['incus', 'xen', 'bhyve', 'ch']
 /** Not tried on real hardware by the project yet. Incus containers have been. */
 export const experimental = (kind: HypervisorKind, type = '') => kind !== 'incus' || type === 'vm'
 
@@ -88,6 +88,15 @@ export interface HvSpec {
   start: boolean
 }
 
+export interface HvPlace {
+  name: string
+  network: string
+  storage: string
+  group: string
+}
+/** Take machines from QEMU/KVM, and give theirs. */
+export const MOVE_KINDS: HypervisorKind[] = ['incus', 'kubevirt']
+
 type Ref = { hypervisor: string; id: string }
 const hv = (id: string) => `/api/v1/hypervisors/${enc(id)}`
 const at = (m: Ref) => `${hv(m.hypervisor)}/machines/${enc(m.id)}`
@@ -114,7 +123,9 @@ export const hypervisors = {
   revert: (m: Ref, name: string) => api.post(`${at(m)}/snapshots/${enc(name)}/revert`),
   removeSnapshot: (m: Ref, name: string) => api.delete(`${at(m)}/snapshots/${enc(name)}`),
   consolePath: (m: Ref) => `${at(m)}/console`,
-  addRemote: (r: { kind: string; name: string; address: string }) => api.post<Hypervisor>('/api/v1/hypervisors/remotes', r),
+  /** Copies a QEMU/KVM machine there, switched off. */
+  copyTo: (uuid: string, hypervisor: string, to: HvPlace) => api.post<Job>(`/api/v1/domains/${enc(uuid)}/copy-to-hypervisor`, { hypervisor, ...to }),
+  addRemote: (r: { kind: string; name: string; address: string; token?: string }) => api.post<Hypervisor>('/api/v1/hypervisors/remotes', r),
   removeRemote: (id: string) => api.delete(`/api/v1/hypervisors/remotes/${enc(id)}`),
   setKubeconfig: (kubeconfig: string) => api.put<Hypervisor>('/api/v1/hypervisors/kubeconfig', { kubeconfig }),
 }

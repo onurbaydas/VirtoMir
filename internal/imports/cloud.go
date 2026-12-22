@@ -112,6 +112,8 @@ type Outgoing struct {
 	SecureBoot bool
 	TPM        bool
 	Arch       string // x86_64, aarch64
+	VCPUs      int
+	MemoryMiB  uint64
 	Disks      []OutgoingDisk
 }
 
@@ -119,7 +121,8 @@ type Outgoing struct {
 type OutgoingDisk struct {
 	Name string
 	Size int64
-	Data []Run // where it is not empty, in order
+	Bus  string // virtio, scsi, sata … as it has it now
+	Data []Run  // where it is not empty, in order
 	R    io.ReaderAt
 	// Qcow2 writes the disk to a temporary file, for the cloud that takes nothing else.
 	Qcow2 func(ctx context.Context, report func(string)) (path string, done func(), err error)
@@ -269,8 +272,13 @@ func retry(ctx context.Context, f func() error) error {
 func progress(what string, total int64, report func(string)) func(done int64) {
 	last := time.Time{}
 	return func(done int64) {
-		if total > 0 && time.Since(last) > time.Second {
-			last = time.Now()
+		if time.Since(last) < time.Second {
+			return
+		}
+		last = time.Now()
+		if total <= 0 {
+			report(fmt.Sprintf("%s%d MiB copied", what, done>>20))
+		} else {
 			report(fmt.Sprintf("%s: %d %%", what, min(100, done*100/total)))
 		}
 	}

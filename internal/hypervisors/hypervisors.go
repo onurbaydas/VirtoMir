@@ -59,8 +59,8 @@ var Kinds = []string{Incus, CloudHypervisor, Firecracker, Crosvm, KubeVirt, Xen,
 var kindNames = map[string]string{CloudHypervisor: "Cloud Hypervisor", Xen: "Xen", Bhyve: "bhyve", Incus: "Incus",
 	Firecracker: "Firecracker", Crosvm: "crosvm", KubeVirt: "KubeVirt"}
 
-// remoteKinds are libvirt drivers, the only ones that can be reached on another host.
-var remoteKinds = []string{Xen, Bhyve, CloudHypervisor}
+// remoteKinds can be reached on another host: libvirt drivers over SSH, Incus over HTTPS.
+var remoteKinds = []string{Incus, Xen, Bhyve, CloudHypervisor}
 
 // Info is one hypervisor.
 type Info struct {
@@ -205,11 +205,15 @@ func (noSnapshots) Snapshot(context.Context, string, string, string) error {
 	return refusedf("this hypervisor has no snapshots")
 }
 
-// Remote is a libvirt driver on another host, reached over SSH.
+// Remote is a hypervisor on another host.
 type Remote struct {
 	Kind    string `json:"kind"`
 	Name    string `json:"name"`
-	Address string `json:"address"` // user@host or user@host:port
+	Address string `json:"address"` // user@host or user@host:port; Incus: host:port
+	// Token is what "incus config trust add" prints; it is used once and not kept.
+	Token string `json:"token,omitempty"`
+	// Fingerprint is the SHA-256 of the Incus server's certificate, from the token.
+	Fingerprint string `json:"fingerprint,omitempty"`
 }
 
 // ID is how the API calls it.
@@ -220,6 +224,9 @@ type config struct {
 	// Kubeconfig reaches the cluster with KubeVirt; empty: the one of this host's own
 	// Kubernetes, if it has one.
 	Kubeconfig string `json:"kubeconfig,omitempty"`
+	// ClientCert and ClientKey (PEM) are what remote Incus servers know this host by.
+	ClientCert string `json:"clientCert,omitempty"`
+	ClientKey  string `json:"clientKey,omitempty"`
 }
 
 // Manager reaches every hypervisor of this host.
@@ -296,6 +303,10 @@ func (m *Manager) build() {
 	keep(Crosvm, func() Hypervisor { return newMicroVM(Crosvm, m.sys, m.log) })
 	m.all[KubeVirt] = newKubeVirt(m.cfg.Kubeconfig, m.sys)
 	for _, r := range m.cfg.Remotes {
+		if r.Kind == Incus {
+			keep(r.ID(), func() Hypervisor { return newRemoteIncus(r, m.cfg.ClientCert, m.cfg.ClientKey) })
+			continue
+		}
 		keep(r.ID(), func() Hypervisor { return newLibvirt(r.ID(), r.Kind, r.Address, m.sys, m.log) })
 	}
 	for id, h := range old {
@@ -402,11 +413,16 @@ var (
 // AddRemote adds a libvirt driver of another host after reaching it once.
 func (m *Manager) AddRemote(ctx context.Context, r Remote) (Info, error) {
 	if !slices.Contains(remoteKinds, r.Kind) {
-		return Info{}, invalidf("choose Xen, bhyve or Cloud Hypervisor")
+		return Info{}, invalidf("choose Incus, Xen, bhyve or Cloud Hypervisor")
 	}
+	r.Name = strings.TrimSpace(r.Name)
 	if !nameRE.MatchString(r.Name) {
 		return Info{}, invalidf("the name takes small letters, digits and dashes")
 	}
+	if r.Kind == Incus {
+		return m.addIncus(ctx, r)
+	}
+	r.Token, r.Fingerprint = "", ""
 	if !remoteRE.MatchString(r.Address) {
 		return Info{}, invalidf("the address must look like root@xen-01.example.com")
 	}
@@ -419,15 +435,19 @@ func (m *Manager) AddRemote(ctx context.Context, r Remote) (Info, error) {
 	if info.State != "running" {
 		return Info{}, refusedf("%s", info.Message)
 	}
+	return info, m.keepRemote(r)
+}
+
+func (m *Manager) keepRemote(r Remote) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.cfg.Remotes = append(m.cfg.Remotes, r)
 	if err := m.save(); err != nil {
 		m.cfg.Remotes = m.cfg.Remotes[:len(m.cfg.Remotes)-1]
-		return Info{}, err
+		return err
 	}
 	m.build()
-	return info, nil
+	return nil
 }
 
 // RemoveRemote forgets a host; its machines stay as they are.

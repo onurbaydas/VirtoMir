@@ -7,6 +7,7 @@
   import { ent } from '../enterprise'
   import { addFingerprint, diskBytes, guessNetwork, IMPORT_NAMES, importName, imports, importWay, networksOf, type CloudKind, type ImportableMachine, type ImportConnection, type ImportKind, type ImportRequest } from '../imports'
   import { formatBytes } from '../format'
+  import { hvName, hypervisors, type Hypervisor } from '../hypervisors'
   import { t } from '../i18n.svelte'
   import { track } from '../jobs'
   import { live } from '../live.svelte'
@@ -22,7 +23,7 @@
   const ADDRESS: Partial<Record<ImportKind, string>> = {
     proxmox: 'root@pve-01.example.com', hyperv: 'Administrator@hyperv-01.example.com', libvirt: 'root@kvm-01.example.com',
     xen: 'xcp-01.example.com', ovirt: 'engine.example.com', nutanix: 'prism.example.com:9440', openstack: 'https://cloud.example.com:5000/v3',
-    vmx: '/srv/vmware', virtualbox: '/srv/VirtualBox VMs', parallels: '/srv/parallels', utm: '/srv/utm',
+    vmx: '/srv/vmware', virtualbox: '/srv/VirtualBox VMs', parallels: '/srv/parallels', utm: '/srv/utm', vma: '/var/lib/vz/dump', xva: '/srv/xva', 'hyperv-export': '/srv/hyperv',
   }
   const PACK: Partial<Record<ImportKind, string>> = { vmx: '.vmwarevm', parallels: '.pvm', utm: '.utm' }
 
@@ -38,7 +39,7 @@
   let reading = $state(false)
   let error = $state('')
   let conn = $derived<ImportConnection>(
-    way === 'cloud' ? { kind, address: '', account }
+    way === 'cloud' || way === 'hypervisor' ? { kind, address: '', account }
     : {
         kind,
         address: address.trim(),
@@ -47,7 +48,8 @@
       },
   )
   let problem = $derived(
-    way === 'cloud' ? (account ? '' : t('Choose an account, or add one.'))
+    way === 'hypervisor' ? (account ? '' : t('Choose a hypervisor.'))
+    : way === 'cloud' ? (account ? '' : t('Choose an account, or add one.'))
     : !address.trim() ? t('Fill in the address.')
     : way === 'signin' && (!username.trim() || !password) ? t('Fill in the user and the password.') : '',
   )
@@ -103,6 +105,17 @@
     found = null
     readFrom = null
   }
+
+  let others = $state<Hypervisor[]>([])
+  $effect(() => {
+    if (way !== 'hypervisor') return
+    hypervisors.list()
+      .then((all) => {
+        others = all.filter((h) => h.kind === kind && h.state === 'running')
+        account = others[0]?.id ?? ''
+      })
+      .catch((e) => (error = errorText(e)))
+  })
 
   // ---- 2: which machines, and what they become ------------------------------------------
   let chosen = $state<Record<string, boolean>>({})
@@ -189,6 +202,15 @@
       <form class="deck-form source" onsubmit={(e) => (e.preventDefault(), void read())}>
         {#if way === 'cloud'}
           <CloudAccounts kind={kind as CloudKind} bind:account />
+        {:else if way === 'hypervisor'}
+          <label class="ui-field"><span class="label">{t('Hypervisor')}</span>
+            <select class="ui-input" bind:value={account} disabled={!others.length}>{#each others as h (h.id)}<option value={h.id}>{hvName(h)}</option>{/each}</select>
+            <span class="hint">{others.length ? t('Those that are connected here.') : t('None is connected yet.')} <a href={router.scoped('/hypervisors#hypervisors')} onclick={router.link}>{t('Other hypervisors')}</a></span></label>
+        {:else if way === 'files'}
+          <label class="ui-field"><span class="label">{t('Folder on this host')}</span><input class="ui-input mono" bind:value={address} placeholder={ADDRESS[kind]} autocapitalize="off" spellcheck="false" />
+            <span class="hint">{kind === 'vma' ? t('The folder with the vzdump files; mount the share or copy them there. Every backup is one line in the list.')
+              : kind === 'xva' ? t('The folder with the .xva files that XenCenter, Xen Orchestra or xe vm-export wrote.')
+              : t('The folder Export… in Hyper-V Manager wrote, with Virtual Machines and Virtual Hard Disks in it, or the one above it.')}</span></label>
         {:else if way === 'folder'}
           <label class="ui-field"><span class="label">{t('Send it from this computer')}</span>
             <input class="ui-input" type="file" accept=".zip,.tar,.tgz,.gz,.zst" disabled={!admin || !pool || sent !== null || reading} onchange={(e) => void upload(e.currentTarget.files?.[0])} />

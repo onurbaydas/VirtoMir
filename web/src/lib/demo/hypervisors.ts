@@ -147,6 +147,23 @@ export function hypervisorsDemo(d: DemoHypervisors, method: string, parts: strin
   return null
 }
 
+/** A QEMU/KVM machine copied to one of them; the job's result is its ID there. */
+export function copyToHvDemo(d: DemoHypervisors, from: { name: string; vcpus: number; memoryMiB: number }, body: any): Answer {
+  const h = d.list.find((x) => x.id === body?.hypervisor)
+  if (!h) return fail(404, `not found: VirtoMir does not know the hypervisor "${body?.hypervisor}"`)
+  if (h.kind !== 'incus' && h.kind !== 'kubevirt') return fail(422, 'Machines can be copied to Incus and KubeVirt.')
+  if (d.machines.some((m) => m.hypervisor === h.id && m.name === body.name)) return fail(409, `refused: there is already a machine called ${body.name}`)
+  return {
+    status: 202, job: {
+      title: `Copy ${from.name} to ${h.name}`, ms: 5000, run: () => {
+        const m = machine(h.id, body.name, 'vm', { created: iso(0), state: 'stopped', autostart: false, vcpus: from.vcpus, memoryMiB: from.memoryMiB })
+        d.machines.push(m)
+        return m.id
+      },
+    },
+  }
+}
+
 /** The machine a demo console belongs to. */
 export function demoHvMachine(host: string, isFirst: boolean, hypervisor: string, id: string): HvDetail | undefined {
   return hypervisorsOf(host, isFirst).machines.find((m) => m.hypervisor === hypervisor && m.id === id && m.state === 'running')

@@ -25,6 +25,8 @@ type MachineContents struct {
 	SecureBoot bool
 	TPM        bool
 	Arch       string
+	VCPUs      int
+	MemoryMiB  uint64
 	Live       bool // read at one point in time while it runs
 	Disks      []DiskContents
 }
@@ -32,6 +34,7 @@ type MachineContents struct {
 // DiskContents is one disk; Data are the parts that are not empty.
 type DiskContents struct {
 	Target string
+	Bus    string
 	Size   int64
 	Data   []Extent
 	R      io.ReaderAt
@@ -65,7 +68,7 @@ func (c *Client) ReadMachine(ctx context.Context, uuid string, f func(MachineCon
 		return err
 	}
 	if x.Type == "lxc" || c.meta(l, d).Kind == "container" {
-		return refusedf("%s is a system container; only virtual machines can be copied to a cloud.", d.Name)
+		return refusedf("%s is a system container; only virtual machines can be copied there.", d.Name)
 	}
 	disks := bootFirst(&x, backupDisks(&x))
 	if len(disks) == 0 {
@@ -84,6 +87,12 @@ func (c *Client) ReadMachine(ctx context.Context, uuid string, f func(MachineCon
 			m.Arch = o.Type.Arch
 		}
 	}
+	if x.VCPU != nil {
+		m.VCPUs = int(x.VCPU.Value)
+	}
+	if x.Memory != nil {
+		m.MemoryMiB = memoryKiB(x.Memory.Value, x.Memory.Unit) >> 10
+	}
 	m.TPM = x.Devices != nil && len(x.Devices.TPMs) > 0
 	if x.Features != nil && x.Features.HyperV != nil || x.Metadata != nil && strings.Contains(strings.ToLower(x.Metadata.XML), "microsoft.com/win") {
 		m.OS = "windows"
@@ -98,7 +107,7 @@ func (c *Client) ReadMachine(ctx context.Context, uuid string, f func(MachineCon
 		if err != nil {
 			return fmt.Errorf("read disk %s: %w", disk.Target.Dev, err)
 		}
-		x := DiskContents{Target: disk.Target.Dev, Size: conn.Size(), R: conn}
+		x := DiskContents{Target: disk.Target.Dev, Bus: disk.Target.Bus, Size: conn.Size(), R: conn}
 		for _, r := range runs {
 			if !r.Zero() {
 				x.Data = append(x.Data, Extent{r.Offset, r.Length})

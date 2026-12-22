@@ -61,6 +61,11 @@ type VM struct {
 	GuestOS    string   `json:"guestOs"`
 	Disks      []VMDisk `json:"disks"`
 	NICs       []VMNIC  `json:"nics"`
+	// Template is a vSphere template; it becomes a template of VirtoMir.
+	Template bool `json:"template,omitempty"`
+	// WhyOff says why a running machine has to be shut down before it can be migrated
+	// (empty: it is copied while it runs, see warm.go).
+	WhyOff string `json:"whyOff,omitempty"`
 }
 
 // Inventory is everything one List call sees.
@@ -82,13 +87,22 @@ var _ Lister = GovmomiLister{}
 
 // List reads the inventory: datacenters, their hosts and the VMs on them.
 func (GovmomiLister) List(ctx context.Context, c Connection) (Inventory, error) {
-	var inv Inventory
+	cl, done, err := dial(ctx, c)
+	if err != nil {
+		return Inventory{}, err
+	}
+	defer done()
+	inv, err := collect(ctx, cl)
+	return inv, redact(err, c.Password)
+}
 
+// dial signs in; done signs out.
+func dial(ctx context.Context, c Connection) (cl *govmomi.Client, done func(), err error) {
 	// The stored URL is the bare host address (https://vcenter.example.com);
 	// the SOAP endpoint is always /sdk under it. It holds no credentials.
 	u, err := url.Parse(c.URL)
 	if err != nil {
-		return inv, err
+		return nil, nil, err
 	}
 	u.Path = "/sdk"
 	u.User, u.RawQuery, u.Fragment = nil, "", ""
@@ -111,17 +125,13 @@ func (GovmomiLister) List(ctx context.Context, c Connection) (Inventory, error) 
 
 	vc, err := vim25.NewClient(ctx, sc)
 	if err != nil {
-		return inv, redact(err, c.Password)
+		return nil, nil, redact(err, c.Password)
 	}
-	cl := &govmomi.Client{Client: vc, SessionManager: session.NewManager(vc)}
-	defer func() { _ = cl.Logout(context.Background()) }()
-
+	cl = &govmomi.Client{Client: vc, SessionManager: session.NewManager(vc)}
 	if err = cl.Login(ctx, dial.User); err != nil {
-		return inv, redact(err, c.Password)
+		return nil, nil, redact(err, c.Password)
 	}
-
-	inv, err = collect(ctx, cl)
-	return inv, redact(err, c.Password)
+	return cl, func() { _ = cl.Logout(context.Background()) }, nil
 }
 
 // collect walks the inventory with the finder and the property collector.
@@ -199,7 +209,7 @@ func collect(ctx context.Context, cl *govmomi.Client) (Inventory, error) {
 			"name", "summary.runtime.powerState", "summary.runtime.host",
 			"config.template", "config.guestFullName",
 			"config.hardware.numCPU", "config.hardware.memoryMB",
-			"config.hardware.device",
+			"config.hardware.device", "snapshot", "capability.changeTrackingSupported", "guest.toolsRunningStatus",
 		}
 		if err = cl.Retrieve(ctx, vmRefs, props, &moVMs); err != nil {
 			return inv, err
@@ -217,11 +227,9 @@ func collect(ctx context.Context, cl *govmomi.Client) (Inventory, error) {
 }
 
 // vmFromMo maps one managed-object VM onto its inventory entry. ok is false
-// for machines with nothing to migrate: a template is a mould for new machines,
-// not one to migrate, and a VM without a config (orphaned or broken) has no
-// hardware to read.
+// for a VM without a config (orphaned or broken), which has no hardware to read.
 func vmFromMo(mv *mo.VirtualMachine, dcName string, hostNames, dsNames, netNames map[string]string) (v VM, ok bool) {
-	if mv.Config == nil || mv.Config.Template {
+	if mv.Config == nil {
 		return VM{}, false
 	}
 	v = VM{
@@ -229,6 +237,7 @@ func vmFromMo(mv *mo.VirtualMachine, dcName string, hostNames, dsNames, netNames
 		Name:       mv.Name,
 		Datacenter: dcName,
 		PowerState: powerState(mv.Summary.Runtime.PowerState),
+		Template:   mv.Config.Template,
 	}
 	if host := mv.Summary.Runtime.Host; host != nil {
 		v.Host = hostNames[host.String()]
@@ -262,6 +271,9 @@ func vmFromMo(mv *mo.VirtualMachine, dcName string, hostNames, dsNames, netNames
 				MAC:     card.MacAddress,
 			})
 		}
+	}
+	if v.PowerState == "on" {
+		v.WhyOff = whyOff(mv)
 	}
 	return v, true
 }

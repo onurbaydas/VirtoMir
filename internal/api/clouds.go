@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/onurbaydas/virtomir/internal/dsbrowse"
+	"github.com/onurbaydas/virtomir/internal/hypervisors"
 	"github.com/onurbaydas/virtomir/internal/imports"
 	"github.com/onurbaydas/virtomir/internal/virt"
 )
@@ -28,6 +29,7 @@ func (s *Server) cloudRoutes(mux *routeMux) {
 	mux.HandleFunc("PUT /api/v1/clouds", s.putCloud)
 	mux.HandleFunc("DELETE /api/v1/clouds/{name}", s.deleteCloud)
 	mux.HandleFunc("POST /api/v1/domains/{uuid}/copy-to-cloud", s.copyToCloud)
+	mux.HandleFunc("POST /api/v1/domains/{uuid}/copy-to-hypervisor", s.copyToHypervisor)
 	mux.HandleFunc("POST /api/v1/imports/bundles", s.uploadBundle)
 }
 
@@ -90,9 +92,21 @@ func (s *Server) deleteCloud(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// withCloud puts the account a connection names into it.
+// withCloud puts the account or hypervisor a connection names into it.
 func (s *Server) withCloud(c *imports.Connection) error {
 	if c.Account == "" {
+		return nil
+	}
+	if c.Kind == imports.Incus || c.Kind == imports.KubeVirt {
+		h, err := s.hypervisors.Get(c.Account)
+		if err != nil {
+			return err
+		}
+		f, ok := h.(imports.Foreign)
+		if !ok {
+			return &virt.InvalidError{Message: "Machines cannot be copied from this hypervisor."}
+		}
+		c.Foreign = f
 		return nil
 	}
 	if s.clouds != nil {
@@ -125,37 +139,84 @@ func (s *Server) copyToCloud(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, &virt.InvalidError{Message: "Choose a cloud account."})
 		return
 	}
-	uuid := r.PathValue("uuid")
-	doms, err := s.backend.ListDomains()
-	if err != nil {
-		s.writeError(w, err)
+	d, ok := s.machineToCopy(w, r)
+	if !ok {
 		return
 	}
-	i := slices.IndexFunc(doms, func(d virt.Domain) bool { return d.UUID == uuid })
-	if i < 0 {
-		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such machine"})
-		return
-	}
-	d := doms[i]
 	s.writeJSON(w, http.StatusAccepted, s.jobs.Start("copy", "Copy "+d.Name+" to "+c.Name, func(ctx context.Context, report func(string)) (string, error) {
 		result := ""
-		err := from.ReadMachine(ctx, uuid, func(m virt.MachineContents) error {
-			out := imports.Outgoing{Name: m.Name, OS: m.OS, UEFI: m.UEFI, SecureBoot: m.SecureBoot, TPM: m.TPM, Arch: m.Arch}
-			for _, x := range m.Disks {
-				o := imports.OutgoingDisk{Name: x.Target, Size: x.Size, R: x.R, Qcow2: x.Qcow2}
-				for _, e := range x.Data {
-					o.Data = append(o.Data, imports.Run(e))
-				}
-				out.Disks = append(out.Disks, o)
-			}
-			var err error
-			result, err = imports.Export(ctx, c, out, report)
+		err := from.ReadMachine(ctx, d.UUID, func(m virt.MachineContents) (err error) {
+			result, err = imports.Export(ctx, c, outgoing(m), report)
 			return err
 		})
 		if err != nil && result != "" {
 			return "", errors.Join(err, errors.New("made in the cloud: "+result))
 		}
 		return result, err
+	}))
+}
+
+func (s *Server) machineToCopy(w http.ResponseWriter, r *http.Request) (virt.Domain, bool) {
+	doms, err := s.backend.ListDomains()
+	if err != nil {
+		s.writeError(w, err)
+		return virt.Domain{}, false
+	}
+	i := slices.IndexFunc(doms, func(d virt.Domain) bool { return d.UUID == r.PathValue("uuid") })
+	if i < 0 {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such machine"})
+		return virt.Domain{}, false
+	}
+	return doms[i], true
+}
+
+func outgoing(m virt.MachineContents) imports.Outgoing {
+	out := imports.Outgoing{Name: m.Name, OS: m.OS, UEFI: m.UEFI, SecureBoot: m.SecureBoot, TPM: m.TPM, Arch: m.Arch, VCPUs: m.VCPUs, MemoryMiB: m.MemoryMiB}
+	for _, x := range m.Disks {
+		o := imports.OutgoingDisk{Name: x.Target, Size: x.Size, Bus: x.Bus, R: x.R, Qcow2: x.Qcow2}
+		for _, e := range x.Data {
+			o.Data = append(o.Data, imports.Run(e))
+		}
+		out.Disks = append(out.Disks, o)
+	}
+	return out
+}
+
+// copyToHypervisor makes a copy of the machine in Incus or KubeVirt, switched off.
+func (s *Server) copyToHypervisor(w http.ResponseWriter, r *http.Request) {
+	from, ok := s.backend.(MachineReader)
+	if !ok {
+		s.writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "copying machines to another hypervisor is not available"})
+		return
+	}
+	var b struct {
+		Hypervisor string `json:"hypervisor"`
+		hypervisors.Place
+	}
+	if !s.decode(w, r, &b) {
+		return
+	}
+	h, err := s.hypervisors.Get(b.Hypervisor)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	to, ok := h.(hypervisors.Receiver)
+	if !ok {
+		s.writeError(w, &virt.InvalidError{Message: "Machines can be copied to Incus and KubeVirt."})
+		return
+	}
+	d, ok := s.machineToCopy(w, r)
+	if !ok {
+		return
+	}
+	s.writeJSON(w, http.StatusAccepted, s.jobs.Start("copy", "Copy "+d.Name+" to "+h.Info(r.Context()).Name, func(ctx context.Context, report func(string)) (string, error) {
+		id := ""
+		err := from.ReadMachine(ctx, d.UUID, func(m virt.MachineContents) (err error) {
+			id, err = to.Receive(ctx, outgoing(m), b.Place, report)
+			return err
+		})
+		return id, err
 	}))
 }
 

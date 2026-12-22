@@ -9,6 +9,7 @@
     type VNetwork,
     type VMwareConnection,
     type VMwareInventory,
+    type VMwareLibraryItem,
     type VMwarePreflightResult,
     type VMwareVM,
     type VMwareWave,
@@ -18,14 +19,17 @@
   import { session } from '../session.svelte'
   import { live } from '../live.svelte'
   import { toasts } from '../toast.svelte'
-  import { formatBytes, formatKiB } from '../format'
+  import { formatBytes, formatKiB, plural } from '../format'
+  import { track } from '../jobs'
   import {
     aggregateWaveStates,
+    canMigrate,
     distinctPortGroups,
     filterVMs,
     groupVMsByTree,
     hasHardErrors,
     isPreflightWarning,
+    isWarm,
   } from '../vmware'
 
   // Lucide icons
@@ -147,6 +151,7 @@
     inventoryError = ''
     try {
       inventory = await api.vmwareInventory()
+      void loadLibrary()
     } catch (e) {
       inventoryError = errorText(e)
     } finally {
@@ -158,7 +163,7 @@
   const filteredVMs = $derived(filterVMs(allVMs, searchQuery))
   const treeGroups = $derived(groupVMsByTree(filteredVMs))
 
-  const eligibleFilteredVMs = $derived(filteredVMs.filter((v) => v.powerState === 'off'))
+  const eligibleFilteredVMs = $derived(filteredVMs.filter(canMigrate))
   const allFilteredSelected = $derived(
     eligibleFilteredVMs.length > 0 && eligibleFilteredVMs.every((v) => selectedVMIds.includes(v.id)),
   )
@@ -177,7 +182,7 @@
   }
 
   function toggleVMSelection(vm: VMwareVM) {
-    if (vm.powerState !== 'off') return
+    if (!canMigrate(vm)) return
     if (selectedVMIds.includes(vm.id)) {
       selectedVMIds = selectedVMIds.filter((id) => id !== vm.id)
     } else {
@@ -305,6 +310,47 @@
     }, 1500)
   }
 
+  // ---- Machines that are copied while they run
+  let cutover = $state<'ready' | 'at'>('ready')
+  let cutoverTime = $state('')
+  let warmCount = $derived(selectedVMs.filter(isWarm).length)
+  let cutoverAt = $derived.by(() => {
+    if (cutover !== 'at' || !cutoverTime) return undefined
+    const d = new Date(cutoverTime)
+    return isNaN(d.getTime()) ? undefined : d.toISOString()
+  })
+  function localNow(): string {
+    const d = new Date()
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+  }
+
+  // ---- Content libraries of vCenter
+  let library = $state<VMwareLibraryItem[]>([])
+  let libraryError = $state('')
+  let libraryPool = $state('')
+  async function loadLibrary() {
+    libraryError = ''
+    try {
+      library = await api.vmwareLibrary()
+      if (library.length && !libraryPool) {
+        libraryPools = (await activePools()).filter((p) => p.type === 'dir' || p.type === 'netfs').map((p) => p.name)
+        libraryPool = libraryPools.includes('default') ? 'default' : (libraryPools[0] ?? '')
+      }
+    } catch (e) {
+      libraryError = errorText(e)
+    }
+  }
+  let libraryPools = $state<string[]>([])
+  async function importItem(i: VMwareLibraryItem) {
+    try {
+      track(await api.vmwareLibraryImport({ item: i.id, pool: libraryPool, name: i.name.replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '') || 'template', template: true }), {
+        success: t('{name} is a template here now', { name: i.name }),
+      })
+    } catch (e) {
+      toasts.push({ kind: 'error', title: t('Import failed'), detail: errorText(e) })
+    }
+  }
+
   async function startMigration() {
     if (selectedVMs.length === 0 || !pool) return
     step = 4
@@ -323,6 +369,7 @@
           name: nameToUse,
           networkMap,
           virtioIso: virtioIso.trim() || undefined,
+          cutoverAt,
         })
         currentJob = job
         startPolling(job.id)
@@ -333,6 +380,7 @@
           parallel,
           networkMap,
           virtioIso: virtioIso.trim() || undefined,
+          cutoverAt,
         })
         currentJob = job
         // Query wave registry to link current wave
@@ -357,6 +405,7 @@
         pool,
         networkMap,
         virtioIso: virtioIso.trim() || undefined,
+        cutoverAt,
       })
       currentJob = job
       toasts.push({ kind: 'info', title: t('Retry started'), detail: t('Retrying failed machines…') })
@@ -647,7 +696,7 @@
         </div>
       </div>
       <p class="hint">
-        {t('Select powered-off virtual machines to migrate. Running machines must be powered off in VMware before migration.')}
+        {t('Choose the machines to migrate. Running ones are copied while they work and shut down in VMware only for the last changes.')}
       </p>
 
       <!-- Search & Bulk Selection Toolbar -->
@@ -672,7 +721,7 @@
             <span>{t('Select all eligible filtered')}</span>
           </label>
           <span class="count-pill">
-            {t('{selected} of {total} selected', { selected: selectedVMIds.length, total: allVMs.filter((v) => v.powerState === 'off').length })}
+            {t('{selected} of {total} selected', { selected: selectedVMIds.length, total: allVMs.filter(canMigrate).length })}
           </span>
         </div>
       </div>
@@ -726,7 +775,7 @@
                     </thead>
                     <tbody>
                       {#each hostGroup.vms as vm (vm.id)}
-                        {@const isOff = vm.powerState === 'off'}
+                        {@const isOff = canMigrate(vm)}
                         {@const isChecked = selectedVMIds.includes(vm.id)}
                         <tr
                           class="vm-row"
@@ -744,16 +793,15 @@
                             />
                           </td>
                           <td class="vm-name-cell">
-                            <strong>{vm.name}</strong>
+                            <strong>{vm.name}</strong>{#if vm.template} <span class="ui-badge">{t('Template')}</span>{/if}
                           </td>
                           <td>
                             {#if vm.powerState === 'off'}
                               <span class="state-pill off">{t('Powered off')}</span>
                             {:else if vm.powerState === 'on'}
-                              <span class="state-pill on" title={t('Shut down in VMware first')}>
-                                {t('Powered on')}
-                              </span>
-                              <span class="state-hint">{t('Shut down in VMware first')}</span>
+                              <span class="state-pill on">{t('Powered on')}</span>
+                              <span class="state-hint" title={vm.whyOff}>{isWarm(vm) ? t('Copied while it runs') : t('Shut down in VMware first')}</span>
+                              {#if vm.whyOff}<span class="state-hint">({vm.whyOff})</span>{/if}
                             {:else}
                               <span class="state-pill warn">{vm.powerState}</span>
                               <span class="state-hint">{t('Shut down in VMware first')}</span>
@@ -778,6 +826,24 @@
             </div>
           {/each}
         </div>
+      {/if}
+
+      {#if library.length || libraryError}
+        <h3>{t('Content libraries')}</h3>
+        {#if libraryError}<div class="ui-error-box">{libraryError}</div>{:else}
+          <p class="hint">{t('Templates and appliances of vCenter. Each becomes a template here; new machines are made from it.')}
+            <label class="inline">{t('Storage pool')} <select class="ui-input" bind:value={libraryPool}>{#each libraryPools as p (p)}<option value={p}>{p}</option>{/each}</select></label></p>
+          <table class="vm-table"><tbody>
+            {#each library as i (i.id)}
+              <tr class="vm-row">
+                <td class="vm-name-cell"><strong>{i.name}</strong></td>
+                <td class="muted">{i.library}</td>
+                <td class="muted">{formatBytes(i.sizeBytes)}</td>
+                <td>{#if i.blocked}<span class="muted">{i.blocked}</span>{:else}<button class="ui-btn sm" disabled={!admin || !libraryPool} onclick={() => void importItem(i)}>{t('Import as template')}</button>{/if}</td>
+              </tr>
+            {/each}
+          </tbody></table>
+        {/if}
       {/if}
 
       <div class="step-footer">
@@ -842,6 +908,18 @@
           </select>
           <span class="hint">{t('How many virtual machines will be converted simultaneously.')}</span>
         </label>
+
+        {#if warmCount > 0}
+          <label class="ui-field full-width">
+            <span class="label">{t('Switch over')}</span>
+            <select class="ui-input" bind:value={cutover}>
+              <option value="ready">{t('As soon as the copy is ready')}</option>
+              <option value="at">{t('At a chosen time')}</option>
+            </select>
+            {#if cutover === 'at'}<input class="ui-input" type="datetime-local" bind:value={cutoverTime} min={localNow()} />{/if}
+            <span class="hint">{plural(warmCount, 'machine')} {t('running in VMware: VirtoMir copies the disks while they work, shuts them down in VMware at the switch-over, copies the last changes and converts them. They stay off there; if something fails, they are started again. The pool needs room for the disks twice until it is done.')}</span>
+          </label>
+        {/if}
 
         <!-- Optional VirtIO Driver ISO -->
         <label class="ui-field full-width">
@@ -969,7 +1047,8 @@
         </button>
         <button
           class="ui-btn primary"
-          disabled={preflightLoading || hasHardPreflightErrors || !pool || !admin}
+          disabled={preflightLoading || hasHardPreflightErrors || !pool || !admin || (cutover === 'at' && warmCount > 0 && !cutoverAt)}
+          title={cutover === 'at' && warmCount > 0 && !cutoverAt ? t('Choose the time of the switch-over.') : undefined}
           onclick={() => void goToStep(4)}
         >
           {t('Start Migration')} ({selectedVMs.length}) →

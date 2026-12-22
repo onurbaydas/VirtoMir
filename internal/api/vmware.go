@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/onurbaydas/virtomir/internal/activity"
 	"github.com/onurbaydas/virtomir/internal/virt"
@@ -60,6 +62,79 @@ func (s *Server) vmwareRoutes(mux *routeMux) {
 	mux.HandleFunc("GET /api/v1/vmware/waves", s.listVMwareWaves)
 	mux.HandleFunc("GET /api/v1/vmware/waves/{id}", s.getVMwareWave)
 	mux.HandleFunc("POST /api/v1/vmware/waves/{id}/retry", s.retryVMwareWave)
+	mux.HandleFunc("GET /api/v1/vmware/library", s.listVMwareLibrary)
+	mux.HandleFunc("POST /api/v1/vmware/library/import", s.importVMwareLibrary)
+}
+
+// listVMwareLibrary lists the machines in vCenter's content libraries.
+func (s *Server) listVMwareLibrary(w http.ResponseWriter, r *http.Request) {
+	if !s.vmwareStoreAvailable(w) {
+		return
+	}
+	conn := s.vmwareStore.Connection()
+	if !conn.Configured() {
+		s.writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "Set up the VMware connection first."})
+		return
+	}
+	items := []vmware.LibraryItem{}
+	if !conn.ESXi { // a single host has none
+		var err error
+		if items, err = vmware.Libraries(r.Context(), conn); err != nil {
+			s.vmwareError(w, err)
+			return
+		}
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// importVMwareLibrary makes a template (or a machine) out of an item of a content library.
+func (s *Server) importVMwareLibrary(w http.ResponseWriter, r *http.Request) {
+	if !s.vmwareStoreAvailable(w) {
+		return
+	}
+	imp, ok := s.backend.(OVAImporter)
+	tpl, ok2 := s.backend.(interface{ SetTemplate(string, bool) error })
+	if !ok || !ok2 {
+		s.writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "importing appliances is not available"})
+		return
+	}
+	var b struct {
+		Item     string `json:"item"`
+		Pool     string `json:"pool"`
+		Name     string `json:"name"`
+		Template bool   `json:"template"`
+	}
+	if !s.decode(w, r, &b) {
+		return
+	}
+	pool, found := s.findPool(b.Pool)
+	if b.Item == "" || !found {
+		s.writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "choose the item and the storage pool"})
+		return
+	}
+	if err := virt.CheckName("Machine", b.Name); err != nil {
+		s.writeError(w, err)
+		return
+	}
+	conn := s.vmwareStore.Connection()
+	if !conn.Configured() {
+		s.writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "Set up the VMware connection first."})
+		return
+	}
+	s.writeJSON(w, http.StatusAccepted, s.jobs.Start("vmware-import", "Import "+b.Name+" from the content library", func(ctx context.Context, report func(string)) (string, error) {
+		var res virt.CreateResult
+		err := vmware.ReadLibraryItem(ctx, conn, b.Item, report, func(ova io.Reader) (err error) {
+			res, err = imp.ImportOVA(ctx, pool.Name, b.Name, ova, report)
+			return err
+		})
+		if err == nil && b.Template {
+			err = tpl.SetTemplate(res.UUID, true)
+		}
+		if s.live != nil {
+			s.live.Refresh()
+		}
+		return res.UUID, err
+	}))
 }
 
 func (s *Server) vmwareStoreAvailable(w http.ResponseWriter) bool {
@@ -318,6 +393,7 @@ type importVMwareRequest struct {
 	Name       string            `json:"name"`
 	NetworkMap map[string]string `json:"networkMap,omitempty"`
 	VirtioISO  string            `json:"virtioIso,omitempty"`
+	CutoverAt  time.Time         `json:"cutoverAt,omitzero"`
 }
 
 func (s *Server) importVMware(w http.ResponseWriter, r *http.Request) {
@@ -425,6 +501,7 @@ func (s *Server) importVMware(w http.ResponseWriter, r *http.Request) {
 			NetworkMap: body.NetworkMap,
 			Name:       targetName,
 			VirtioISO:  body.VirtioISO,
+			CutoverAt:  body.CutoverAt,
 		}
 		uuid, err := s.vmwareConverter.Convert(ctx, conn, target, opts, report)
 		status := http.StatusOK
@@ -514,6 +591,7 @@ type createWaveRequest struct {
 	Parallel   int               `json:"parallel,omitempty"`
 	NetworkMap map[string]string `json:"networkMap,omitempty"`
 	VirtioISO  string            `json:"virtioIso,omitempty"`
+	CutoverAt  time.Time         `json:"cutoverAt,omitzero"`
 }
 
 func (s *Server) createVMwareWave(w http.ResponseWriter, r *http.Request) {
@@ -547,6 +625,7 @@ func (s *Server) createVMwareWave(w http.ResponseWriter, r *http.Request) {
 		PoolPath:   pool.Path,
 		NetworkMap: body.NetworkMap,
 		VirtioISO:  body.VirtioISO,
+		CutoverAt:  body.CutoverAt,
 	}
 	var conv vmware.OneConverter
 	if realConv, ok := s.vmwarePreflight.(*vmware.Converter); ok {
@@ -635,6 +714,7 @@ type retryWaveRequest struct {
 	Pool       string            `json:"pool,omitempty"`
 	NetworkMap map[string]string `json:"networkMap,omitempty"`
 	VirtioISO  string            `json:"virtioIso,omitempty"`
+	CutoverAt  time.Time         `json:"cutoverAt,omitzero"`
 }
 
 func (s *Server) retryVMwareWave(w http.ResponseWriter, r *http.Request) {
@@ -665,6 +745,7 @@ func (s *Server) retryVMwareWave(w http.ResponseWriter, r *http.Request) {
 		PoolPath:   pool.Path,
 		NetworkMap: body.NetworkMap,
 		VirtioISO:  body.VirtioISO,
+		CutoverAt:  body.CutoverAt,
 	}
 	var conv vmware.OneConverter
 	if realConv, ok := s.vmwarePreflight.(*vmware.Converter); ok {

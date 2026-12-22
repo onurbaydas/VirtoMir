@@ -33,6 +33,11 @@ const SOURCES: Record<ImportKind, ImportableMachine[]> = {
   ovirt: [m('o-01', 'satellite', 'linux', 4, 16, [120], 'ovirtmgmt', { host: 'Default' }), m('o-02', 'crm', 'windows', 4, 16, [150], 'prod', { host: 'Default', uefi: true, notes: [RESCUE] })],
   nutanix: [m('n-01', 'wsus', 'windows', 4, 8, [80, 400], 'vlan10', { host: 'PHX-01' }), m('n-02', 'elk', 'linux', 8, 32, [500], 'vlan10', { host: 'PHX-01', ...running })],
   openstack: [m('s-01', 'runner', 'linux', 2, 4, [20], 'private', { host: 'nova' }), m('s-02', 'web-blue', 'linux', 2, 2, [20], 'private', { host: 'nova' })],
+  incus: [m('default:build-vm', 'build-vm', 'linux', 4, 8, [20], 'incusbr0', { host: 'default', uefi: true }), m('default:git-runner', 'git-runner', 'linux', 2, 2, [20], 'incusbr0', { host: 'default', blocked: 'It is a container; only virtual machines can become one of QEMU/KVM.' })],
+  kubevirt: [m('prod:billing', 'billing', 'linux', 2, 4, [30], 'pod network', { host: 'prod' })],
+  vma: [m('vzdump-qemu-104-2026_12_20-02_00_04.vma.zst', 'zabbix', 'linux', 2, 4, [40], 'vmbr0')],
+  xva: [m('print.xva', 'print', 'windows', 2, 4, [60], 'Pool-wide network associated with eth0', { notes: [RESCUE] })],
+  'hyperv-export': [m('intranet', 'intranet', '', 2, 4, [60], 'Hyper-V', { notes: ['Hyper-V keeps processors, memory and adapters in a format of its own: it gets 2 processors, 4 GiB and one adapter. Change them before the first start.'] })],
   vmx: [m('Dev PC/Dev PC.vmx', 'Dev PC', 'windows', 4, 8, [100], 'nat', { uefi: true })],
   virtualbox: [m('lab/lab.vbox', 'lab', 'linux', 2, 4, [40], 'nat')],
   parallels: [m('Windows 11.pvm', 'Windows 11', 'windows', 4, 8, [256], 'shared', { uefi: true, tpm: true, notes: [TPM] })],
@@ -70,7 +75,9 @@ export function importsDemo(path: string, body: any): { status: number; json?: u
   const kind = body?.kind as ImportKind
   const all = SOURCES[kind]
   if (!all) return fail(422, `VirtoMir does not know the platform "${body?.kind}".`)
-  if (importWay(kind) === 'cloud') {
+  if (importWay(kind) === 'hypervisor') {
+    if (!body.account) return fail(422, 'Choose a hypervisor.')
+  } else if (importWay(kind) === 'cloud') {
     if (cloudOf(body.account)?.kind !== kind) return fail(422, 'Choose a cloud account.')
   } else if (!body.address) return fail(422, 'Fill in the address.')
   if (path === 'inventory') {

@@ -64,16 +64,17 @@
   }
 
   // ---- settings: another host, or the cluster with KubeVirt -------------------------------
-  let form = $state<{ what: 'remote' | 'kubeconfig'; kind: HypervisorKind; name: string; address: string; kubeconfig: string } | null>(null)
+  let form = $state<{ what: 'remote' | 'kubeconfig'; kind: HypervisorKind; name: string; address: string; token: string; kubeconfig: string } | null>(null)
   let saving = $state(false)
   let formError = $state('')
-  const openForm = (what: 'remote' | 'kubeconfig', kind: HypervisorKind = 'xen') => ((formError = ''), (form = { what, kind, name: '', address: '', kubeconfig: '' }))
+  const openForm = (what: 'remote' | 'kubeconfig', kind: HypervisorKind = 'xen') => ((formError = ''), (form = { what, kind, name: '', address: '', token: '', kubeconfig: '' }))
   // The name follows the address: root@xen-01.example.com is xen-01.
-  let remoteName = $derived(form?.name || (form?.address.split('@')[1] ?? '').split(/[.:]/)[0].toLowerCase())
+  let remoteName = $derived(form?.name || (form?.kind === 'incus' ? form.address || 'incus' : (form?.address.split('@')[1] ?? '')).split(/[.:]/)[0].toLowerCase())
   let formProblem = $derived(
     !form ? ''
     : form.what === 'kubeconfig' ? (form.kubeconfig.trim() ? '' : t('Paste the kubeconfig.'))
-    : !/^[^@\s]+@[^@\s]+$/.test(form.address.trim()) ? t('The address looks like root@xen-01.example.com.')
+    : form.kind === 'incus' && !form.token.trim() ? t('Paste the token.')
+    : form.kind !== 'incus' && !/^[^@\s]+@[^@\s]+$/.test(form.address.trim()) ? t('The address looks like root@xen-01.example.com.')
     : !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(remoteName) ? t('The name takes small letters, digits and dashes.') : '',
   )
   async function submit() {
@@ -81,7 +82,7 @@
     saving = true
     formError = ''
     try {
-      if (form.what === 'remote') await hypervisors.addRemote({ kind: form.kind, name: remoteName, address: form.address.trim() })
+      if (form.what === 'remote') await hypervisors.addRemote({ kind: form.kind, name: remoteName, address: form.address.trim(), ...(form.kind === 'incus' ? { token: form.token.trim() } : {}) })
       else await hypervisors.setKubeconfig(form.kubeconfig)
       form = null
       toasts.push({ kind: 'info', title: t('Connected') })
@@ -156,8 +157,8 @@
     {/each}
   {:else}
     <div class="bar">
-      <p class="lead">{t('Those of this host are found by themselves. Xen and bhyve usually run on a host of their own.')}</p>
-      {#if admin}<button class="ui-btn" onclick={() => openForm('remote')}><Plus size={14} /> {t('Add a host over SSH')}</button>{/if}
+      <p class="lead">{t('Those of this host are found by themselves. Xen and bhyve usually run on a host of their own, and Incus may.')}</p>
+      {#if admin}<button class="ui-btn" onclick={() => openForm('remote')}><Plus size={14} /> {t('Add another host')}</button>{/if}
     </div>
     <section class="ui-panel card">
       <table class="t">
@@ -183,7 +184,7 @@
 
 {#if creating}<HypervisorForm from={ready} {all} onclose={() => (creating = false)} oncreated={() => void load()} />{/if}
 
-<Dialog open={!!form} title={form?.what === 'kubeconfig' ? t('Cluster with KubeVirt') : t('Add a host over SSH')} width={520} onclose={() => (form = null)}>
+<Dialog open={!!form} title={form?.what === 'kubeconfig' ? t('Cluster with KubeVirt') : t('Add another host')} width={520} onclose={() => (form = null)}>
   {#if form}
     <form id="hv-host" class="deck-form" onsubmit={(e) => (e.preventDefault(), submit())}>
       {#if form.what === 'kubeconfig'}
@@ -192,8 +193,13 @@
           <span class="hint">{t('With a token or a client certificate inside. VirtoMir keeps it on this host, readable by root only.')}</span></label>
       {:else}
         <label class="ui-field"><span class="label">{t('Hypervisor')}</span><select class="ui-input" bind:value={form.kind}>{#each REMOTE_KINDS as k (k)}<option value={k}>{KIND_NAMES[k]}</option>{/each}</select></label>
-        <label class="ui-field"><span class="label">{t('Address')}</span><input class="ui-input mono" bind:value={form.address} placeholder="root@xen-01.example.com" autocapitalize="off" spellcheck="false" />
-          <span class="hint">{t('This host’s root signs in with its SSH key, so that key has to be in the other host’s authorized_keys, and the host has to be known (ssh-copy-id does both).')}</span></label>
+        {#if form.kind === 'incus'}
+          <label class="ui-field"><span class="label">{t('Token')}</span><textarea class="ui-input mono" rows="4" bind:value={form.token} spellcheck="false"></textarea>
+            <span class="hint">{t('Run this on the other host and paste what it prints:')} <code>incus config trust add virtomir</code>. {t('It must listen on the network:')} <code>incus config set core.https_address :8443</code></span></label>
+          <label class="ui-field"><span class="label">{t('Address')} <span class="muted">{t('(optional)')}</span></span><input class="ui-input mono" bind:value={form.address} placeholder="incus-01.example.com:8443" autocapitalize="off" spellcheck="false" />
+            <span class="hint">{t('The token knows it. Fill it in only when this host reaches the other one at another address.')}</span></label>
+        {:else}<label class="ui-field"><span class="label">{t('Address')}</span><input class="ui-input mono" bind:value={form.address} placeholder="root@xen-01.example.com" autocapitalize="off" spellcheck="false" />
+          <span class="hint">{t('This host’s root signs in with its SSH key, so that key has to be in the other host’s authorized_keys, and the host has to be known (ssh-copy-id does both).')}</span></label>{/if}
         <label class="ui-field"><span class="label">{t('Name')}</span><input class="ui-input mono" value={remoteName} oninput={(e) => form && (form.name = e.currentTarget.value)} autocapitalize="off" spellcheck="false" /></label>
       {/if}
       {#if formError}<div class="ui-error-box">{formError}</div>{/if}

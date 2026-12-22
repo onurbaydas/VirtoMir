@@ -160,7 +160,7 @@
   <section class="ui-panel card">
     <h2><Server size={16} /> {t('Another platform')} <span class="fmt-pill">{t('experimental')}</span></h2>
     <p class="hint">{t('Copies machines with their disks, processors, memory, firmware and network adapters. The originals are only read.')}</p>
-    {#each [{ title: t('Servers and clusters'), kinds: by('ssh', 'signin') }, { title: t('Desktop hypervisors'), kinds: by('folder') }, { title: t('Public clouds'), kinds: by('cloud') }] as g (g.title)}
+    {#each [{ title: t('Servers and clusters'), kinds: by('ssh', 'signin') }, { title: t('Desktop hypervisors'), kinds: by('folder') }, { title: t('Other hypervisors'), kinds: by('hypervisor') }, { title: t('Backups and exports as files'), kinds: by('files') }, { title: t('Public clouds'), kinds: by('cloud') }] as g (g.title)}
       <h3>{g.title}</h3>
       <div class="platforms">
         {#each g.kinds as kind (kind)}<a class="ui-btn sm" href={router.scoped(`/machines/import/${kind}`)} onclick={router.link}>{IMPORT_NAMES[kind]}</a>{/each}

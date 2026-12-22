@@ -39,13 +39,15 @@ var incusCatalogue = []Choice{
 }
 
 type incus struct {
-	socket string
-	look   func(string) (string, error)
-	http   *http.Client
+	id, name string // Incus, or incus@<name>
+	address  string // host:port of a remote one
+	base     string
+	look     func(string) (string, error)
+	http     *http.Client
 }
 
 func newIncus(socket string, look func(string) (string, error)) *incus {
-	return &incus{socket: socket, look: look, http: &http.Client{Transport: &http.Transport{
+	return &incus{id: Incus, name: kindNames[Incus], base: "http://incus", look: look, http: &http.Client{Transport: &http.Transport{
 		MaxIdleConnsPerHost: 4,
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", socket)
@@ -71,7 +73,7 @@ func (h *incus) call(ctx context.Context, method, path string, in, out any) (inc
 		}
 		body = bytes.NewReader(raw)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "http://incus"+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, h.base+path, body)
 	if err != nil {
 		return incusReply{}, err
 	}
@@ -145,14 +147,16 @@ func (h *incus) change(ctx context.Context, method, path string, in any, report 
 }
 
 func (h *incus) Info(ctx context.Context) Info {
-	in := Info{ID: Incus, Kind: Incus, Name: kindNames[Incus], State: "missing", Message: "Incus is not installed (Debian 13, Ubuntu 24.04: apt install incus; Fedora: dnf install incus), or not set up yet."}
+	in := Info{ID: h.id, Kind: Incus, Name: h.name, Address: h.address, State: "missing", Message: "Incus is not installed (Debian 13, Ubuntu 24.04: apt install incus; Fedora: dnf install incus), or not set up yet."}
 	var s struct {
 		Environment struct {
 			Version string `json:"server_version"`
 		} `json:"environment"`
 	}
 	if _, err := h.call(ctx, http.MethodGet, "/1.0", nil, &s); err != nil {
-		if _, lerr := h.look("incus"); lerr == nil {
+		if h.address != "" {
+			in.State, in.Message = "stopped", err.Error()
+		} else if _, lerr := h.look("incus"); lerr == nil {
 			in.State, in.Message = "stopped", "Incus is installed but does not answer (systemctl status incus)."
 		}
 		return in
@@ -187,8 +191,8 @@ type incusInstance struct {
 	} `json:"snapshots"`
 }
 
-func (i incusInstance) machine() Machine {
-	m := Machine{Hypervisor: Incus, ID: i.Project + ":" + i.Name, Name: i.Name, Type: "container", State: "unknown", Group: i.Project, Created: i.Created, Addresses: []string{}}
+func (h *incus) machine(i incusInstance) Machine {
+	m := Machine{Hypervisor: h.id, ID: i.Project + ":" + i.Name, Name: i.Name, Type: "container", State: "unknown", Group: i.Project, Created: i.Created, Addresses: []string{}}
 	if i.Type == "virtual-machine" {
 		m.Type = "vm"
 	}
@@ -282,7 +286,7 @@ func (h *incus) Machines(ctx context.Context) ([]Machine, error) {
 	}
 	out := make([]Machine, len(is))
 	for i, in := range is {
-		out[i] = in.machine()
+		out[i] = h.machine(in)
 	}
 	return out, nil
 }
@@ -311,7 +315,7 @@ func (h *incus) Machine(ctx context.Context, id string) (Detail, error) {
 	if err != nil {
 		return Detail{}, err
 	}
-	m := in.machine()
+	m := h.machine(in)
 	d := Detail{Machine: m, Disks: []Disk{}, NICs: []NIC{}, Snapshots: []Snapshot{}, Actions: actionsFor(m.State, true),
 		Console: m.State == "running", CanSnapshot: true}
 	for _, name := range sortedKeys(in.Devices) {
@@ -394,6 +398,22 @@ func (h *incus) Options(ctx context.Context) (Options, error) {
 	for _, p := range pools {
 		o.Storages = append(o.Storages, Choice{Value: p.Name, Label: p.Name + " (" + p.Driver + ")"})
 	}
+	var projects []struct{ Name string }
+	if _, err := h.call(ctx, http.MethodGet, "/1.0/projects?recursion=1", nil, &projects); err != nil {
+		return o, err
+	}
+	for _, p := range projects {
+		o.Groups = append(o.Groups, Choice{Value: p.Name, Label: p.Name})
+	}
+	slices.SortStableFunc(o.Groups, func(a, b Choice) int { // the default one first
+		if (a.Value == "default") != (b.Value == "default") {
+			if a.Value == "default" {
+				return -1
+			}
+			return 1
+		}
+		return 0
+	})
 	if len(o.Storages) == 0 || len(o.Networks) == 0 {
 		o.Missing = "Incus has no storage pool or network yet"
 		o.Download = "Set Incus up with its defaults (a storage pool and a NAT network)"
@@ -432,6 +452,9 @@ func (h *incus) Create(ctx context.Context, s Spec, report func(string)) (string
 	if _, err := h.call(ctx, http.MethodGet, "/1.0/resources", nil, &res); err != nil {
 		return "", err
 	}
+	if s.Group == "" {
+		s.Group = "default"
+	}
 	if err := s.check(o, res.CPU.Total, res.Memory.Total>>20); err != nil {
 		return "", err
 	}
@@ -463,10 +486,10 @@ func (h *incus) Create(ctx context.Context, s Spec, report func(string)) (string
 	report("Creating " + s.Name + "…")
 	body := map[string]any{"name": s.Name, "type": typ, "source": source, "profiles": []string{}, "config": config,
 		"devices": map[string]any{"root": root, "eth0": map[string]string{"type": "nic", "network": s.Network}}}
-	if err := h.change(ctx, http.MethodPost, "/1.0/instances?project=default", body, report); err != nil {
+	if err := h.change(ctx, http.MethodPost, "/1.0/instances?project="+url.QueryEscape(s.Group), body, report); err != nil {
 		return "", err
 	}
-	id := "default:" + s.Name
+	id := s.Group + ":" + s.Name
 	if s.Start {
 		report("Starting it…")
 		if err := h.Action(ctx, id, "start"); err != nil {
@@ -553,7 +576,7 @@ func (h *incus) Console(ctx context.Context, id string) (engines.Terminal, error
 		return nil, err
 	}
 	dial := func(fd string) (*websocket.Conn, error) {
-		ws, _, err := websocket.Dial(ctx, "http://incus"+r.Operation+"/websocket?secret="+url.QueryEscape(op.Metadata.Fds[fd]), &websocket.DialOptions{HTTPClient: h.http})
+		ws, _, err := websocket.Dial(ctx, h.base+r.Operation+"/websocket?secret="+url.QueryEscape(op.Metadata.Fds[fd]), &websocket.DialOptions{HTTPClient: h.http})
 		if err != nil {
 			return nil, fmt.Errorf("open the console: %w", err)
 		}

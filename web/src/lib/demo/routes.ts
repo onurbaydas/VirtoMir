@@ -31,7 +31,7 @@ import type { BMHost } from '../baremetal'
 import { containersDemo, engineInstalled, enginesDemo, enginesOf } from './containers'
 import { archivesDemo } from './archives'
 import { cloudOf, cloudsDemo, importsDemo } from './imports'
-import { hypervisorsDemo, hypervisorsOf } from './hypervisors'
+import { copyToHvDemo, hypervisorsDemo, hypervisorsOf } from './hypervisors'
 import * as w from './world'
 
 export interface Reply {
@@ -698,6 +698,10 @@ let demoConnection: VMwareConnection = {
   insecure: true,
 }
 
+const demoLibrary: import('../api').VMwareLibraryItem[] = [
+  { id: 'lib-1', name: 'ubuntu-24.04-golden', library: 'Company images', sizeBytes: 3.2 * 1024 ** 3 },
+  { id: 'lib-2', name: 'win2022-base', library: 'Company images', sizeBytes: 11 * 1024 ** 3, blocked: 'It is a VM template: import it from the list of machines.' },
+]
 const demoInventory: VMwareInventory = {
   datacenters: [{ name: 'Datacenter-Frankfurt' }, { name: 'Datacenter-Dublin' }],
   hosts: [
@@ -740,6 +744,32 @@ const demoInventory: VMwareInventory = {
       guestOs: 'Red Hat Enterprise Linux 9 (64-bit)',
       disks: [{ datastore: 'datastore2', capacityBytes: 100 * 1024 ** 3 }],
       nics: [{ network: 'prod-web', mac: '00:50:56:01:01:03' }],
+    },
+    {
+      id: 'vm-105',
+      name: 'legacy-erp',
+      datacenter: 'Datacenter-Frankfurt',
+      host: 'esx-fra-01.corp',
+      powerState: 'on',
+      vcpus: 4,
+      memoryMiB: 8192,
+      guestOs: 'Microsoft Windows Server 2016 (64-bit)',
+      disks: [{ datastore: 'datastore2', capacityBytes: 80 * 1024 ** 3 }],
+      nics: [{ network: 'prod-web', mac: '00:50:56:01:01:05' }],
+      whyOff: 'it has snapshots, which change tracking cannot start with (delete them to migrate it while it runs)',
+    },
+    {
+      id: 'vm-106',
+      name: 'tpl-debian-12',
+      datacenter: 'Datacenter-Frankfurt',
+      host: 'esx-fra-01.corp',
+      powerState: 'off',
+      template: true,
+      vcpus: 2,
+      memoryMiB: 2048,
+      guestOs: 'Debian GNU/Linux 12 (64-bit)',
+      disks: [{ datastore: 'datastore1', capacityBytes: 10 * 1024 ** 3 }],
+      nics: [{ network: 'prod-web', mac: '00:50:56:01:01:06' }],
     },
     {
       id: 'vm-104',
@@ -1733,6 +1763,12 @@ export function handle(method: string, url: URL, body: any): Reply {
     if (!to) return json({ error: 'Choose a cloud account.' }, 422)
     return json(job('copy', `Copy ${from.name} to ${to.name}`, 6000, () => `Image ${from.name}-20261222`), 202)
   }
+  if (parts[0] === 'domains' && parts[2] === 'copy-to-hypervisor') {
+    const from = w.machines.find((x) => x.uuid === parts[1])
+    if (!from) return notFound()
+    const a = copyToHvDemo(hypervisorsOf(host.id, host.id === w.SELF.id), from, body)
+    return a.job ? json(job('copy', a.job.title, a.job.ms, a.job.run), a.status) : json(a.json, a.status)
+  }
   if (parts[0] === 'hypervisors') {
     const a = hypervisorsDemo(hypervisorsOf(host.id, host.id === w.SELF.id), method, parts.slice(1), body, { memoryMiB: Math.floor((host.info.memoryKiB ?? 0) / 1024), cpus: host.info.cpus ?? 0 })
     if (!a) return notFound()
@@ -2346,7 +2382,7 @@ export function handle(method: string, url: URL, body: any): Reply {
           iss.push(`VM "${id}" not found in VMware inventory`)
         } else {
           if (vm.powerState === 'on') {
-            iss.push('Machine is powered on; shut down before migrating.')
+            if (vm.whyOff) iss.push(`${vm.name} runs in VMware, and ${vm.whyOff}. Shut it down there first.`)
           }
           if (id === 'vm-104') {
             iss.push('Warning: Windows guest detected without custom VirtIO ISO; virt-v2v will attempt automatic driver injection.')
@@ -2410,6 +2446,17 @@ export function handle(method: string, url: URL, body: any): Reply {
         return wave.id
       })
       return json(j, 202)
+    }
+    case 'GET /api/v1/vmware/library':
+      return json({ items: demoLibrary })
+    case 'POST /api/v1/vmware/library/import': {
+      const item = demoLibrary.find((i) => i.id === body?.item)
+      if (!item || !w.pools.some((p) => p.name === body?.pool)) return json({ error: 'choose the item and the storage pool' }, 422)
+      return json(job('vmware-import', `Import ${body.name} from the content library`, 4000, () => {
+        const m = addMachine(host.id, { name: body.name })
+        if (body.template) m.template = true
+        return m.uuid
+      }), 202)
     }
     case 'GET /api/v1/vmware/waves':
       return json({ waves: demoWaves })

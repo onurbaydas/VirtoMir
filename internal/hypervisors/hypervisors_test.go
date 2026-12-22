@@ -59,7 +59,7 @@ func TestRemotes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, r := range []Remote{{Incus, "a", "root@h"}, {Xen, "A b", "root@h"}, {Xen, "a", "-oProxyCommand=x@h"}, {Xen, "a", "root@h;id"}, {Xen, "a", "h"}} {
+	for _, r := range []Remote{{Kind: Incus, Name: "a", Address: "root@h"}, {Kind: Xen, Name: "A b", Address: "root@h"}, {Kind: Xen, Name: "a", Address: "-oProxyCommand=x@h"}, {Kind: Xen, Name: "a", Address: "root@h;id"}, {Kind: Xen, Name: "a", Address: "h"}} {
 		if _, err := m.AddRemote(t.Context(), r); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%+v: %v", r, err)
 		}

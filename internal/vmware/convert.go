@@ -25,6 +25,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/onurbaydas/virtomir/internal/virt"
 	"libvirt.org/go/libvirtxml"
@@ -44,6 +45,7 @@ type Converter struct {
 	client *virt.Client
 	exec   Exec
 	look   LookPath
+	open   func(context.Context, Connection, VM) (source, func(), error) // nil: vSphere
 }
 
 // NewConverter migrates with the real virt-v2v and defines through client.
@@ -72,12 +74,19 @@ func (s *Converter) Preflight(ctx context.Context, c Connection, vm VM, poolFree
 	} else if _, err := s.exec(ctx, nil, []string{"--version"}, nil); err != nil {
 		iss = append(iss, "virt-v2v is installed but does not run: "+firstLine(err.Error(), err.Error()))
 	}
-	if vm.PowerState != "off" {
-		iss = append(iss, fmt.Sprintf("%s is %s in VMware. Shut it down there first — warm or snapshot migration is not offered.", vm.Name, vm.PowerState))
+	warm := vm.PowerState == "on" && vm.WhyOff == ""
+	switch {
+	case vm.PowerState == "on" && !warm:
+		iss = append(iss, fmt.Sprintf("%s runs in VMware, and %s. Shut it down there first.", vm.Name, vm.WhyOff))
+	case vm.PowerState != "off" && !warm:
+		iss = append(iss, fmt.Sprintf("%s is %s in VMware. Shut it down there first.", vm.Name, vm.PowerState))
 	}
 	var need uint64
 	for _, d := range vm.Disks {
 		need += d.CapacityBytes
+	}
+	if warm || vm.Template { // copied first, then converted from the copy
+		need *= 2
 	}
 	if len(vm.Disks) == 0 {
 		iss = append(iss, fmt.Sprintf("%s has no disks to migrate.", vm.Name))
@@ -103,6 +112,9 @@ type ConvertOpts struct {
 	// VirtioISO is a directory or ISO with Windows virtio drivers (--inject-drivers);
 	// virt-v2v injects the drivers it finds itself when it is empty.
 	VirtioISO string `json:"virtioIso,omitempty"`
+	// CutoverAt is when a machine that is copied while it runs is shut down in VMware and
+	// taken over; the zero time means as soon as little is left to copy.
+	CutoverAt time.Time `json:"cutoverAt,omitzero"`
 }
 
 // Convert migrates one VMware machine with virt-v2v and adopts the result: the disks
@@ -132,10 +144,6 @@ func (s *Converter) Convert(ctx context.Context, c Connection, vm VM, opts Conve
 	if report == nil {
 		report = func(string) {}
 	}
-	ic, err := inputURL(c, vm)
-	if err != nil {
-		return "", err
-	}
 	if s.client != nil { // a taken name should fail now, not after hours of copying
 		if doms, err := s.client.ListDomains(); err == nil {
 			for _, d := range doms {
@@ -144,6 +152,14 @@ func (s *Converter) Convert(ctx context.Context, c Connection, vm VM, opts Conve
 				}
 			}
 		}
+	}
+
+	if vm.Template || (vm.PowerState == "on" && vm.WhyOff == "") {
+		return s.convertCopy(ctx, c, vm, opts, report)
+	}
+	ic, err := inputURL(c, vm)
+	if err != nil {
+		return "", err
 	}
 
 	// The password reaches virt-v2v through a file CreateTemp makes with 0600, which is
@@ -162,6 +178,11 @@ func (s *Converter) Convert(ctx context.Context, c Connection, vm VM, opts Conve
 		return "", err
 	}
 
+	return s.runV2V(ctx, []string{"-ic", ic, "--password-file", pwFile, vm.Name}, c.Password, vm, opts, report)
+}
+
+// runV2V runs virt-v2v with the options that name its source, and adopts what it made.
+func (s *Converter) runV2V(ctx context.Context, source []string, password string, vm VM, opts ConvertOpts, report func(string)) (string, error) {
 	before := dirFiles(opts.PoolPath)
 	var disks []string
 	xmlName := vm.Name + ".xml"
@@ -172,20 +193,19 @@ func (s *Converter) Convert(ctx context.Context, c Connection, vm VM, opts Conve
 		s.refreshPool(opts.PoolPath)
 	}
 
-	args := []string{
-		"-ic", ic,
-		"--password-file", pwFile,
+	args := slices.Clone(source[:len(source)-1])
+	args = append(args,
 		"-o", "local", // local output: VirtoMir keeps full control of the definition
 		"-os", opts.PoolPath,
 		"--machine-readable",
-	}
+	)
 	for _, src := range slices.Sorted(maps.Keys(opts.NetworkMap)) {
 		args = append(args, "--network", src+":"+opts.NetworkMap[src])
 	}
 	if opts.VirtioISO != "" {
 		args = append(args, "--inject-drivers", opts.VirtioISO)
 	}
-	args = append(args, vm.Name) // the guest by name (virt-v2v 2.x positional syntax)
+	args = append(args, source[len(source)-1]) // the guest (virt-v2v 2.x positional syntax)
 
 	report("Converting " + vm.Name + " from VMware…")
 	if opts.VirtioISO == "" && looksWindows(vm.GuestOS) {
@@ -195,20 +215,20 @@ func (s *Converter) Convert(ctx context.Context, c Connection, vm VM, opts Conve
 	p := &v2vProgress{report: report}
 	if _, err := s.exec(ctx, nil, args, p.line); err != nil {
 		cleanup()
-		return "", redact(v2vClassify(err), c.Password)
+		return "", redact(v2vClassify(err), password)
 	}
 
 	doc, written, err := findDefinition(opts.PoolPath, before, vm.Name)
 	if err != nil {
 		cleanup()
-		return "", redact(err, c.Password)
+		return "", redact(err, password)
 	}
 	xmlName = written
 
 	out, disks, err := prepareDefinition(doc, opts.PoolPath, opts.Name)
 	if err != nil {
 		cleanup()
-		return "", redact(err, c.Password)
+		return "", redact(err, password)
 	}
 
 	if s.client == nil {

@@ -18,12 +18,12 @@ func init() {
 func importConnection() map[string]any {
 	str := map[string]any{"type": "string"}
 	return map[string]any{
-		"kind":     map[string]any{"type": "string", "enum": []string{"proxmox", "xen", "hyperv", "libvirt", "ovirt", "nutanix", "openstack", "vmx", "virtualbox", "parallels", "utm", "aws", "azure", "gcp", "oci"}},
-		"address":  map[string]any{"type": "string", "description": "proxmox, hyperv, libvirt: user@host[:port], over SSH with root's key; xen, ovirt, nutanix: host[:port]; openstack: the auth_url; vmx, virtualbox, parallels, utm: a folder on this host; empty for the clouds"},
+		"kind":     map[string]any{"type": "string", "enum": []string{"proxmox", "xen", "hyperv", "libvirt", "ovirt", "nutanix", "openstack", "vmx", "virtualbox", "parallels", "utm", "vma", "xva", "hyperv-export", "incus", "kubevirt", "aws", "azure", "gcp", "oci"}},
+		"address":  map[string]any{"type": "string", "description": "proxmox, hyperv, libvirt: user@host[:port], over SSH with root's key; xen, ovirt, nutanix: host[:port]; openstack: the auth_url; vmx, virtualbox, parallels, utm, vma, xva, hyperv-export: a folder on this host; empty for the others"},
 		"username": str, "password": map[string]any{"type": "string", "description": "xen, ovirt, nutanix, openstack (the secret of an application credential); not kept"},
 		"fingerprint": map[string]any{"type": "string", "description": "of certificates no authority signed, separated by commas"},
 		"region":      map[string]any{"type": "string", "description": "openstack, when the cloud has several"},
-		"account":     map[string]any{"type": "string", "description": "aws, azure, gcp, oci: the name of a saved account"},
+		"account":     map[string]any{"type": "string", "description": "aws, azure, gcp, oci: the name of a saved account; incus, kubevirt: the hypervisor's id"},
 	}
 }
 
@@ -35,6 +35,11 @@ func importsBody(p string) (map[string]any, bool) {
 		return schemaRef("CloudAccount"), true
 	case "/api/v1/domains/{uuid}/copy-to-cloud":
 		return map[string]any{"type": "object", "properties": map[string]any{"account": str}}, true
+	case "/api/v1/domains/{uuid}/copy-to-hypervisor":
+		return map[string]any{"type": "object", "properties": map[string]any{"hypervisor": str, "name": str, "network": str, "storage": str,
+			"group": map[string]any{"type": "string", "description": "Incus project or Kubernetes namespace"}}}, true
+	case "/api/v1/vmware/library/import":
+		return map[string]any{"type": "object", "properties": map[string]any{"item": str, "pool": str, "name": str, "template": map[string]any{"type": "boolean"}}}, true
 	case "/api/v1/imports/inventory":
 	case "/api/v1/imports/machines":
 		props["machine"] = map[string]any{"type": "string", "description": "its id in the inventory"}

@@ -74,10 +74,12 @@ type Connection struct {
 	Username string `json:"username,omitempty"`
 	Password string `json:"password,omitempty"`
 	Region   string `json:"region,omitempty"` // OpenStack, when the cloud has several
-	// Account is the name of a public cloud account saved on this host; the caller puts it in Cloud.
-	Account     string `json:"account,omitempty"`
-	Cloud       *Cloud `json:"-"`
-	Fingerprint string `json:"fingerprint,omitempty"`
+	// Account is the name of a public cloud account saved on this host, or the ID of another
+	// hypervisor of it; the caller puts what it stands for in Cloud or Foreign.
+	Account     string  `json:"account,omitempty"`
+	Cloud       *Cloud  `json:"-"`
+	Foreign     Foreign `json:"-"`
+	Fingerprint string  `json:"fingerprint,omitempty"`
 }
 
 // Machine is one that can be brought over.
@@ -150,7 +152,7 @@ func open(ctx context.Context, c Connection) (source, error) {
 		return &hyperV{address: c.Address, run: run}, nil
 	case Xen:
 		return dialXAPI(ctx, c)
-	case VMX, VBox, PVM, UTM:
+	case VMX, VBox, PVM, UTM, VMA, XVA, HyperVFile:
 		return openVMX(c.Address)
 	case KVM:
 		return openLibvirt(c.Address, run)
@@ -160,6 +162,9 @@ func open(ctx context.Context, c Connection) (source, error) {
 		return dialNutanix(ctx, c)
 	case OpenStack:
 		return dialOpenStack(ctx, c)
+	}
+	if c.Foreign != nil && (c.Kind == Incus || c.Kind == KubeVirt) {
+		return foreign{c.Foreign}, nil
 	}
 	if c.Cloud != nil && c.Cloud.Kind == c.Kind {
 		return c.Cloud.open()

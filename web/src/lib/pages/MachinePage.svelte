@@ -33,7 +33,9 @@
   import ConfirmButton from '../components/ConfirmButton.svelte'
   import Dialog from '../components/Dialog.svelte'
   import ArchiveDialogs, { type ArchiveDialog } from '../components/ArchiveDialogs.svelte'
+  import CopyToHypervisor from '../components/CopyToHypervisor.svelte'
   import FileDown from '@lucide/svelte/icons/file-down'
+  import Boxes from '@lucide/svelte/icons/boxes'
   import CloudUpload from '@lucide/svelte/icons/cloud-upload'
   import Send from '@lucide/svelte/icons/send'
   import ManageDialogs, { type ManageDialog } from '../components/ManageDialogs.svelte'
@@ -146,6 +148,7 @@
   })
 
   let archiveDlg = $state<ArchiveDialog>(null)
+  let toHypervisor = $state(false)
   let manageItems = $derived.by((): MenuItem[] => {
     if (!detail) return []
     const admin = session.why('admin') || undefined
@@ -160,6 +163,7 @@
         { label: t('Export…'), icon: FileDown, run: () => (archiveDlg = 'export'), disabled: admin },
         { label: t('Copy to another VirtoMir…'), icon: Send, run: () => (archiveDlg = 'copy'), disabled: admin },
         { label: t('Copy to a cloud…'), icon: CloudUpload, run: () => (archiveDlg = 'cloud'), disabled: admin },
+        { label: t('Copy to another hypervisor…'), icon: Boxes, run: () => (toHypervisor = true), disabled: admin },
         dom?.template
           ? { label: t('Turn into a normal machine'), icon: LayoutTemplate, run: () => void setTemplate(false), disabled: admin }
           : { label: t('Make template…'), icon: LayoutTemplate, run: () => (dlg = 'template'), disabled: admin },
@@ -701,6 +705,7 @@
     </div>
   {/if}
 
+  {#if toHypervisor}<CopyToHypervisor {uuid} name={detail.name} {active} disks={disks.length} onclose={() => (toHypervisor = false)} />{/if}
   <ArchiveDialogs which={archiveDlg} {uuid} name={detail.name} {active} onclose={() => (archiveDlg = null)} />
   <ManageDialogs which={dlg} {detail} drive={mediaDrive} {active} onclose={() => (dlg = null)} onchange={load} />
 

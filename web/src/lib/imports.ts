@@ -5,17 +5,17 @@ import { api, scoped, sendFile, type Job } from './api'
 import { list } from './reply'
 
 export type CloudKind = 'aws' | 'azure' | 'gcp' | 'oci'
-export type ImportKind = 'proxmox' | 'xen' | 'hyperv' | 'libvirt' | 'ovirt' | 'nutanix' | 'openstack' | 'vmx' | 'virtualbox' | 'parallels' | 'utm' | CloudKind
+export type ImportKind = 'proxmox' | 'xen' | 'hyperv' | 'libvirt' | 'ovirt' | 'nutanix' | 'openstack' | 'incus' | 'kubevirt' | 'vmx' | 'virtualbox' | 'parallels' | 'utm' | 'vma' | 'xva' | 'hyperv-export' | CloudKind
 export const CLOUD_NAMES: Record<CloudKind, string> = { aws: 'Amazon Web Services', azure: 'Microsoft Azure', gcp: 'Google Cloud', oci: 'Oracle Cloud' }
 export const IMPORT_NAMES: Record<ImportKind, string> = {
-  proxmox: 'Proxmox VE', xen: 'XCP-ng / XenServer', hyperv: 'Hyper-V', libvirt: 'KVM / libvirt', ovirt: 'oVirt / RHV / OLVM', nutanix: 'Nutanix AHV', openstack: 'OpenStack',
-  vmx: 'VMware Workstation / Fusion', virtualbox: 'VirtualBox', parallels: 'Parallels Desktop', utm: 'UTM', ...CLOUD_NAMES,
+  proxmox: 'Proxmox VE', xen: 'XCP-ng / XenServer', hyperv: 'Hyper-V', libvirt: 'KVM / libvirt', ovirt: 'oVirt / RHV / OLVM', nutanix: 'Nutanix AHV', openstack: 'OpenStack', incus: 'Incus', kubevirt: 'KubeVirt / OpenShift / Harvester',
+  vmx: 'VMware Workstation / Fusion', virtualbox: 'VirtualBox', parallels: 'Parallels Desktop', utm: 'UTM', vma: 'Proxmox backup (.vma)', xva: 'XenServer export (.xva)', 'hyperv-export': 'Hyper-V export', ...CLOUD_NAMES,
 }
 
 /** How a source is reached. */
-export type ImportWay = 'ssh' | 'signin' | 'folder' | 'cloud'
+export type ImportWay = 'ssh' | 'signin' | 'folder' | 'files' | 'hypervisor' | 'cloud'
 export const importWay = (k: ImportKind): ImportWay =>
-  k in CLOUD_NAMES ? 'cloud' : k === 'proxmox' || k === 'hyperv' || k === 'libvirt' ? 'ssh' : k === 'vmx' || k === 'virtualbox' || k === 'parallels' || k === 'utm' ? 'folder' : 'signin'
+  k in CLOUD_NAMES ? 'cloud' : k === 'proxmox' || k === 'hyperv' || k === 'libvirt' ? 'ssh' : k === 'vmx' || k === 'virtualbox' || k === 'parallels' || k === 'utm' ? 'folder' : k === 'vma' || k === 'xva' || k === 'hyperv-export' ? 'files' : k === 'incus' || k === 'kubevirt' ? 'hypervisor' : 'signin'
 export const isImportKind = (k: string): k is ImportKind => Object.hasOwn(IMPORT_NAMES, k)
 
 /** A public cloud account saved on the host; its secret comes back masked. */
@@ -42,7 +42,7 @@ export interface ImportConnection {
   password?: string
   /** OpenStack, when the cloud has several. */
   region?: string
-  /** A saved cloud account, instead of an address. */
+  /** A saved cloud account or a hypervisor's ID, instead of an address. */
   account?: string
   fingerprint?: string
 }
