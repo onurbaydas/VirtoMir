@@ -507,6 +507,12 @@ func (s *Server) peerIdentity(r *http.Request) (id auth.Identity, isPeer, ok boo
 	if err := json.Unmarshal([]byte(`"`+r.Header.Get(cluster.HeaderRole)+`"`), &id.Role); err != nil {
 		id.Role = auth.NoAccess
 	}
+	if sc := r.Header.Get(cluster.HeaderScope); sc != "" {
+		if err := json.Unmarshal([]byte(sc), &id.Scope); err != nil || id.Scope == nil {
+			return id, true, false
+		}
+		id.Role = min(id.Role, auth.Member)
+	}
 	return id, true, true
 }
 
@@ -537,6 +543,11 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, n cluster.Node,
 			h.Set(cluster.HeaderUser, id.Name)
 			h.Set(cluster.HeaderRole, id.Role.String())
 			h.Set(cluster.HeaderVia, s.hostName)
+			h.Del(cluster.HeaderScope)
+			if id.Scope != nil {
+				sc, _ := json.Marshal(id.Scope)
+				h.Set(cluster.HeaderScope, string(sc))
+			}
 			if id.Token != "" {
 				h.Set(cluster.HeaderToken, id.Token)
 			} else {

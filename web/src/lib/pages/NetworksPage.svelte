@@ -2,8 +2,12 @@
   import { allFailed, list } from '../reply'
   import { t } from '../i18n.svelte'
   import ObjectXmlDialog from '../components/ObjectXmlDialog.svelte'
+  import KeyRound from '@lucide/svelte/icons/key-round'
+  import PermissionsPanel from '../components/PermissionsPanel.svelte'
   import FileCode from '@lucide/svelte/icons/file-code'
   let xmlNet = $state<string | null>(null)
+  /** Whose permissions are shown. */
+  let permNet = $state('')
   import { session } from '../session.svelte'
   import Network from '@lucide/svelte/icons/network'
   import Plus from '@lucide/svelte/icons/plus'
@@ -384,6 +388,7 @@
               </label>
               <span class="spacer"></span>
               <button class="ui-btn sm ghost" onclick={() => (xmlNet = n.name)}><FileCode size={14} /> {t('XML')}</button>
+              {#if session.can('admin')}<button class="ui-btn sm ghost" onclick={() => (permNet = n.name)}><KeyRound size={14} /> {t('Permissions')}</button>{/if}
               {#if n.active}
                 <ConfirmButton
                   label={t('Stop')}
@@ -647,6 +652,10 @@
     <button class="ui-btn ghost" onclick={() => (dlg = false)}>{t('Cancel')}</button>
     <button class="ui-btn primary" form="net-form" disabled={busy || noIP || subnetBad}>{busy ? t('Creating…') : t('Create network')}</button>
   {/snippet}
+</Dialog>
+
+<Dialog open={!!permNet} title={permNet} width={820} onclose={() => (permNet = '')}>
+  {#if permNet}<PermissionsPanel object={{ kind: 'network', id: permNet, name: permNet }} />{/if}
 </Dialog>
 
 <style>

@@ -25,6 +25,9 @@ const (
 	HeaderUser  = "X-VirtoMir-User"
 	HeaderRole  = "X-VirtoMir-Role"
 	HeaderToken = "X-VirtoMir-Token"
+	// HeaderScope carries the scope of a token (JSON). A member that does not know it still
+	// sees the role "member", which may do nothing by itself.
+	HeaderScope = "X-VirtoMir-Scope"
 	HeaderVia   = "X-VirtoMir-Via"
 	// AuthScheme prefixes the peer credential "<node id>.<key>".
 	AuthScheme = "VirtoMirPeer "

@@ -8,6 +8,8 @@
   import { formatKiB } from '../format'
   import { toasts } from '../toast.svelte'
   import Dialog from '../components/Dialog.svelte'
+  import PermissionsPanel from '../components/PermissionsPanel.svelte'
+  import KeyRound from '@lucide/svelte/icons/key-round'
   import ConfirmButton from '../components/ConfirmButton.svelte'
   import FolderKanban from '@lucide/svelte/icons/folder-kanban'
   import Plus from '@lucide/svelte/icons/plus'
@@ -28,6 +30,7 @@
   /** The project being edited; id '' = creating a new one (never null while the dialog is open). */
   let editing = $state<Project>(blank())
   let busy = $state(false)
+  let permOf = $state<Project | null>(null)
   let error = $state('')
 
   async function load() {
@@ -178,6 +181,7 @@
           {/each}
           <div role="cell" class="actions">
             <button class="ui-btn sm" title={t('Edit {name}', { name: r.p.name })} onclick={() => openEdit(r.p)}><Pencil size={14} /> {t('Edit')}</button>
+            <button class="ui-btn sm" onclick={() => (permOf = r.p)}><KeyRound size={14} /> {t('Permissions')}</button>
             <ConfirmButton label={t('Delete')} confirm={t('Delete {name}?', { name: r.p.name })} icon={Trash} failure={t('Could not delete {name}', { name: r.p.name })} run={() => remove(r.p)} />
           </div>
         </div>
@@ -263,6 +267,9 @@
     </div>
   {/if}
   </Dialog>
+  <Dialog open={!!permOf} title={permOf?.name ?? ''} width={820} onclose={() => (permOf = null)}>
+    {#if permOf}<PermissionsPanel object={{ kind: 'project', id: permOf.id, name: permOf.name }} />{/if}
+  </Dialog>
 {/if}
 
 <style>
@@ -306,7 +313,7 @@
   .colhead,
   .row {
     display: grid;
-    grid-template-columns: minmax(160px, 1.4fr) minmax(140px, 1.2fr) repeat(4, minmax(90px, 0.8fr)) 160px;
+    grid-template-columns: minmax(160px, 1.4fr) minmax(140px, 1.2fr) repeat(4, minmax(80px, 0.7fr)) 280px;
     gap: 12px;
     align-items: center;
   }

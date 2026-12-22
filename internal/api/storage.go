@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/onurbaydas/virtomir/internal/perm"
 	"github.com/onurbaydas/virtomir/internal/storconn"
 	"github.com/onurbaydas/virtomir/internal/virt"
 	"github.com/onurbaydas/virtomir/internal/zfsrep"
@@ -44,9 +45,11 @@ func (s *Server) listPools(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, err)
 		return
 	}
-	out := make([]poolView, len(pools))
-	for i, p := range pools {
-		out[i] = poolView{Pool: p, Origin: s.poolOrigin(r.Context(), p)}
+	out, id := make([]poolView, 0, len(pools)), identity(r)
+	for _, p := range pools {
+		if s.sees(id, perm.Pool, p.Name) {
+			out = append(out, poolView{Pool: p, Origin: s.poolOrigin(r.Context(), p)})
+		}
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"pools": out})
 }

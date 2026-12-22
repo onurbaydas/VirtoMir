@@ -15,6 +15,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/activity"
 	"github.com/onurbaydas/virtomir/internal/auth"
 	"github.com/onurbaydas/virtomir/internal/cluster"
+	"github.com/onurbaydas/virtomir/internal/perm"
 	"github.com/onurbaydas/virtomir/internal/project"
 )
 
@@ -33,16 +34,22 @@ func identity(r *http.Request) auth.Identity {
 
 // RoleOfWithProjects builds a roleOf function that falls back to auth.Member if the normal
 // role is NoAccess and the user belongs to at least one project.
-func RoleOfWithProjects(normal func(string) auth.Role, pj *project.Store, groupsOf func(string) []string) func(string) auth.Role {
+func RoleOfWithProjects(normal func(string) auth.Role, pj *project.Store, perms *perm.Store, groupsOf func(string) []string) func(string) auth.Role {
 	return func(user string) auth.Role {
 		var r auth.Role
 		if normal != nil {
 			r = normal(user)
 		}
-		if r == auth.NoAccess && pj != nil {
+		if r == auth.NoAccess && (pj != nil || perms != nil) {
 			var groups []string
 			if groupsOf != nil {
 				groups = groupsOf(user)
+			}
+			if hasGrants(perms, user, groups) {
+				return auth.Member
+			}
+			if pj == nil {
+				return r
 			}
 			if len(pj.ProjectsFor(user, groups)) > 0 {
 				return auth.Member
@@ -58,11 +65,18 @@ func RoleOfWithProjects(normal func(string) auth.Role, pj *project.Store, groups
 	}
 }
 
+func hasGrants(perms *perm.Store, user string, groups []string) bool {
+	return perms != nil && len(perm.For(perms.List(), user, groups)) > 0
+}
+
 // ExternalRoleFallback returns a roleFallback func for LDAP/OIDC external auth.
 // When an external user or their directory groups belong to at least one project,
 // they are granted auth.Member role. pj is a concrete *project.Store (safe when nil).
-func ExternalRoleFallback(pj *project.Store) func(user string, groups []string) auth.Role {
+func ExternalRoleFallback(pj *project.Store, perms *perm.Store) func(user string, groups []string) auth.Role {
 	return func(user string, groups []string) auth.Role {
+		if hasGrants(perms, user, groups) {
+			return auth.Member
+		}
 		if pj == nil {
 			return auth.NoAccess
 		}
@@ -132,7 +146,8 @@ func requiredRole(method, path string) auth.Role {
 	case path == "/api/v1/activity/verify", path == "/api/v1/compliance/checks/run":
 		return auth.Operator
 	case strings.HasPrefix(path, "/api/v1/activity"), path == "/api/v1/signin-config", path == "/api/v1/quotas",
-		path == "/api/v1/heartbeat", // the address is the check's key
+		strings.HasPrefix(path, "/api/v1/permissions"), // who may do what
+		path == "/api/v1/heartbeat",                    // the address is the check's key
 		strings.HasPrefix(path, "/api/v1/twofactor/"),
 		path == "/api/v1/host/capture", // other people's network traffic
 		strings.HasPrefix(path, "/api/v1/vmware"),
@@ -284,7 +299,8 @@ func (s *Server) guard(next http.Handler) http.Handler {
 		// ADR-0060: on machine-scoped routes the effective role is the global one raised to
 		// the caller's role in the machine's project. selfService keeps using the global
 		// role, so quotas behave exactly as before.
-		if s.effectiveRole(id, path) < need && !s.selfService(id, r.Method, path) && !s.memberAllowed(id, r.Method, path) {
+		id = s.raise(id)
+		if !s.allowed(id, r.Method, path, need) && !(member.ID != "" && perObject(id, r.Method, path)) {
 			s.writeJSON(w, http.StatusForbidden, map[string]string{
 				"error": "your role (" + id.Role.String() + ") may not do this; it needs " + need.String(),
 			})
@@ -368,7 +384,12 @@ func (s *Server) authenticate(r *http.Request, bearer string, hasBearer bool) (a
 		if role == auth.NoAccess {
 			return auth.Identity{}, false
 		}
-		return auth.Identity{Name: tok.Owner, Role: role, Token: tok.Name}, true
+		id := auth.Identity{Name: tok.Owner, Role: role, Token: tok.Name}
+		if len(tok.Scope) > 0 {
+			owner := s.raise(auth.Identity{Name: tok.Owner, Role: s.auth.RoleOf(tok.Owner)})
+			id.Role, id.Scope = auth.Member, &auth.Scope{OwnerRole: owner.Role, Rules: tok.Scope}
+		}
+		return id, true
 	}
 	return s.auth.User(auth.SessionToken(r))
 }
@@ -452,6 +473,8 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 		Name    string    `json:"name"`
 		Role    auth.Role `json:"role"`
 		TTLDays int       `json:"ttlDays"` // 0: no expiry
+		// Scope narrows the token to these objects; the role does not count then.
+		Scope []perm.Rule `json:"scope"`
 	}
 	if !s.decode(w, r, &b) {
 		return
@@ -461,7 +484,7 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "tokens cannot create tokens; sign in to the web UI"})
 		return
 	}
-	secret, tok, err := s.tokens.Create(id, b.Name, b.Role, time.Duration(b.TTLDays)*24*time.Hour)
+	secret, tok, err := s.tokens.Create(id, b.Name, b.Role, time.Duration(b.TTLDays)*24*time.Hour, b.Scope...)
 	if err != nil {
 		s.writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
 		return

@@ -50,6 +50,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/netfwd"
 	"github.com/onurbaydas/virtomir/internal/offsite"
 	"github.com/onurbaydas/virtomir/internal/overlay"
+	"github.com/onurbaydas/virtomir/internal/perm"
 	"github.com/onurbaydas/virtomir/internal/physnet"
 	"github.com/onurbaydas/virtomir/internal/placement"
 	"github.com/onurbaydas/virtomir/internal/profile"
@@ -186,7 +187,12 @@ func run(c config, log *slog.Logger) error {
 		log.Warn("projects store", "err", err)
 	}
 
-	authMgr, err := setupAuth(c, pjStore, log)
+	perms, err := perm.Open(filepath.Join(c.stateDir, "permissions.json"))
+	if perms == nil {
+		return fmt.Errorf("permissions: %w", err)
+	}
+	logStoreErr(log, "permissions", err)
+	authMgr, err := setupAuth(c, pjStore, perms, log)
 	if err != nil {
 		return err
 	}
@@ -361,6 +367,7 @@ func run(c config, log *slog.Logger) error {
 		logStoreErr(log, "respools store", err)
 		opts.Respools = rpStore
 	}
+	opts.Perms = perms
 	if pjStore != nil {
 		opts.Projects = pjStore
 	}
@@ -730,7 +737,7 @@ func saveHistory(ctx context.Context, h *history.Store, log *slog.Logger) {
 	}
 }
 
-func setupAuth(c config, pj *project.Store, log *slog.Logger) (*auth.Manager, error) {
+func setupAuth(c config, pj *project.Store, perms *perm.Store, log *slog.Logger) (*auth.Manager, error) {
 	switch c.authMode {
 	case "none":
 		log.Warn("SIGN-IN IS DISABLED (-auth=none): anyone who can reach " + c.listen + " controls every VM on this host. Use only for development.")
@@ -740,7 +747,7 @@ func setupAuth(c config, pj *project.Store, log *slog.Logger) (*auth.Manager, er
 			return nil, errors.New("this build has no PAM support; rebuild with CGO_ENABLED=1 -tags pam, or use -auth=none for development")
 		}
 		groups := auth.Groups{Admin: c.authGroup, Operator: c.operatorGroup, Viewer: c.viewerGroup}
-		roleOf := api.RoleOfWithProjects(groups.RoleOf, pj, auth.UserGroups)
+		roleOf := api.RoleOfWithProjects(groups.RoleOf, pj, perms, auth.UserGroups)
 		m := auth.New(auth.PAM{Service: c.pamService}, roleOf)
 		if err := m.SetSessionLimits(c.sessionIdle, c.sessionMax); err != nil {
 			return nil, fmt.Errorf("-session-idle / -session-max: %w", err)
@@ -750,9 +757,7 @@ func setupAuth(c config, pj *project.Store, log *slog.Logger) (*auth.Manager, er
 		if err != nil {
 			return nil, refuseSecurityFile("sign-in settings", err)
 		}
-		if pj != nil {
-			ext.SetRoleFallback(api.ExternalRoleFallback(pj))
-		}
+		ext.SetRoleFallback(api.ExternalRoleFallback(pj, perms))
 		m.SetExternal(ext)
 		tf, err := auth.OpenTwoFactor(filepath.Join(c.stateDir, "twofactor.json"))
 		if err != nil {

@@ -123,6 +123,19 @@ type External struct {
 	roleFallback func(user string, groups []string) Role
 }
 
+// Known lists the users that signed in through a directory or single sign-on, and their groups.
+func (e *External) Known() (users, groups []string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for u := range e.st.Roles {
+		users = append(users, u)
+	}
+	for u, g := range e.st.Groups {
+		users, groups = append(users, u), append(groups, g...)
+	}
+	return users, groups
+}
+
 // SetRoleFallback sets a fallback function when LDAP/OIDC groups do not map to a global role.
 func (e *External) SetRoleFallback(fn func(user string, groups []string) Role) {
 	e.mu.Lock()

@@ -48,6 +48,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/offsite"
 	"github.com/onurbaydas/virtomir/internal/otlp"
 	"github.com/onurbaydas/virtomir/internal/overlay"
+	"github.com/onurbaydas/virtomir/internal/perm"
 	"github.com/onurbaydas/virtomir/internal/physnet"
 	"github.com/onurbaydas/virtomir/internal/placement"
 	"github.com/onurbaydas/virtomir/internal/profile"
@@ -195,6 +196,8 @@ type Options struct {
 	RateLimiter *auth.RateLimiter
 	// ZFSRep nil: no ZFS replication.
 	ZFSRep *zfsrep.Manager
+	// Perms are the permissions on single objects; nil: only roles count.
+	Perms *perm.Store
 	// ZFSReplicas are the machines other members replicate here.
 	ZFSReplicas *zfsrep.Replicas
 	// Catalog nil: no self-service catalog (ADR-0065). LeaseMgr nil: catalog machines
@@ -324,6 +327,7 @@ type Server struct {
 	rateLimiter     *auth.RateLimiter
 	zfsRep          *zfsrep.Manager
 	zfsReplicas     *zfsrep.Replicas
+	perms           *perm.Store
 	catalog         *catalog.Store
 	leaseMgr        *catalog.LeaseManager
 	content         *content.Store
@@ -420,7 +424,7 @@ func NewServer(o Options) *Server {
 		content: o.Content, contentSync: o.ContentSync, insights: o.Insights,
 		drStore: o.DRStore, drOrchestrator: o.DROrchestrator, drFailover: o.DRFailover,
 		lcm: o.LCM, upgrader: o.Upgrader, gpools: o.GPools, profiles: o.Profiles,
-		zfsReplicas: o.ZFSReplicas, secureOverlay: o.SecureOverlay, netacls: o.NetACLs, forwards: o.Forwards, dnszone: o.DNSZone,
+		perms: o.Perms, zfsReplicas: o.ZFSReplicas, secureOverlay: o.SecureOverlay, netacls: o.NetACLs, forwards: o.Forwards, dnszone: o.DNSZone,
 		sdn: o.SDN, sdnRunner: o.SDNRunner, sdnDB: o.SDNNorthbound,
 		ceph: o.Ceph, cephRunner: o.CephRunner,
 		storageEff: o.StorageEff, effRunner: o.EffRunner,
@@ -497,6 +501,7 @@ func (s *Server) Handler() http.Handler {
 	s.moveRoutes(mux)
 	s.netExtraRoutes(mux)
 	s.zfsFailoverRoutes(mux)
+	s.permissionRoutes(mux)
 	s.containerSetRoutes(mux)
 	s.migrateRoutes(mux)
 	s.configHistoryRoutes(mux)
@@ -621,8 +626,18 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	defer heartbeat.Stop()
 
 	head := []byte("retry: 2000\n\n")
+	// Somebody without a global role gets their own machines only; a change of their rights
+	// counts from the next sample.
+	mine := func(dst, b []byte) []byte {
+		if !seesAll(id) {
+			if b = s.snapshotFor(id, b); b == nil {
+				return dst
+			}
+		}
+		return appendEvent(dst, b)
+	}
 	for _, b := range backlog {
-		head = appendEvent(head, b)
+		head = mine(head, b)
 	}
 	if _, err := w.Write(head); err != nil || rc.Flush() != nil {
 		return
@@ -636,7 +651,9 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return // server shutting down
 			}
-			chunk = appendEvent(nil, b)
+			if chunk = mine(nil, b); chunk == nil {
+				continue
+			}
 		case <-heartbeat.C:
 			if session && !s.auth.Valid(token) {
 				return // signed out or expired: the browser reconnects and gets 401
@@ -654,15 +671,19 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 
 // summary is the newest live snapshot as one JSON answer: what the cluster overview polls
 // from every member instead of keeping a stream open to each.
-func (s *Server) summary(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 	backlog, _, unsubscribe := s.live.Subscribe()
 	unsubscribe()
 	if len(backlog) == 0 {
 		s.writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "no sample yet; try again in a second"})
 		return
 	}
+	last := backlog[len(backlog)-1]
+	if id := identity(r); !seesAll(id) {
+		last = s.snapshotFor(id, last)
+	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(backlog[len(backlog)-1])
+	_, _ = w.Write(last)
 }
 
 func appendEvent(dst, data []byte) []byte {

@@ -37,7 +37,7 @@ func TestLoginAndSession(t *testing.T) {
 		t.Fatalf("login: %q %v", tok, err)
 	}
 	if u, ok := m.User(tok); !ok || u.Name != "onur" || u.Role != Admin {
-		t.Fatalf("user = %q %v", u, ok)
+		t.Fatalf("user = %+v %v", u, ok)
 	}
 	// Activity keeps the session alive past the idle timeout…
 	for range 3 {

@@ -18,6 +18,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/drs"
 	"github.com/onurbaydas/virtomir/internal/gpool"
 	"github.com/onurbaydas/virtomir/internal/netacl"
+	"github.com/onurbaydas/virtomir/internal/perm"
 	"github.com/onurbaydas/virtomir/internal/physnet"
 	"github.com/onurbaydas/virtomir/internal/placement"
 	"github.com/onurbaydas/virtomir/internal/profile"
@@ -35,16 +36,17 @@ import (
 
 // SharedState is what /api/v1/cluster/peer/shared answers.
 type SharedState struct {
-	DRS       *drs.Config                          `json:"drs,omitempty"`
-	Placement *placement.Shared                    `json:"placement,omitempty"`
-	GPUPools  *gpool.Shared                        `json:"gpuPools,omitempty"`
-	Profiles  *sharedstore.Shared[profile.Profile] `json:"profiles,omitempty"`
-	ACLs      *sharedstore.Shared[netacl.ACL]      `json:"networkAcls,omitempty"`
-	SDN       *sdn.Shared                          `json:"sdn,omitempty"`
-	Policies  *ceph.PoliciesShared                 `json:"storagePolicies,omitempty"`
-	Tiers     *storageeff.TiersShared              `json:"storageTiers,omitempty"`
-	Physnet   *physnet.Shared                      `json:"physnet,omitempty"`
-	Overlays  []Overlay                            `json:"overlays"`
+	DRS         *drs.Config                          `json:"drs,omitempty"`
+	Placement   *placement.Shared                    `json:"placement,omitempty"`
+	GPUPools    *gpool.Shared                        `json:"gpuPools,omitempty"`
+	Profiles    *sharedstore.Shared[profile.Profile] `json:"profiles,omitempty"`
+	Permissions *sharedstore.Shared[perm.Grant]      `json:"permissions,omitempty"`
+	ACLs        *sharedstore.Shared[netacl.ACL]      `json:"networkAcls,omitempty"`
+	SDN         *sdn.Shared                          `json:"sdn,omitempty"`
+	Policies    *ceph.PoliciesShared                 `json:"storagePolicies,omitempty"`
+	Tiers       *storageeff.TiersShared              `json:"storageTiers,omitempty"`
+	Physnet     *physnet.Shared                      `json:"physnet,omitempty"`
+	Overlays    []Overlay                            `json:"overlays"`
 	// OverlayKey is this host's public key for encrypted overlays.
 	OverlayKey string `json:"overlayKey,omitempty"`
 }
@@ -87,6 +89,7 @@ func (s *Server) sharedState() SharedState {
 	}
 	st.Profiles = sharedOf(s.profiles)
 	st.ACLs = sharedOf(s.netacls)
+	st.Permissions = sharedOf(s.perms)
 	if s.sdn != nil {
 		n := s.sdn.Shared()
 		st.SDN = &n
@@ -175,6 +178,7 @@ func (s *Server) syncShared(ctx context.Context, members []cluster.Node) {
 			}
 		}
 		adoptShared(s, "profiles", n.Name, s.profiles, st.Profiles)
+		adoptShared(s, "permissions", n.Name, s.perms, st.Permissions)
 		if s.netacls != nil && st.ACLs != nil && st.ACLs.Version > s.netacls.Shared().Version {
 			adoptShared(s, "rule sets", n.Name, s.netacls, st.ACLs)
 			if err := s.defineACLs(nil); err != nil {

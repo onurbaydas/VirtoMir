@@ -18,6 +18,7 @@
   import DeployDialog from './lib/components/DeployDialog.svelte'
   import Overview from './lib/pages/Overview.svelte'
   import MachinesPage from './lib/pages/MachinesPage.svelte'
+  import MyMachines from './lib/pages/MyMachines.svelte'
   import MachinePage from './lib/pages/MachinePage.svelte'
   import NewMachine from './lib/pages/NewMachine.svelte'
   import StoragePage from './lib/pages/StoragePage.svelte'
@@ -76,6 +77,7 @@
       alerts.start()
       cluster.start()
       void session.loadQuota()
+      void session.loadAccess()
     } else {
       live.stop()
       alerts.stop()
@@ -136,7 +138,9 @@
       <main>
         <ConnectionBanner />
 
-        {#if route.name === 'overview'}
+        {#if session.role === 'member' && (route.name === 'overview' || route.name === 'machines')}
+          <MyMachines />
+        {:else if route.name === 'overview'}
           <Overview />
         {:else if route.name === 'machines'}
           <MachinesPage />

@@ -1,5 +1,6 @@
 // Types + calls for the virtomird API (/api/v1). Mirrors internal/virt and internal/live.
 
+import type { PermRule } from './permissions'
 import { apiLog } from './apilog.svelte'
 import { router } from './router.svelte'
 import { list } from './reply'
@@ -371,6 +372,8 @@ export interface ApiToken {
   created: string
   expires?: string
   lastUsed?: string
+  /** Narrowed to these objects; the role does not count then. */
+  scope?: PermRule[]
 }
 
 export type Severity = 'warning' | 'critical'
@@ -1779,8 +1782,8 @@ export const api = {
   /** SHA-256 of this VirtoMir's certificate, for whoever connects to it from elsewhere. */
   certificate: async () => (await request<{ fingerprint?: string }>('GET', '/api/v1/tokens')).fingerprint ?? '',
   tokens: async (all = false) => list((await request<{ tokens?: ApiToken[] | null }>('GET', `/api/v1/tokens${all ? '?all=true' : ''}`)).tokens),
-  createToken: (name: string, role: Role, ttlDays: number) =>
-    request<{ token: ApiToken; secret: string }>('POST', '/api/v1/tokens', { name, role, ttlDays }),
+  createToken: (name: string, role: Role, ttlDays: number, scope?: PermRule[]) =>
+    request<{ token: ApiToken; secret: string }>('POST', '/api/v1/tokens', { name, role, ttlDays, ...(scope?.length ? { scope } : {}) }),
   revokeToken: (id: string) => request<void>('DELETE', `/api/v1/tokens/${enc(id)}`),
   activity: async (q: { user?: string; target?: string; failed?: boolean; limit?: number } = {}, host?: string) => {
     const p = new URLSearchParams()

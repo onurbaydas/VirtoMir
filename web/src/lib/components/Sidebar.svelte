@@ -116,10 +116,10 @@
         ] satisfies NavItem[],
       },
     ]
-      .map((g) => ({ ...g, items: g.items.filter((n) => session.can(n.role)) }))
+      .map((g) => ({ ...g, items: g.items.filter((n) => (session.role === 'member' ? n.name === 'catalog' : session.can(n.role))) }))
       .filter((g) => g.items.length > 0),
   )
-  let NAV = $derived(PRIMARY.filter((n) => session.can(n.role)))
+  let NAV = $derived(session.role === 'member' ? [{ name: 'machines', href: '/machines', label: t('My machines'), icon: Boxes, role: 'viewer' } as NavItem] : PRIMARY.filter((n) => session.can(n.role)))
 
   // Which groups are open: remembered per browser; a cluster opens Datacenter by default,
   // and the group of the page being shown is always open.

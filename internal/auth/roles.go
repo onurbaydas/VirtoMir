@@ -6,6 +6,8 @@ import (
 	"os/user"
 	"slices"
 	"strings"
+
+	"github.com/onurbaydas/virtomir/internal/perm"
 )
 
 // Role is what a user may do. Higher roles include the lower ones.
@@ -56,6 +58,23 @@ type Identity struct {
 	Token string `json:"token,omitempty"`
 	// Via is the cluster member that forwarded the request (ADR-0020); the user signed in there.
 	Via string `json:"via,omitempty"`
+	// Scope narrows an API token to a few objects (#64); Role is then Member, whatever the
+	// owner's is.
+	Scope *Scope `json:"scope,omitempty"`
+}
+
+// Scope is what a token may do, within what its owner may.
+type Scope struct {
+	OwnerRole Role        `json:"ownerRole"`
+	Rules     []perm.Rule `json:"rules"`
+}
+
+// Owner is the user behind a token with a scope, as if they had asked themselves.
+func (id Identity) Owner() Identity {
+	if id.Scope == nil {
+		return id
+	}
+	return Identity{Name: id.Name, Role: id.Scope.OwnerRole, Via: id.Via}
 }
 
 // Groups maps Linux groups to roles. Root is always Admin. Each field may list several

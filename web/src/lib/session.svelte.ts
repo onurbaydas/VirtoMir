@@ -1,6 +1,8 @@
 // Who is signed in. Any 401 from the API flips the app to the sign-in page.
 
 import { api, setUnauthorizedHandler, type Domain, type MyQuota, type Role, type Session } from './api'
+import { permissions, type MyAccess, type Relation } from './permissions'
+import { router } from './router.svelte'
 
 const RANK: Record<Role, number> = { member: 0, viewer: 1, operator: 2, admin: 3 }
 
@@ -12,12 +14,40 @@ class SessionStore {
   role = $derived<Role>(this.info?.role ?? (this.info?.mode === 'none' ? 'admin' : 'viewer'))
   /** The user's quota (ADR-0022): operators with one may create and manage their own machines. */
   quota = $state<MyQuota | null>(null)
+  /** What the user may do beyond the role: project roles and permissions on single objects. */
+  access = $state<MyAccess | null>(null)
+
+  /** Whether the user may do r with a machine. */
+  may(uuid: string | null | undefined, r: Relation): boolean {
+    const need: Role = r === 'can_view' ? 'viewer' : r === 'can_edit' || r === 'can_delete' ? 'admin' : 'operator'
+    return RANK[this.role] >= RANK[need] || (!!uuid && !!this.access?.machines[uuid]?.includes(r))
+  }
+
+  /** The machine the page is about: its controls follow what the user may do with it. */
+  private get shown(): string | null {
+    const r = router.route
+    return r.name === 'machine' || r.name === 'console' ? r.uuid : null
+  }
+
+  async loadAccess() {
+    try {
+      this.access = this.role === 'admin' ? null : await permissions.mine()
+    } catch {
+      this.access = null
+    }
+  }
+
   /** May create machines: admins, and operators with a quota. */
   canCreate = $derived(this.can('admin') || (this.role === 'operator' && !!this.quota?.rule))
 
   /** May change settings, rename and delete d: admins, or the operator who owns it. */
-  canManage(d: Pick<Domain, 'owner'> | null | undefined): boolean {
-    return this.can('admin') || (this.canCreate && !!d?.owner && d.owner === this.info?.user)
+  canManage(d: (Pick<Domain, 'owner'> & { uuid?: string }) | null | undefined): boolean {
+    return this.can('admin') || this.may(d?.uuid ?? this.shown, 'can_edit') || (this.canCreate && !!d?.owner && d.owner === this.info?.user)
+  }
+
+  /** May delete d. */
+  canDelete(d: (Pick<Domain, 'owner'> & { uuid?: string }) | null | undefined): boolean {
+    return this.can('admin') || this.may(d?.uuid ?? this.shown, 'can_delete') || (this.canCreate && !!d?.owner && d.owner === this.info?.user)
   }
 
   /** Tooltip when canManage is false. */
@@ -36,12 +66,13 @@ class SessionStore {
 
   /** Whether the signed-in user's role includes `need`. */
   can(need: Role): boolean {
-    return RANK[this.role] >= RANK[need]
+    if (RANK[this.role] >= RANK[need]) return true
+    return !!this.shown && need !== 'admin' && this.may(this.shown, need === 'operator' ? 'can_operate' : 'can_view')
   }
 
   /** Tooltip for controls the role does not allow ('' when allowed). */
   why(need: Role): string {
-    return this.can(need) ? '' : `Needs the ${need} role — you are ${this.role === 'viewer' ? 'a viewer' : `an ${this.role}`}.`
+    return this.can(need) ? '' : `Needs the ${need} role — you are ${this.role === 'viewer' || this.role === 'member' ? `a ${this.role}` : `an ${this.role}`}.`
   }
 
   constructor() {

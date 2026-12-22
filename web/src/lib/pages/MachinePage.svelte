@@ -40,6 +40,7 @@
   import MachineTimeline from '../components/MachineTimeline.svelte'
   import QemuArgsCard from '../components/QemuArgsCard.svelte'
   import ContainerSettings from '../components/ContainerSettings.svelte'
+  import PermissionsPanel from '../components/PermissionsPanel.svelte'
   import MachineProfiles from '../components/MachineProfiles.svelte'
   import FirewallPanel from '../components/FirewallPanel.svelte'
   import type { MenuItem } from '../components/ActionMenu.svelte'
@@ -118,9 +119,9 @@
   // Six everyday tabs; firewall, change history and raw XML live one level deeper under
   // "Advanced". Their old links (#firewall, #changes, #xml) still open them there.
   type Tab = 'overview' | 'console' | 'settings' | 'hardware' | 'snapshots' | 'backups' | 'advanced'
-  type Sub = 'firewall' | 'changes' | 'timeline' | 'profiles' | 'xml'
+  type Sub = 'permissions' | 'firewall' | 'changes' | 'timeline' | 'profiles' | 'xml'
   const TABS: Tab[] = ['overview', 'console', 'settings', 'hardware', 'snapshots', 'backups', 'advanced']
-  const SUBS: Sub[] = ['changes', 'timeline', 'firewall', 'profiles', 'xml']
+  const SUBS: Sub[] = ['changes', 'timeline', 'firewall', 'profiles', 'permissions', 'xml']
   let container = $derived(detail?.kind === 'container')
   let hash = $derived(router.route.name === 'machine' ? router.route.tab : '')
   let tab = $derived.by<Tab>(() => {
@@ -175,7 +176,7 @@
         run: () => void setAutostart(!(liveDom?.autostart ?? detail!.autostart)),
         disabled: admin,
       })
-    items.push({ label: t('Delete…'), icon: Trash, run: () => (dlg = 'delete'), disabled: session.whyManage(dom) || undefined })
+    items.push({ label: t('Delete…'), icon: Trash, run: () => (dlg = 'delete'), disabled: session.canDelete(dom) ? undefined : session.why('admin') })
     return items
   })
 
@@ -669,12 +670,17 @@
         {#if !container}
           <button role="tab" aria-selected={sub === 'profiles'} class:on={sub === 'profiles'} onclick={() => setSub('profiles')}>{t('Profiles')}</button>
         {/if}
+        {#if session.can('admin')}
+          <button role="tab" aria-selected={sub === 'permissions'} class:on={sub === 'permissions'} onclick={() => setSub('permissions')}>{t('Permissions')}</button>
+        {/if}
         <button role="tab" aria-selected={sub === 'xml'} class:on={sub === 'xml'} onclick={() => setSub('xml')}>{t('XML')}</button>
       </div>
       {#if sub === 'firewall'}
         <FirewallPanel {uuid} name={dom.name} {active} />
       {:else if sub === 'profiles'}
         <MachineProfiles {uuid} current={detail.profiles ?? []} onchange={load} />
+      {:else if sub === 'permissions' && session.can('admin')}
+        <PermissionsPanel object={{ kind: 'machine', id: uuid, name: dom.name }} />
       {:else if sub === 'xml'}
         <XmlView {uuid} name={dom.name} {active} persistent={dom.persistent} version={stateKey} onsaved={load} />
       {:else if sub === 'timeline'}

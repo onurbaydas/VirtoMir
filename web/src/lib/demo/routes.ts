@@ -41,6 +41,7 @@ export interface Reply {
 }
 
 import { machineProfiles, profilesDemo } from './profiles'
+import { permissionsDemo } from './permissions'
 import { aclsDemo, forwardsDemo, zoneDemo } from './netextras'
 
 const json = (v: unknown, status = 200): Reply => ({ status, body: JSON.stringify(v), type: 'application/json' })
@@ -1707,6 +1708,7 @@ export function handle(method: string, url: URL, body: any): Reply {
     if (a.job) return json(job('create', a.job.title, a.job.ms, a.job.run), a.status)
     return a.json === undefined ? none() : json(a.json, a.status)
   }
+  if (parts[0] === 'permissions') return permissionsDemo(method, parts[1], q, body)
   if (parts[0] === 'port-forwards') return forwardsDemo(host.id, method, parts[1], body)
   if (parts[0] === 'dns-zone') return zoneDemo(method, parts[1], body)
   if (parts[0] === 'network-acls') return aclsDemo(host.id, method, parts.slice(1), body)
@@ -1740,6 +1742,8 @@ export function handle(method: string, url: URL, body: any): Reply {
       return json({ available: true, enabled: true, since: ago(60 * 86400e3), recoveryLeft: 8 })
     case 'GET /api/v1/twofactor/users':
       return json({ users: ['onur', 'deniz'] })
+    case 'GET /api/v1/account/access':
+      return json({ role: 'admin', rules: [], machines: {} })
     case 'GET /api/v1/tokens':
       return json({
         fingerprint: '3fa91d5c0b7e42d6a8840f1b6cc2e57d914ab03f68de7715c2094be1a6f3d870',
@@ -1749,7 +1753,7 @@ export function handle(method: string, url: URL, body: any): Reply {
         ],
       })
     case 'POST /api/v1/tokens':
-      return json({ token: { id: 'tok-new', name: body?.name ?? 'token', owner: 'demo', role: body?.role ?? 'viewer', created: new Date().toISOString() }, secret: 'vmt_demo_0000000000000000000000000000' })
+      return json({ token: { id: 'tok-new', name: body?.name ?? 'token', owner: 'demo', role: body?.scope ? 'member' : (body?.role ?? 'viewer'), scope: body?.scope, created: new Date().toISOString() }, secret: 'vmt_demo_0000000000000000000000000000' })
     case 'GET /api/v1/quotas/mine':
       return json({ unlimited: true })
     case 'GET /api/v1/quotas':

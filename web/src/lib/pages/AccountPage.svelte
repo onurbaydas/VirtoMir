@@ -13,6 +13,9 @@
   import { copy } from '../machine'
   import { session } from '../session.svelte'
   import { toasts } from '../toast.svelte'
+  import RelationPicker from '../components/RelationPicker.svelte'
+  import { live } from '../live.svelte'
+  import { RELATION_LABEL, type Relation } from '../permissions'
   import Dialog from '../components/Dialog.svelte'
   import ConfirmButton from '../components/ConfirmButton.svelte'
 
@@ -41,7 +44,19 @@
     { key: 'admin', label: tt('Admin'), can: tt('Also creates, deletes and reconfigures machines, storage and networks.') },
   ]
   let allowedRoles = $derived(ROLES.filter((r) => session.can(r.key)))
-  let me = $derived(ROLES.find((r) => r.key === session.role))
+  let me = $derived(ROLES.find((r) => r.key === session.role) ?? { label: tt('Member'), can: tt('Only what projects and permissions on single machines give you.') })
+  /** Objects the user has extra rights on, for "What you may do". */
+  let extra = $derived(session.access?.rules ?? [])
+  const KIND: Record<string, string> = { machine: tt('Machine'), pool: tt('Storage pool'), network: tt('Network'), project: tt('Project'), cluster: tt('Everything') }
+
+  // A token for a few machines only.
+  let narrow = $state(false)
+  let scopeOf = $state<string[]>([])
+  let scopeRel = $state<Relation[]>(['can_view'])
+  let machines = $derived(live.snapshot?.domains ?? [])
+  let scope = $derived(
+    narrow ? scopeOf.map((id) => ({ object: { kind: 'machine' as const, id, name: machines.find((m) => m.uuid === id)?.name }, relations: scopeRel })) : undefined,
+  )
 
   // ---- New token -----------------------------------------------------------------------
   let dlg = $state(false)
@@ -55,6 +70,9 @@
   function openNew() {
     name = ''
     role = 'viewer'
+    narrow = session.role === 'member'
+    scopeOf = []
+    scopeRel = ['can_view']
     ttl = 90
     formErr = ''
     secret = ''
@@ -65,7 +83,7 @@
     busy = true
     formErr = ''
     try {
-      const res = await api.createToken(name, role, ttl)
+      const res = await api.createToken(name, role, ttl, scope)
       secret = res.secret
       await load()
     } catch (err) {
@@ -106,6 +124,18 @@
   </label>
   {#if session.can('admin')}<a class="ui-btn sm ghost setup" href="/settings" onclick={router.link}>{tt('Host settings')}</a>{/if}
 </section>
+
+{#if extra.length}
+  <section class="ui-panel card">
+    <h2>{tt('What you may do')}</h2>
+    <p class="hint">{tt('Beyond your role, admins gave you these rights:')}</p>
+    <ul class="rights">
+      {#each extra as r, i (i)}
+        <li><strong>{KIND[r.object.kind] ?? r.object.kind}{r.object.name || r.object.id ? ` ${r.object.name || r.object.id}` : ''}</strong>: {r.relations.map((x) => tt(RELATION_LABEL[x])).join(', ')}</li>
+      {/each}
+    </ul>
+  </section>
+{/if}
 
 <TwoFactorCard />
 {#if !session.can('admin')}
@@ -151,7 +181,7 @@
       {#each tokens as t (t.id)}
         <div class="row" class:all={showAll} role="row">
           <span role="cell" class="tname"><KeyRound size={14} /> {t.name}</span>
-          <span role="cell"><span class="badge {t.role}">{t.role}</span></span>
+          <span role="cell">{#if t.scope?.length}<span class="badge" title={t.scope.map((r) => r.object.name ?? r.object.id).join(', ')}>{t.scope[0].relations.map((r) => tt(RELATION_LABEL[r])).join(', ')} · {t.scope.length === 1 ? (t.scope[0].object.name ?? t.scope[0].object.id) : tt('{n} objects', { n: t.scope.length })}</span>{:else}<span class="badge {t.role}">{t.role}</span>{/if}</span>
           {#if showAll}<span role="cell">{t.owner}</span>{/if}
           <span role="cell" class="muted">{ago(t.lastUsed)}</span>
           <span role="cell" class="muted" class:soon={!!t.expires && Date.parse(t.expires) - Date.now() < 7 * 864e5}>{t.expires ? date(t.expires) : 'never'}</span>
@@ -188,6 +218,18 @@
         <span class="label">{tt('Name')}</span>
         <input class="ui-input" bind:value={name} placeholder={tt('terraform, backup-script, grafana…')} required maxlength="64" />
       </label>
+      {#if session.role !== 'member'}
+        <label class="ui-switch"><input type="checkbox" bind:checked={narrow} /> {tt('Only for some machines')}</label>
+      {/if}
+      {#if narrow}
+        <div class="scope">
+          {#each machines as m (m.uuid)}
+            <label><input type="checkbox" value={m.uuid} bind:group={scopeOf} /> {m.name}</label>
+          {/each}
+        </div>
+        <RelationPicker kind="machine" value={scopeRel} onchange={(v) => (scopeRel = v)} />
+        <p class="hint">{tt('The token can do this with these machines and nothing else, as long as you may do it yourself.')}</p>
+      {:else}
       <div class="roles" role="radiogroup" aria-label={tt('Token role')}>
         {#each allowedRoles as r (r.key)}
           <label class="role-opt" class:on={role === r.key}>
@@ -197,6 +239,7 @@
           </label>
         {/each}
       </div>
+      {/if}
       <label class="ui-field">
         <span class="label">{tt('Expires')}</span>
         <select class="ui-input" bind:value={ttl}>
@@ -215,12 +258,23 @@
       <button class="ui-btn primary" onclick={() => (dlg = false)}>{tt('Done')}</button>
     {:else}
       <button class="ui-btn ghost" onclick={() => (dlg = false)}>{tt('Cancel')}</button>
-      <button class="ui-btn primary" form="tok-form" disabled={busy}>{busy ? 'Creating…' : tt('Create token')}</button>
+      <button class="ui-btn primary" form="tok-form" disabled={busy || (narrow && (!scopeOf.length || !scopeRel.length))}>{busy ? 'Creating…' : tt('Create token')}</button>
     {/if}
   {/snippet}
 </Dialog>
 
 <style>
+  .rights {
+    margin: 0;
+    padding-left: 18px;
+  }
+  .scope {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 4px 12px;
+    max-height: 180px;
+    overflow: auto;
+  }
   .cert {
     overflow-wrap: anywhere;
   }

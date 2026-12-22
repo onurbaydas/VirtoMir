@@ -411,7 +411,7 @@ func TestMemberRole(t *testing.T) {
 		}
 		return auth.NoAccess
 	}
-	roleOf := RoleOfWithProjects(baseRoleOf, pj, nil)
+	roleOf := RoleOfWithProjects(baseRoleOf, pj, nil, nil)
 	m := auth.New(authn, roleOf)
 	h := NewServer(Options{
 		Backend:  backend,

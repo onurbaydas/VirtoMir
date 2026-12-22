@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/onurbaydas/virtomir/internal/atomicfile"
+	"github.com/onurbaydas/virtomir/internal/perm"
 )
 
 // Token is an API token for scripts and tools (Terraform, CI, monitoring). Only a hash of
@@ -30,6 +31,8 @@ type Token struct {
 	Expires  *time.Time `json:"expires,omitempty"`
 	LastUsed *time.Time `json:"lastUsed,omitempty"`
 	Hash     string     `json:"hash,omitempty"`
+	// Scope narrows the token to these objects (#64); without one it has its role.
+	Scope []perm.Rule `json:"scope,omitempty"`
 }
 
 // TokenPrefix makes leaked tokens easy to recognize (e.g. by secret scanners).
@@ -86,17 +89,26 @@ func hashSecret(s string) string {
 }
 
 // Create makes a token for owner. role may not exceed the owner's role.
-func (t *Tokens) Create(owner Identity, name string, role Role, ttl time.Duration) (string, Token, error) {
+func (t *Tokens) Create(owner Identity, name string, role Role, ttl time.Duration, scope ...perm.Rule) (string, Token, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 64 {
 		return "", Token{}, errTokenName
 	}
-	if role < Viewer || role > owner.Role {
+	for i, r := range scope {
+		r, err := r.Tidy()
+		if err != nil {
+			return "", Token{}, err
+		}
+		scope[i] = r
+	}
+	if len(scope) > 0 {
+		role = Member // the scope says what it may do
+	} else if role < Viewer || role > owner.Role {
 		return "", Token{}, ErrTokenRole
 	}
 	id := randHex(6)
 	secret := randHex(24)
-	tok := Token{ID: id, Name: name, Owner: owner.Name, Role: role, Created: t.now().UTC(), Hash: hashSecret(secret)}
+	tok := Token{ID: id, Name: name, Owner: owner.Name, Role: role, Created: t.now().UTC(), Hash: hashSecret(secret), Scope: scope}
 	if ttl > 0 {
 		exp := tok.Created.Add(ttl)
 		tok.Expires = &exp

@@ -76,7 +76,7 @@
 
   function handlePrimary() {
     closeMenu()
-    if (!session.can('operator')) return
+    if (!session.may(d.uuid, 'can_operate')) return
     if (active) {
       live.act(d, 'shutdown')
     } else if (paused) {
@@ -87,7 +87,7 @@
   }
 
   function handleAction(act: 'shutdown' | 'reboot' | 'pause' | 'force-off' | 'hard-reset' | 'hibernate') {
-    if (!session.can('operator')) return
+    if (!session.may(d.uuid, 'can_operate')) return
     if ((act === 'force-off' || act === 'hard-reset') && armed !== act) {
       armed = act
       clearTimeout(armTimer)
@@ -106,8 +106,8 @@
       class="main-act-btn"
       class:accent={!active}
       class:running={active}
-      disabled={!!pending || !session.can('operator')}
-      title={session.why('operator')}
+      disabled={!!pending || !session.may(d.uuid, 'can_operate')}
+      title={session.may(d.uuid, 'can_operate') ? '' : session.why('operator')}
       onclick={handlePrimary}
     >
       {#if active}
@@ -128,7 +128,7 @@
       class:accent={!active}
       class:running={active}
       class:menu-open={open}
-      disabled={!!pending || !session.can('operator')}
+      disabled={!!pending || !session.may(d.uuid, 'can_operate')}
       title={t('Advanced Power Control Options')}
       onclick={toggleMenu}
       aria-label={t('Power menu options')}

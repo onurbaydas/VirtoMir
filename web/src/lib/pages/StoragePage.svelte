@@ -2,8 +2,12 @@
   import { allFailed } from '../reply'
   import { t } from '../i18n.svelte'
   import ObjectXmlDialog from '../components/ObjectXmlDialog.svelte'
+  import KeyRound from '@lucide/svelte/icons/key-round'
+  import PermissionsPanel from '../components/PermissionsPanel.svelte'
   import FileCode from '@lucide/svelte/icons/file-code'
   let xmlPool = $state<string | null>(null)
+  /** Whose permissions are shown. */
+  let permPool = $state('')
   import { session } from '../session.svelte'
   import HardDrive from '@lucide/svelte/icons/hard-drive'
   import Plus from '@lucide/svelte/icons/plus'
@@ -396,6 +400,7 @@
         </div>
         <div class="v-actions" inert={!session.can('admin')} title={session.why('admin')}>
           <button class="ui-btn sm ghost" onclick={() => (xmlPool = current!.name)}><FileCode size={14} /> {t('XML')}</button>
+          {#if session.can('admin')}<button class="ui-btn sm ghost" onclick={() => (permPool = current!.name)}><KeyRound size={14} /> {t('Permissions')}</button>{/if}
           {#if current.active}
             <button class="ui-btn sm ghost" onclick={() => poolAction(current!, 'refresh')} title={t('Rescan the directory for files added outside VirtoMir')}>
               <RefreshCw size={14} /> {t('Rescan')}
@@ -706,6 +711,10 @@
   onclose={() => (isoOpen = false)}
   onsuccess={refresh}
 />
+
+<Dialog open={!!permPool} title={permPool} width={820} onclose={() => (permPool = '')}>
+  {#if permPool}<PermissionsPanel object={{ kind: 'pool', id: permPool, name: permPool }} />{/if}
+</Dialog>
 
 <style>
   .seg {

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/onurbaydas/virtomir/internal/auth"
 	"github.com/onurbaydas/virtomir/internal/jobs"
 	"github.com/onurbaydas/virtomir/internal/netfwd"
 	"github.com/onurbaydas/virtomir/internal/physnet"
@@ -52,18 +51,11 @@ func (s *Server) listDomains(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := identity(r)
-	if id.Role == auth.Member {
-		filtered := []virt.Domain{}
-		if s.projects != nil {
-			myProjects := s.projects.ProjectsFor(id.Name, s.groupsOf(id.Name))
-			allowed := make(map[string]bool, len(myProjects))
-			for _, p := range myProjects {
-				allowed[p.ID] = true
-			}
-			for _, d := range doms {
-				if d.Project != "" && allowed[d.Project] {
-					filtered = append(filtered, d)
-				}
+	if !seesAll(id) {
+		view, filtered := s.view(id), []virt.Domain{}
+		for _, d := range doms {
+			if d, ok := view(d); ok {
+				filtered = append(filtered, d)
 			}
 		}
 		doms = filtered

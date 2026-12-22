@@ -2,8 +2,10 @@ package api
 
 import (
 	"net/http"
+	"slices"
 
 	"github.com/onurbaydas/virtomir/internal/netfwd"
+	"github.com/onurbaydas/virtomir/internal/perm"
 	"github.com/onurbaydas/virtomir/internal/virt"
 )
 
@@ -16,12 +18,14 @@ func (s *Server) networkRoutes(mux *routeMux) {
 	mux.HandleFunc("GET /api/v1/networks/{name}/leases", s.networkLeases)
 }
 
-func (s *Server) listNetworks(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) listNetworks(w http.ResponseWriter, r *http.Request) {
 	nets, err := s.backend.ListNetworks()
 	if err != nil {
 		s.writeError(w, err)
 		return
 	}
+	id := identity(r)
+	nets = slices.DeleteFunc(nets, func(n virt.VNetwork) bool { return !s.sees(id, perm.Network, n.Name) })
 	s.writeJSON(w, http.StatusOK, map[string]any{"networks": nets})
 }
 
