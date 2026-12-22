@@ -34,10 +34,12 @@ type vmMeta struct {
 	// GPUPool and GPUCount: the GPUs the machine got from a GPU pool (ADR-0071).
 	GPUPool  string `xml:"gpu-pool,attr,omitempty"`
 	GPUCount int    `xml:"gpu-count,attr,omitempty"`
+	// Profiles are the machine's profiles in order, separated by commas.
+	Profiles string `xml:"profiles,attr,omitempty"`
 }
 
 func (m vmMeta) empty() bool {
-	return !m.Template && m.LinkedFrom == "" && m.Owner == "" && m.Project == "" && m.Kind == "" && m.GPUPool == ""
+	return !m.Template && m.LinkedFrom == "" && m.Owner == "" && m.Project == "" && m.Kind == "" && m.GPUPool == "" && m.Profiles == ""
 }
 
 // metaCache spares the 1-second domain list a metadata RPC per machine. Entries VirtoMir
@@ -75,6 +77,9 @@ func (c *Client) addMeta(l *libvirt.Libvirt, d libvirt.Domain, s *Domain) {
 	m := c.meta(l, d)
 	s.Template, s.LinkedFrom, s.Owner, s.Project, s.Kind = m.Template, m.LinkedFrom, m.Owner, m.Project, m.Kind
 	s.GPUPool, s.GPUCount = m.GPUPool, m.GPUCount
+	if m.Profiles != "" {
+		s.Profiles = strings.Split(m.Profiles, ",")
+	}
 	if s.Kind == "" {
 		s.Kind = "vm"
 	}
@@ -108,6 +113,20 @@ func (c *Client) SetGPUPool(uuid, pool string, count int) error {
 	if pool == "" {
 		m.GPUCount = 0
 	}
+	return c.writeMeta(l, d, m)
+}
+
+// SetProfiles records a machine's profiles, in order.
+func (c *Client) SetProfiles(uuid string, ids []string) error {
+	l, d, err := c.lookup(uuid)
+	if err != nil {
+		return err
+	}
+	m, err := readMeta(l, d)
+	if err != nil {
+		return err
+	}
+	m.Profiles = strings.Join(ids, ",")
 	return c.writeMeta(l, d, m)
 }
 

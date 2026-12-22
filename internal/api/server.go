@@ -45,6 +45,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/otlp"
 	"github.com/onurbaydas/virtomir/internal/physnet"
 	"github.com/onurbaydas/virtomir/internal/placement"
+	"github.com/onurbaydas/virtomir/internal/profile"
 	"github.com/onurbaydas/virtomir/internal/project"
 	"github.com/onurbaydas/virtomir/internal/quota"
 	"github.com/onurbaydas/virtomir/internal/remotes"
@@ -52,6 +53,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/respool"
 	"github.com/onurbaydas/virtomir/internal/schedule"
 	"github.com/onurbaydas/virtomir/internal/sdn"
+	"github.com/onurbaydas/virtomir/internal/sharedstore"
 	"github.com/onurbaydas/virtomir/internal/storageeff"
 	"github.com/onurbaydas/virtomir/internal/storconn"
 	"github.com/onurbaydas/virtomir/internal/timeline"
@@ -207,6 +209,8 @@ type Options struct {
 	DRFailover     DRFailoverRunner
 	// GPools nil: no GPU pools (ADR-0071).
 	GPools *gpool.Store
+	// Profiles nil: no profiles.
+	Profiles *profile.Store
 	// SDN nil: no software-defined networking on OVN (ADR-0072). SDNRunner runs ovs-vsctl,
 	// ovn-nbctl and ovn-sbctl; SDNNorthbound is the OVN northbound database ("" = local).
 	SDN           *sdn.Store
@@ -314,6 +318,7 @@ type Server struct {
 	drFailover      DRFailoverRunner
 	lcm             *lcm.Store
 	gpools          *gpool.Store
+	profiles        *profile.Store
 	sdn             *sdn.Store
 	sdnRunner       sdn.Runner
 	sdnDB           string
@@ -393,7 +398,7 @@ func NewServer(o Options) *Server {
 		catalog: o.Catalog, leaseMgr: o.LeaseMgr,
 		content: o.Content, contentSync: o.ContentSync, insights: o.Insights,
 		drStore: o.DRStore, drOrchestrator: o.DROrchestrator, drFailover: o.DRFailover,
-		lcm: o.LCM, upgrader: o.Upgrader, gpools: o.GPools,
+		lcm: o.LCM, upgrader: o.Upgrader, gpools: o.GPools, profiles: o.Profiles,
 		sdn: o.SDN, sdnRunner: o.SDNRunner, sdnDB: o.SDNNorthbound,
 		ceph: o.Ceph, cephRunner: o.CephRunner,
 		storageEff: o.StorageEff, effRunner: o.EffRunner,
@@ -501,6 +506,7 @@ func (s *Server) Handler() http.Handler {
 	s.drRoutes(mux)
 	s.lcmRoutes(mux)
 	s.gpoolRoutes(mux)
+	s.profileRoutes(mux)
 	s.sdnRoutes(mux)
 	s.cephRoutes(mux)
 	s.storageEffRoutes(mux)
@@ -706,14 +712,14 @@ func (s *Server) writeError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.As(err, &httpErr):
 		status = httpErr.status
-	case errors.Is(err, virt.ErrNotFound), errors.Is(err, zfsrep.ErrNotFound), errors.Is(err, drs.ErrNotFound), errors.Is(err, placement.ErrNotFound), errors.Is(err, dr.ErrNotFound), errors.Is(err, gpool.ErrNotFound), errors.Is(err, sdn.ErrNotFound),
+	case errors.Is(err, virt.ErrNotFound), errors.Is(err, zfsrep.ErrNotFound), errors.Is(err, drs.ErrNotFound), errors.Is(err, placement.ErrNotFound), errors.Is(err, dr.ErrNotFound), errors.Is(err, gpool.ErrNotFound), errors.Is(err, sdn.ErrNotFound), errors.Is(err, sharedstore.ErrNotFound),
 		errors.Is(err, ceph.ErrNotFound), errors.Is(err, storageeff.ErrNotFound), errors.Is(err, dsbrowse.ErrNotFound), errors.Is(err, physnet.ErrNotFound), errors.Is(err, k8s.ErrNotFound), errors.Is(err, baremetal.ErrNotFound), errors.Is(err, engines.ErrNotFound):
 		status = http.StatusNotFound
-	case errors.As(err, &invErr), errors.Is(err, zfsrep.ErrInvalid), errors.Is(err, drs.ErrInvalid), errors.Is(err, placement.ErrInvalid), errors.Is(err, dr.ErrInvalid), errors.Is(err, gpool.ErrInvalid), errors.Is(err, sdn.ErrInvalid),
+	case errors.As(err, &invErr), errors.Is(err, zfsrep.ErrInvalid), errors.Is(err, drs.ErrInvalid), errors.Is(err, placement.ErrInvalid), errors.Is(err, dr.ErrInvalid), errors.Is(err, gpool.ErrInvalid), errors.Is(err, sdn.ErrInvalid), errors.Is(err, sharedstore.ErrInvalid),
 		errors.Is(err, ceph.ErrInvalid), errors.Is(err, ceph.ErrDiskNotEmpty), errors.Is(err, storageeff.ErrInvalid), errors.Is(err, carve.ErrInvalid), errors.Is(err, storconn.ErrInvalid), errors.Is(err, dsbrowse.ErrInvalid),
 		errors.Is(err, physnet.ErrInvalid), errors.Is(err, k8s.ErrInvalid), errors.Is(err, baremetal.ErrInvalid), errors.Is(err, hostsetup.ErrInvalid), errors.Is(err, hostsetup.ErrPassword), errors.Is(err, engines.ErrInvalid):
 		status = http.StatusUnprocessableEntity
-	case errors.As(err, &opErr), errors.As(err, &busyErr), errors.Is(err, zfsrep.ErrBusy), errors.Is(err, dr.ErrBusy), errors.Is(err, dr.ErrConflict), errors.Is(err, gpool.ErrExists), errors.Is(err, gpool.ErrBusy), errors.Is(err, sdn.ErrExists), errors.Is(err, sdn.ErrBusy),
+	case errors.As(err, &opErr), errors.As(err, &busyErr), errors.Is(err, zfsrep.ErrBusy), errors.Is(err, dr.ErrBusy), errors.Is(err, dr.ErrConflict), errors.Is(err, gpool.ErrExists), errors.Is(err, gpool.ErrBusy), errors.Is(err, sdn.ErrExists), errors.Is(err, sharedstore.ErrExists), errors.Is(err, sdn.ErrBusy),
 		errors.Is(err, ceph.ErrExists), errors.Is(err, ceph.ErrBusy), errors.Is(err, dsbrowse.ErrInUse),
 		errors.Is(err, physnet.ErrExists), errors.Is(err, physnet.ErrBusy), errors.Is(err, physnet.ErrConflict),
 		errors.Is(err, k8s.ErrExists), errors.Is(err, k8s.ErrBusy), errors.Is(err, baremetal.ErrExists), errors.Is(err, baremetal.ErrBusy),

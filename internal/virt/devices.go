@@ -80,6 +80,8 @@ type DiskSpec struct {
 	// Serial is what the guest sees as the disk's serial number: Linux names it
 	// /dev/disk/by-id/virtio-<serial> (the Kubernetes CSI driver finds its volumes so).
 	Serial string `json:"serial,omitempty"`
+	// Alias marks the disk as a profile's (profile.Alias); not for API callers.
+	Alias string `json:"-"`
 }
 
 // serialRE is what QEMU passes to a virtio disk unchanged (20 characters at most).
@@ -121,6 +123,7 @@ func (c *Client) AttachDisk(uuid string, spec DiskSpec) (string, error) {
 		Driver: &libvirtxml.DomainDiskDriver{Name: "qemu", Type: "raw"},
 		Target: &libvirtxml.DomainDiskTarget{Dev: target, Bus: spec.Bus},
 		Serial: spec.Serial,
+		Alias:  userAlias(spec.Alias),
 	}
 	if orDefault(spec.Device, "disk") == "disk" {
 		disk.Driver.Discard = "unmap" // the guest's TRIM frees the space on the host (ADR-0074)
@@ -222,6 +225,15 @@ type NICSpec struct {
 	IfaceID        string   `json:"ifaceId,omitempty"`
 	SecurityGroups []string `json:"securityGroups,omitempty"`
 	IPAddress      string   `json:"ipAddress,omitempty"`
+	// Alias marks the adapter as a profile's (profile.Alias); not for API callers.
+	Alias string `json:"-"`
+}
+
+func userAlias(name string) *libvirtxml.DomainAlias {
+	if name == "" {
+		return nil
+	}
+	return &libvirtxml.DomainAlias{Name: name}
 }
 
 func (c *Client) AttachInterface(uuid string, spec NICSpec) error {
@@ -259,7 +271,7 @@ func (c *Client) AttachInterface(uuid string, spec NICSpec) error {
 }
 
 func buildNIC(spec NICSpec) (libvirtxml.DomainInterface, error) {
-	nic := libvirtxml.DomainInterface{Model: &libvirtxml.DomainInterfaceModel{Type: orDefault(spec.Model, "virtio")}}
+	nic := libvirtxml.DomainInterface{Model: &libvirtxml.DomainInterfaceModel{Type: orDefault(spec.Model, "virtio")}, Alias: userAlias(spec.Alias)}
 	if spec.IfaceID != "" {
 		if spec.MAC == "" {
 			return nic, invalidf("An OVN port has a fixed MAC address; give it.")

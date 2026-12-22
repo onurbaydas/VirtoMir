@@ -48,6 +48,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/offsite"
 	"github.com/onurbaydas/virtomir/internal/physnet"
 	"github.com/onurbaydas/virtomir/internal/placement"
+	"github.com/onurbaydas/virtomir/internal/profile"
 	"github.com/onurbaydas/virtomir/internal/project"
 	"github.com/onurbaydas/virtomir/internal/quota"
 	"github.com/onurbaydas/virtomir/internal/remotes"
@@ -414,6 +415,12 @@ func run(c config, log *slog.Logger) error {
 		opts.LCM = st
 	}
 	opts.Upgrader = &systemd.Upgrader{Log: log}
+	if st, err := profile.Open(filepath.Join(c.stateDir, "profiles.json")); st != nil {
+		opts.Profiles = st
+		logStoreErr(log, "profiles", err)
+	} else {
+		log.Error("profiles", "err", err)
+	}
 	if gp, err := gpool.Open(filepath.Join(c.stateDir, "gpools.json")); err != nil {
 		log.Warn("GPU pools", "err", err)
 	} else {

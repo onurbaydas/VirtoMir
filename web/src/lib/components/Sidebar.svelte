@@ -27,6 +27,7 @@
   import FolderKanban from '@lucide/svelte/icons/folder-kanban'
   import ShoppingBag from '@lucide/svelte/icons/shopping-bag'
   import BookOpen from '@lucide/svelte/icons/book-open'
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal'
   import Layers from '@lucide/svelte/icons/layers'
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
   import Settings from '@lucide/svelte/icons/settings'
@@ -87,6 +88,7 @@
           { name: 'insights', href: '/insights', label: t('Insights'), icon: TrendingUp, role: 'viewer' },
           { name: 'reports', href: '/reports', label: t('Reports'), icon: FileText, role: 'viewer' },
           { name: 'compliance', href: '/compliance', label: t('Compliance'), icon: ShieldCheck, role: 'viewer' },
+          { name: 'profiles', href: '/profiles', label: t('Profiles'), icon: SlidersHorizontal, role: 'viewer' },
           { name: 'library', href: '/library', label: t('Content Library'), icon: BookOpen, role: 'viewer' },
           { name: 'activity', href: '/activity', label: t('Activity'), icon: ClockArrowUp, role: 'admin' },
         ] satisfies NavItem[],

@@ -251,8 +251,9 @@ type Domain struct {
 	// Kind: "vm" (default) or "container" (LXC).
 	Kind string `json:"kind,omitempty"`
 	// GPUPool and GPUCount: the GPUs it got from a GPU pool (ADR-0071).
-	GPUPool  string `json:"gpuPool,omitempty"`
-	GPUCount int    `json:"gpuCount,omitempty"`
+	GPUPool  string   `json:"gpuPool,omitempty"`
+	GPUCount int      `json:"gpuCount,omitempty"`
+	Profiles []string `json:"profiles,omitempty"`
 }
 
 func (c *Client) ListDomains() ([]Domain, error) {

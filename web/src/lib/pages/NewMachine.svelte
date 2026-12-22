@@ -24,6 +24,7 @@
   import { machineHref, router } from '../router.svelte'
   import { toasts } from '../toast.svelte'
   import IaCPanel from '../components/IaCPanel.svelte'
+  import { profiles, profileSummary, type Profile } from '../profiles'
   import { ent, type DRSPlacement, type GPUCandidate, type GPUPoolView, type PoolView } from '../enterprise'
   import { cluster } from '../cluster.svelte'
   import { projects } from '../projects.svelte'
@@ -243,6 +244,21 @@
   })
   let suggested = $derived(placement && cluster.current && placement.hostId !== cluster.current.id ? placement : null)
 
+  // Profiles: what one sets is taken over into the form.
+  let allProfiles = $state<Profile[]>([])
+  let chosenProfiles = $state<string[]>([])
+  $effect(() => {
+    profiles.list().then((p) => (allProfiles = p)).catch(() => {})
+  })
+  function toggleProfile(id: string) {
+    chosenProfiles = chosenProfiles.includes(id) ? chosenProfiles.filter((x) => x !== id) : [...chosenProfiles, id]
+    for (const p of chosenProfiles.map((x) => allProfiles.find((a) => a.id === x))) {
+      if (p?.vcpus) vcpus = p.vcpus
+      if (p?.memoryMiB) memGiB = p.memoryMiB / 1024
+    }
+  }
+  let sized = $derived(kind === 'vm' ? allProfiles.filter((p) => chosenProfiles.includes(p.id)) : [])
+
   // GPUs from a GPU pool (ADR-0071): the machine is created where they are free.
   let gpuPools = $state<GPUPoolView[]>([])
   let withGPU = $state(false)
@@ -379,6 +395,7 @@
     network,
     start,
     project: project || undefined,
+    profiles: kind === 'vm' && chosenProfiles.length ? chosenProfiles : undefined,
     gpu: kind === 'vm' && withGPU && gpuPool ? { pool: gpuPool, count: Math.max(1, gpuCount || 1) } : undefined,
     ip: source === 'cloud' && netName && ipPool ? { pool: ipPool, ip: fixedIP.trim() || undefined } : undefined,
   })
@@ -598,10 +615,18 @@
 
     <section class="ui-panel step">
       <h2><span class="n">3</span> <Cpu size={16} /> {t('Processor and memory')}</h2>
+      {#if kind === 'vm' && allProfiles.length}
+        <div class="gpu">
+          <span class="hint">{t('Start from a profile:')}</span>
+          {#each allProfiles as p (p.id)}
+            <label class="ui-switch" title={profileSummary(p).join(' · ')}><input type="checkbox" checked={chosenProfiles.includes(p.id)} onchange={() => toggleProfile(p.id)} /> {p.name}</label>
+          {/each}
+        </div>
+      {/if}
       <div class="slider">
         <label for="vcpus">{t('Virtual CPUs')}</label>
-        <input id="vcpus" type="range" min="1" max={maxCPUs} bind:value={vcpus} />
-        <input class="ui-input num-in" type="number" min="1" max="512" bind:value={vcpus} aria-label={t('Virtual CPUs')} />
+        <input disabled={sized.some((p) => p.vcpus)} id="vcpus" type="range" min="1" max={maxCPUs} bind:value={vcpus} />
+        <input disabled={sized.some((p) => p.vcpus)} class="ui-input num-in" type="number" min="1" max="512" bind:value={vcpus} aria-label={t('Virtual CPUs')} />
         <span class="hint" class:warn={overCPU}>
           {overCPU
             ? t('More vCPUs than the host has ({maxCPUs} threads): the machine will run slowly.', { maxCPUs })
@@ -610,8 +635,8 @@
       </div>
       <div class="slider">
         <label for="mem">{t('Memory (GiB)')}</label>
-        <input id="mem" type="range" min="1" max={maxMemGiB} step="1" bind:value={memGiB} />
-        <input class="ui-input num-in" type="number" min="0.25" step="0.25" bind:value={memGiB} aria-label={t('Memory in GiB')} />
+        <input disabled={sized.some((p) => p.memoryMiB)} id="mem" type="range" min="1" max={maxMemGiB} step="1" bind:value={memGiB} />
+        <input disabled={sized.some((p) => p.memoryMiB)} class="ui-input num-in" type="number" min="0.25" step="0.25" bind:value={memGiB} aria-label={t('Memory in GiB')} />
         <span class="hint" class:warn={memGiB > maxMemGiB * 0.8}>
           {overMem
             ? t('More memory than the host has ({memoryKiB}). Lower it to create the machine.', { memoryKiB: formatKiB(live.host?.memoryKiB ?? 0) })

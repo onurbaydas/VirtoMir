@@ -40,6 +40,8 @@ export interface Reply {
   type?: string
 }
 
+import { machineProfiles, profilesDemo } from './profiles'
+
 const json = (v: unknown, status = 200): Reply => ({ status, body: JSON.stringify(v), type: 'application/json' })
 const xml = (s: string): Reply => ({ status: 200, body: s, type: 'application/xml; charset=utf-8' })
 const none = (): Reply => ({ status: 204 })
@@ -927,6 +929,9 @@ function domainRoute(host: w.DemoHost, method: string, rest: string[], q: URLSea
       return json({ xml: w.configVersionXML(m, rest[2]) })
     case method === 'POST' && rest[1] === 'config-history':
       return json({ appliesOnNextBoot: m.state === 'running' })
+    case op === 'POST profiles/preview':
+    case op === 'PUT profiles':
+      return machineProfiles(m, method, body?.profiles ?? [])
     case op === 'GET firewall':
       return json(m.firewall)
     case op === 'PUT firewall':
@@ -1676,6 +1681,7 @@ export function handle(method: string, url: URL, body: any): Reply {
     if (a.job) return json(job('create', a.job.title, a.job.ms, a.job.run), a.status)
     return a.json === undefined ? none() : json(a.json, a.status)
   }
+  if (parts[0] === 'profiles') return profilesDemo(method, parts.slice(1), body)
   if (parts[0] === 'sdn') return sdnDemo(method, parts.slice(1), q, body)
   if (parts[0] === 'ceph') return cephDemo(method, parts.slice(1), host, body)
   if (parts[0] === 'physnet') return physnetDemo(method, parts.slice(1), body)

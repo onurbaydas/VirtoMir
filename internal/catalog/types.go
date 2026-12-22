@@ -52,9 +52,11 @@ type Blueprint struct {
 	CloudInitFields   []InputField `json:"cloudInitFields,omitempty"`
 	// DefaultSSHKeys are SSH public keys added to every machine provisioned from
 	// this blueprint, so administrators always retain access.
-	DefaultSSHKeys   []string  `json:"defaultSshKeys,omitempty"`
-	AllowedProjects  []string  `json:"allowedProjects,omitempty"`
-	RequireApproval  bool      `json:"requireApproval"`
+	DefaultSSHKeys  []string `json:"defaultSshKeys,omitempty"`
+	AllowedProjects []string `json:"allowedProjects,omitempty"`
+	RequireApproval bool     `json:"requireApproval"`
+	// Profiles are given to every machine of the blueprint once it is there.
+	Profiles         []string  `json:"profiles,omitempty"`
 	DefaultLeaseDays int       `json:"defaultLeaseDays,omitempty"`
 	MaxLeaseDays     int       `json:"maxLeaseDays,omitempty"`
 	Created          time.Time `json:"created"`

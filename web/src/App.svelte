@@ -5,6 +5,7 @@
   import { session } from './lib/session.svelte'
   import { alerts } from './lib/alerts.svelte'
   import { cluster } from './lib/cluster.svelte'
+  import ProfilesPage from './lib/pages/ProfilesPage.svelte'
   import ClusterPage from './lib/pages/ClusterPage.svelte'
   import ImportPage from './lib/pages/ImportPage.svelte'
   import VMwareImportPage from './lib/pages/VMwareImportPage.svelte'
@@ -161,6 +162,8 @@
           <HypervisorsPage tab={route.tab} />
         {:else if route.name === 'hypervisor-machine'}
           {#key route.hypervisor + '/' + route.id}<HypervisorMachinePage hypervisor={route.hypervisor} id={route.id} tab={route.tab} />{/key}
+        {:else if route.name === 'profiles'}
+          <ProfilesPage />
         {:else if route.name === 'library'}
           <ContentLibraryPage />
         {:else if route.name === 'networks'}

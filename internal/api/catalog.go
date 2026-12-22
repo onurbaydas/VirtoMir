@@ -435,7 +435,18 @@ func (s *Server) approveCatalogRequest(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return "", fmt.Errorf("this host cannot provision catalog machines")
 		}
-		return catalog.Provision(ctx, dep, s.projects, s.catalog, saved, report)
+		uuid, err := catalog.Provision(ctx, dep, s.projects, s.catalog, saved, report)
+		if bp, ok := s.catalog.GetBlueprint(saved.BlueprintID); err == nil && ok && len(bp.Profiles) > 0 {
+			report("Applying the blueprint's profiles")
+			res, perr := s.setProfiles(uuid, bp.Profiles)
+			if perr == nil {
+				perr = res.failed()
+			}
+			if perr != nil {
+				return uuid, fmt.Errorf("the machine is there, but not everything of its profiles: %w", perr)
+			}
+		}
+		return uuid, err
 	})
 	s.writeJSON(w, http.StatusAccepted, job)
 }

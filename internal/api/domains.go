@@ -83,10 +83,22 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 		// IP gives the adapter a fixed address of an IP pool, set through cloud-init and
 		// registered in DNS (ADR-0075).
 		IP *IPRequest `json:"ip,omitempty"`
+		// Profiles the machine starts with; their sizes and cloud-init count from the start.
+		Profiles []string `json:"profiles,omitempty"`
 	}
 	if !s.decode(w, r, &spec) {
 		return
 	}
+	profiles, err := s.profilesByID(spec.Profiles)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	if len(profiles) > 0 && spec.Kind == "container" {
+		s.writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "profiles are for virtual machines"})
+		return
+	}
+	startFromProfiles(&spec.CreateSpec, profiles)
 	img, fromCatalog, err := s.catalogImage(r.Context(), spec.BaseImage)
 	if err != nil {
 		s.writeError(w, err)
@@ -117,6 +129,11 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 	if spec.DiskPath == "" {
 		newDisk = spec.DiskGiB // a new disk or a copy of a cloud image, grown to this size
 	}
+	for _, p := range profiles {
+		for _, d := range p.Disks {
+			newDisk += d.SizeGiB
+		}
+	}
 	if !s.checkQuota(w, r, 1, max(spec.VCPUs, 1), max(spec.MemoryMiB, 1024), newDisk) {
 		return
 	}
@@ -133,6 +150,11 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 	var networks []string
 	if spec.Network != nil {
 		networks = []string{spec.Network.Network}
+	}
+	for _, p := range profiles {
+		for _, n := range p.Networks {
+			networks = append(networks, orDefault(n.Network, n.Bridge))
+		}
 	}
 	demand := project.Usage{
 		Machines: 1, VCPUs: max(spec.VCPUs, 1), MemoryMiB: int64(max(spec.MemoryMiB, 1024)), DiskGiB: int64(newDisk),
@@ -180,6 +202,9 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 		ovnNIC, spec.Network = &nic, nil
 		startAfter, spec.Start = spec.Start, false
 	}
+	if len(profiles) > 0 && ovnNIC == nil {
+		startAfter, spec.Start = spec.Start, false // its first start already has everything
+	}
 	var addr physnet.Allocation
 	if spec.IP != nil {
 		var ok bool
@@ -199,7 +224,7 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 			}
 			report("Creating the machine")
 		}
-		res, createErr = s.finishCreate(r.WithContext(ctx), spec.CreateSpec, spec.GPU, spec.IP, addr, ovnNIC, startAfter, rp, spec.Project)
+		res, createErr = s.finishCreate(r.WithContext(ctx), spec.CreateSpec, spec.GPU, spec.IP, addr, ovnNIC, startAfter, rp, spec.Project, spec.Profiles)
 		if createErr != nil {
 			return "", createErr
 		}
@@ -242,7 +267,7 @@ func (e *httpError) Error() string { return e.msg }
 
 // finishCreate makes the machine and everything that hangs on it. It runs in a job, so
 // it cannot answer the HTTP request itself.
-func (s *Server) finishCreate(r *http.Request, spec virt.CreateSpec, gpu *GPURequest, ip *IPRequest, addr physnet.Allocation, ovnNIC *virt.NICSpec, startAfter bool, rp, projectID string) (virt.CreateResult, error) {
+func (s *Server) finishCreate(r *http.Request, spec virt.CreateSpec, gpu *GPURequest, ip *IPRequest, addr physnet.Allocation, ovnNIC *virt.NICSpec, startAfter bool, rp, projectID string, profiles []string) (virt.CreateResult, error) {
 	var res virt.CreateResult
 	if gpu != nil {
 		rec := httptest.NewRecorder()
@@ -275,11 +300,20 @@ func (s *Server) finishCreate(r *http.Request, spec virt.CreateSpec, gpu *GPUReq
 			res.StartError = "created without its network adapter: " + err.Error()
 		} else {
 			s.pushSDN(r.Context())
-			if startAfter {
-				if err := s.backend.DomainAction(res.UUID, virt.ActionStart); err != nil {
-					res.StartError = err.Error()
-				}
-			}
+		}
+	}
+	if len(profiles) > 0 && res.StartError == "" {
+		done, err := s.setProfiles(res.UUID, profiles)
+		if err == nil {
+			err = done.failed()
+		}
+		if err != nil {
+			res.StartError = "created, but not everything of its profiles: " + err.Error()
+		}
+	}
+	if startAfter && res.StartError == "" {
+		if err := s.backend.DomainAction(res.UUID, virt.ActionStart); err != nil {
+			res.StartError = err.Error()
 		}
 	}
 	return res, nil

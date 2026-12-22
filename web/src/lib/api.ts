@@ -51,6 +51,8 @@ export interface Domain {
   owner?: string
   /** The multi-tenancy project the machine belongs to (ADR-0060); empty = global. */
   project?: string
+  /** Its profiles, in order (#60). */
+  profiles?: string[]
   /** Machine kind: 'vm' (default) or 'container' (LXC). */
   kind?: 'vm' | 'container'
   /** Share of the domain's own vCPUs in use (0–100). */
@@ -689,6 +691,7 @@ export interface CreateSpec {
   name: string
   /** GPUs from a GPU pool (ADR-0071). */
   gpu?: { pool: string; count: number }
+  profiles?: string[]
   kind?: 'vm' | 'container'
   os: 'linux' | 'windows' | 'other'
   vcpus: number

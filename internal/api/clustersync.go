@@ -17,7 +17,9 @@ import (
 	"github.com/onurbaydas/virtomir/internal/gpool"
 	"github.com/onurbaydas/virtomir/internal/physnet"
 	"github.com/onurbaydas/virtomir/internal/placement"
+	"github.com/onurbaydas/virtomir/internal/profile"
 	"github.com/onurbaydas/virtomir/internal/sdn"
+	"github.com/onurbaydas/virtomir/internal/sharedstore"
 	"github.com/onurbaydas/virtomir/internal/storageeff"
 	"github.com/onurbaydas/virtomir/internal/virt"
 )
@@ -30,14 +32,15 @@ import (
 
 // SharedState is what /api/v1/cluster/peer/shared answers.
 type SharedState struct {
-	DRS       *drs.Config             `json:"drs,omitempty"`
-	Placement *placement.Shared       `json:"placement,omitempty"`
-	GPUPools  *gpool.Shared           `json:"gpuPools,omitempty"`
-	SDN       *sdn.Shared             `json:"sdn,omitempty"`
-	Policies  *ceph.PoliciesShared    `json:"storagePolicies,omitempty"`
-	Tiers     *storageeff.TiersShared `json:"storageTiers,omitempty"`
-	Physnet   *physnet.Shared         `json:"physnet,omitempty"`
-	Overlays  []Overlay               `json:"overlays"`
+	DRS       *drs.Config                          `json:"drs,omitempty"`
+	Placement *placement.Shared                    `json:"placement,omitempty"`
+	GPUPools  *gpool.Shared                        `json:"gpuPools,omitempty"`
+	Profiles  *sharedstore.Shared[profile.Profile] `json:"profiles,omitempty"`
+	SDN       *sdn.Shared                          `json:"sdn,omitempty"`
+	Policies  *ceph.PoliciesShared                 `json:"storagePolicies,omitempty"`
+	Tiers     *storageeff.TiersShared              `json:"storageTiers,omitempty"`
+	Physnet   *physnet.Shared                      `json:"physnet,omitempty"`
+	Overlays  []Overlay                            `json:"overlays"`
 }
 
 // Overlay is a cluster-wide VXLAN network.
@@ -72,6 +75,7 @@ func (s *Server) sharedState() SharedState {
 		g := s.gpools.Shared()
 		st.GPUPools = &g
 	}
+	st.Profiles = sharedOf(s.profiles)
 	if s.sdn != nil {
 		n := s.sdn.Shared()
 		st.SDN = &n
@@ -96,6 +100,26 @@ func (s *Server) sharedState() SharedState {
 		}
 	}
 	return st
+}
+
+// sharedOf is a shared list as members exchange it (nil when this host has none).
+func sharedOf[T sharedstore.Item](st *sharedstore.Store[T]) *sharedstore.Shared[T] {
+	if st == nil {
+		return nil
+	}
+	sh := st.Shared()
+	return &sh
+}
+
+func adoptShared[T sharedstore.Item](s *Server, what, member string, st *sharedstore.Store[T], theirs *sharedstore.Shared[T]) {
+	if st == nil || theirs == nil {
+		return
+	}
+	if ok, err := st.Adopt(*theirs); ok {
+		s.log.Info(what+" taken over from a member", "member", member, "version", theirs.Version)
+	} else if err != nil {
+		s.log.Warn(what+" of a member", "member", member, "err", err)
+	}
 }
 
 // syncShared catches up with the members' shared state.
@@ -133,6 +157,7 @@ func (s *Server) syncShared(ctx context.Context, members []cluster.Node) {
 				s.log.Warn("GPU pools of a member", "member", n.Name, "err", err)
 			}
 		}
+		adoptShared(s, "profiles", n.Name, s.profiles, st.Profiles)
 		if st.SDN != nil && s.sdn != nil {
 			if ok, err := s.sdn.Adopt(*st.SDN); ok {
 				s.log.Info("SDN state taken over from a member", "member", n.Name, "version", st.SDN.Version)

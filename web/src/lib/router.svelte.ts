@@ -38,12 +38,14 @@ export type Route =
   | { name: 'setup' }
   | { name: 'settings' }
   | { name: 'library' }
+  | { name: 'profiles' }
   | { name: 'not-found' }
 
 function parse(path: string, hash: string): Route {
   path = path.replace(/\/+$/, '') || '/'
   if (path === '/') return { name: 'overview' }
   if (path === '/library') return { name: 'library' }
+  if (path === '/profiles') return { name: 'profiles' }
   if (path === '/machines') return { name: 'machines' }
   if (path === '/machines/new') return { name: 'new' }
   if (path === '/machines/import') return { name: 'import' }

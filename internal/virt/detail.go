@@ -101,6 +101,7 @@ type Device struct {
 	Target string      `json:"target,omitempty"`
 	Serial string      `json:"serial,omitempty"` // a disk's serial number, if set
 	MAC    string      `json:"mac,omitempty"`
+	Alias  string      `json:"alias,omitempty"` // only a name VirtoMir or the user gave it ("ua-…")
 	IoTune *DiskIoTune `json:"iotune,omitempty"`
 	// Bandwidth: an adapter's traffic limits, if any.
 	Bandwidth *NICBandwidth `json:"bandwidth,omitempty"`
@@ -415,6 +416,13 @@ func toKiB(v uint, unit string) uint64 {
 	return n
 }
 
+func givenAlias(a *libvirtxml.DomainAlias) string {
+	if a != nil && strings.HasPrefix(a.Name, "ua-") {
+		return a.Name
+	}
+	return ""
+}
+
 func diskDevice(v libvirtxml.DomainDisk) Device {
 	kind := v.Device
 	if kind == "" {
@@ -425,7 +433,7 @@ func diskDevice(v libvirtxml.DomainDisk) Device {
 	if v.Target != nil {
 		target, bus = v.Target.Dev, v.Target.Bus
 	}
-	dev.Target, dev.Serial = target, v.Serial
+	dev.Target, dev.Serial, dev.Alias = target, v.Serial, givenAlias(v.Alias)
 	switch kind {
 	case "cdrom":
 		dev.Title = "CD/DVD drive"
@@ -570,7 +578,7 @@ func interfaceDevice(v libvirtxml.DomainInterface) Device {
 	if v.Model != nil {
 		model = v.Model.Type
 	}
-	dev.MAC = mac
+	dev.MAC, dev.Alias = mac, givenAlias(v.Alias)
 
 	var conn, connTech string
 	if s := v.Source; s != nil {

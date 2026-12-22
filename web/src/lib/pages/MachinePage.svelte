@@ -39,6 +39,7 @@
   import ChangesPanel from '../components/ChangesPanel.svelte'
   import MachineTimeline from '../components/MachineTimeline.svelte'
   import QemuArgsCard from '../components/QemuArgsCard.svelte'
+  import MachineProfiles from '../components/MachineProfiles.svelte'
   import FirewallPanel from '../components/FirewallPanel.svelte'
   import type { MenuItem } from '../components/ActionMenu.svelte'
   import Pencil from '@lucide/svelte/icons/pencil'
@@ -116,9 +117,9 @@
   // Six everyday tabs; firewall, change history and raw XML live one level deeper under
   // "Advanced". Their old links (#firewall, #changes, #xml) still open them there.
   type Tab = 'overview' | 'console' | 'settings' | 'hardware' | 'snapshots' | 'backups' | 'advanced'
-  type Sub = 'firewall' | 'changes' | 'timeline' | 'xml'
+  type Sub = 'firewall' | 'changes' | 'timeline' | 'profiles' | 'xml'
   const TABS: Tab[] = ['overview', 'console', 'settings', 'hardware', 'snapshots', 'backups', 'advanced']
-  const SUBS: Sub[] = ['changes', 'timeline', 'firewall', 'xml']
+  const SUBS: Sub[] = ['changes', 'timeline', 'firewall', 'profiles', 'xml']
   // A system container (ADR-0055) has no VM settings, firewall, snapshots or backups.
   const VM_ONLY: Tab[] = ['settings', 'snapshots', 'backups']
   let container = $derived(detail?.kind === 'container')
@@ -667,10 +668,15 @@
         {#if !container}
           <button role="tab" aria-selected={sub === 'firewall'} class:on={sub === 'firewall'} onclick={() => setSub('firewall')}>{t('Firewall')}</button>
         {/if}
+        {#if !container}
+          <button role="tab" aria-selected={sub === 'profiles'} class:on={sub === 'profiles'} onclick={() => setSub('profiles')}>{t('Profiles')}</button>
+        {/if}
         <button role="tab" aria-selected={sub === 'xml'} class:on={sub === 'xml'} onclick={() => setSub('xml')}>{t('XML')}</button>
       </div>
       {#if sub === 'firewall'}
         <FirewallPanel {uuid} name={dom.name} {active} />
+      {:else if sub === 'profiles'}
+        <MachineProfiles {uuid} current={detail.profiles ?? []} onchange={load} />
       {:else if sub === 'xml'}
         <XmlView {uuid} name={dom.name} {active} persistent={dom.persistent} version={stateKey} onsaved={load} />
       {:else if sub === 'timeline'}
