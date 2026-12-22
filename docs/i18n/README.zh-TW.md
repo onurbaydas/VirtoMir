@@ -118,12 +118,12 @@ VirtoMir 介於兩者之間：像 Cockpit 一樣簡單，又像原始 libvirt XM
 <tr>
 <td valign="top">
 <h3>💾 儲存與網路</h3>
-目錄、LVM、ZFS、NFS、iSCSI 與 Ceph 儲存池；區域網路中的 NFS、SMB 與 iSCSI 目標會自動找到，一鍵連線。NAT、橋接（Wi-Fi 也行）、VLAN 與 VXLAN 網路；修改主機網路時若斷線，會自動復原。
+目錄、LVM、ZFS、btrfs、NFS、iSCSI 與 Ceph 儲存池；區域網路中的 NFS、SMB 與 iSCSI 目標會自動找到，一鍵連線。NAT、橋接（Wi-Fi 也行）、VLAN 與 VXLAN 網路；修改主機網路時若斷線，會自動復原。
 <br><br><img src="../screenshots/storage.png" alt="儲存與網路">
 </td>
 <td valign="top">
 <h3>🛟 真的能還原的備份</h3>
-不停機的即時備份、含保留原則的排程、還原為新虛擬機、驗證校驗和。透過 restic 將異地副本存到 S3、B2、Azure、SFTP 或磁碟，加密並去除重複。
+不停機的即時備份、含保留原則的排程、還原為新虛擬機、驗證校驗和。透過 restic、Borg、Kopia 將異地副本存到 S3、B2、Azure、SFTP 或磁碟，加密並去除重複。
 <br><br><img src="../screenshots/backups.png" alt="真的能還原的備份">
 </td>
 </tr>
@@ -151,7 +151,7 @@ flowchart LR
   d -- "libvirt socket" --> lv["libvirt"]
   lv --> vm["QEMU/KVM · LXC"]
   d --> ce["Docker · Podman · containerd"]
-  lv --> st["dir · LVM · ZFS · NFS · iSCSI · Ceph"]
+  lv --> st["dir · LVM · ZFS · btrfs<br/>NFS · iSCSI · Ceph · LINSTOR"]
   lv --> net["NAT · bridge · VLAN · VXLAN"]
   d -- "PAM · LDAP · OIDC" --> auth["Sign-in"]
   d <-- "HTTPS + join code" --> peer["virtomird (other hosts)"]

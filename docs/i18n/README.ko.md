@@ -118,12 +118,12 @@ VirtoMir는 그 중간에 있습니다. Cockpit처럼 간단하고, 날것의 li
 <tr>
 <td valign="top">
 <h3>💾 스토리지와 네트워크</h3>
-디렉터리, LVM, ZFS, NFS, iSCSI, Ceph 풀. LAN의 NFS, SMB, iSCSI 대상을 찾아 클릭 한 번으로 연결합니다. NAT, 브리지(Wi-Fi에서도), VLAN, VXLAN 네트워크, 그리고 연결이 끊기면 스스로 되돌아가는 호스트 네트워크 변경.
+디렉터리, LVM, ZFS, btrfs, NFS, iSCSI, Ceph 풀. LAN의 NFS, SMB, iSCSI 대상을 찾아 클릭 한 번으로 연결합니다. NAT, 브리지(Wi-Fi에서도), VLAN, VXLAN 네트워크, 그리고 연결이 끊기면 스스로 되돌아가는 호스트 네트워크 변경.
 <br><br><img src="../screenshots/storage.png" alt="스토리지와 네트워크">
 </td>
 <td valign="top">
 <h3>🛟 제대로 돌아오는 백업</h3>
-중단 없는 라이브 백업, 보존 규칙이 있는 일정, 새 머신으로 복원, 체크섬 검증. restic으로 S3, B2, Azure, SFTP, 디스크에 암호화·중복 제거된 외부 사본을 둡니다.
+중단 없는 라이브 백업, 보존 규칙이 있는 일정, 새 머신으로 복원, 체크섬 검증. restic, Borg, Kopia으로 S3, B2, Azure, SFTP, 디스크에 암호화·중복 제거된 외부 사본을 둡니다.
 <br><br><img src="../screenshots/backups.png" alt="제대로 돌아오는 백업">
 </td>
 </tr>
@@ -151,7 +151,7 @@ flowchart LR
   d -- "libvirt socket" --> lv["libvirt"]
   lv --> vm["QEMU/KVM · LXC"]
   d --> ce["Docker · Podman · containerd"]
-  lv --> st["dir · LVM · ZFS · NFS · iSCSI · Ceph"]
+  lv --> st["dir · LVM · ZFS · btrfs<br/>NFS · iSCSI · Ceph · LINSTOR"]
   lv --> net["NAT · bridge · VLAN · VXLAN"]
   d -- "PAM · LDAP · OIDC" --> auth["Sign-in"]
   d <-- "HTTPS + join code" --> peer["virtomird (other hosts)"]

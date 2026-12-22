@@ -38,6 +38,8 @@ virtomir snapshot restore web-1 before-upgrade
 virtomir backup web-1
 virtomir migrate web-1 hv-02                    # live while it runs
 virtomir stop web-1                             # asks the system to shut down; force-off cuts the power
+virtomir export web-1                           # the whole machine as web-1.vm.tar.zst
+virtomir import web-1.vm.tar.zst --name web-2   # here or on another VirtoMir
 virtomir delete web-1 --disks
 ```
 
@@ -46,6 +48,10 @@ virtomir delete web-1 --disks
 - `--image` takes a name of the [image catalogue](image-catalog.md) (`debian-13`, `ubuntu-24.04` …), which the
   host downloads by itself, or, like `--iso`, the name of a file in one of the storage pools.
 - Backups, migrations and new machines are followed to their end; Ctrl+C stops waiting, not the work.
+- `export` also takes a running machine. With `-` instead of a file it writes to standard output, so a machine
+  can go straight to another installation: `virtomir export web-1 - | virtomir --remote other import -`.
+  `--pool POOL` writes the file into a storage pool of the host instead. What is in the file:
+  [the machine archive](machine-archive.md).
 - What cannot be undone asks first. Without a terminal it is refused unless you add `--yes`.
 
 `virtomir help` lists every command.

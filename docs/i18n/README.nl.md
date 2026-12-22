@@ -118,12 +118,12 @@ Elke versie van de definitie van een machine wordt bewaard, ook wijzigingen via 
 <tr>
 <td valign="top">
 <h3>💾 Opslag en netwerken</h3>
-Map-, LVM-, ZFS-, NFS-, iSCSI- en Ceph-pools; NFS-, SMB- en iSCSI-doelen in het LAN worden gevonden en met één klik gekoppeld. NAT-, bridge- (ook via wifi), VLAN- en VXLAN-netwerken, en wijzigingen aan het netwerk van de host die zichzelf terugdraaien als je de verbinding kwijtraakt.
+Map-, LVM-, ZFS-, btrfs-, NFS-, iSCSI- en Ceph-pools; NFS-, SMB- en iSCSI-doelen in het LAN worden gevonden en met één klik gekoppeld. NAT-, bridge- (ook via wifi), VLAN- en VXLAN-netwerken, en wijzigingen aan het netwerk van de host die zichzelf terugdraaien als je de verbinding kwijtraakt.
 <br><br><img src="../screenshots/storage.png" alt="Opslag en netwerken">
 </td>
 <td valign="top">
 <h3>🛟 Back-ups die terugkomen</h3>
-Live back-ups zonder downtime, schema's met bewaarbeleid, herstellen als nieuwe machine, gecontroleerde checksums. Externe kopieën met restic naar S3, B2, Azure, SFTP of een schijf, versleuteld en gededupliceerd.
+Live back-ups zonder downtime, schema's met bewaarbeleid, herstellen als nieuwe machine, gecontroleerde checksums. Externe kopieën met restic, Borg, Kopia naar S3, B2, Azure, SFTP of een schijf, versleuteld en gededupliceerd.
 <br><br><img src="../screenshots/backups.png" alt="Back-ups die terugkomen">
 </td>
 </tr>
@@ -151,7 +151,7 @@ flowchart LR
   d -- "libvirt socket" --> lv["libvirt"]
   lv --> vm["QEMU/KVM · LXC"]
   d --> ce["Docker · Podman · containerd"]
-  lv --> st["dir · LVM · ZFS · NFS · iSCSI · Ceph"]
+  lv --> st["dir · LVM · ZFS · btrfs<br/>NFS · iSCSI · Ceph · LINSTOR"]
   lv --> net["NAT · bridge · VLAN · VXLAN"]
   d -- "PAM · LDAP · OIDC" --> auth["Sign-in"]
   d <-- "HTTPS + join code" --> peer["virtomird (other hosts)"]

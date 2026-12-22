@@ -118,12 +118,12 @@ Każda wersja definicji maszyny jest przechowywana, także zmiany zrobione przez
 <tr>
 <td valign="top">
 <h3>💾 Pamięć masowa i sieci</h3>
-Pule katalogowe, LVM, ZFS, NFS, iSCSI i Ceph; cele NFS, SMB i iSCSI w sieci lokalnej są wykrywane i podłączane jednym kliknięciem. Sieci NAT, mostkowane (także przez Wi-Fi), VLAN i VXLAN oraz zmiany w sieci hosta, które same się wycofują, gdy stracisz połączenie.
+Pule katalogowe, LVM, ZFS, btrfs, NFS, iSCSI i Ceph; cele NFS, SMB i iSCSI w sieci lokalnej są wykrywane i podłączane jednym kliknięciem. Sieci NAT, mostkowane (także przez Wi-Fi), VLAN i VXLAN oraz zmiany w sieci hosta, które same się wycofują, gdy stracisz połączenie.
 <br><br><img src="../screenshots/storage.png" alt="Pamięć masowa i sieci">
 </td>
 <td valign="top">
 <h3>🛟 Kopie, które wracają</h3>
-Kopie na żywo bez przestoju, harmonogramy z retencją, przywracanie jako nowa maszyna, sprawdzane sumy kontrolne. Kopie poza siedzibą przez restic do S3, B2, Azure, SFTP lub na dysk, szyfrowane i deduplikowane.
+Kopie na żywo bez przestoju, harmonogramy z retencją, przywracanie jako nowa maszyna, sprawdzane sumy kontrolne. Kopie poza siedzibą przez restic, Borg, Kopia do S3, B2, Azure, SFTP lub na dysk, szyfrowane i deduplikowane.
 <br><br><img src="../screenshots/backups.png" alt="Kopie, które wracają">
 </td>
 </tr>
@@ -151,7 +151,7 @@ flowchart LR
   d -- "libvirt socket" --> lv["libvirt"]
   lv --> vm["QEMU/KVM · LXC"]
   d --> ce["Docker · Podman · containerd"]
-  lv --> st["dir · LVM · ZFS · NFS · iSCSI · Ceph"]
+  lv --> st["dir · LVM · ZFS · btrfs<br/>NFS · iSCSI · Ceph · LINSTOR"]
   lv --> net["NAT · bridge · VLAN · VXLAN"]
   d -- "PAM · LDAP · OIDC" --> auth["Sign-in"]
   d <-- "HTTPS + join code" --> peer["virtomird (other hosts)"]

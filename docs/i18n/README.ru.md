@@ -118,12 +118,12 @@ VirtoMir посередине: прост, как Cockpit, и дотошен, к
 <tr>
 <td valign="top">
 <h3>💾 Хранилища и сети</h3>
-Пулы в каталогах, LVM, ZFS, NFS, iSCSI и Ceph; NFS, SMB и iSCSI-цели в локальной сети находятся и подключаются в один клик. Сети NAT, мосты (в том числе через Wi-Fi), VLAN и VXLAN, а изменения сети самого хоста откатываются сами, если вы потеряли связь.
+Пулы в каталогах, LVM, ZFS, btrfs, NFS, iSCSI и Ceph; NFS, SMB и iSCSI-цели в локальной сети находятся и подключаются в один клик. Сети NAT, мосты (в том числе через Wi-Fi), VLAN и VXLAN, а изменения сети самого хоста откатываются сами, если вы потеряли связь.
 <br><br><img src="../screenshots/storage.png" alt="Хранилища и сети">
 </td>
 <td valign="top">
 <h3>🛟 Резервные копии, которые восстанавливаются</h3>
-Живые копии без простоя, расписания с хранением, восстановление как новая машина, проверка контрольных сумм. Внешние копии через restic в S3, B2, Azure, SFTP или на диск — зашифрованные и с дедупликацией.
+Живые копии без простоя, расписания с хранением, восстановление как новая машина, проверка контрольных сумм. Внешние копии через restic, Borg, Kopia в S3, B2, Azure, SFTP или на диск — зашифрованные и с дедупликацией.
 <br><br><img src="../screenshots/backups.png" alt="Резервные копии, которые восстанавливаются">
 </td>
 </tr>
@@ -151,7 +151,7 @@ flowchart LR
   d -- "libvirt socket" --> lv["libvirt"]
   lv --> vm["QEMU/KVM · LXC"]
   d --> ce["Docker · Podman · containerd"]
-  lv --> st["dir · LVM · ZFS · NFS · iSCSI · Ceph"]
+  lv --> st["dir · LVM · ZFS · btrfs<br/>NFS · iSCSI · Ceph · LINSTOR"]
   lv --> net["NAT · bridge · VLAN · VXLAN"]
   d -- "PAM · LDAP · OIDC" --> auth["Sign-in"]
   d <-- "HTTPS + join code" --> peer["virtomird (other hosts)"]

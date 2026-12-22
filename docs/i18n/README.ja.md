@@ -118,12 +118,12 @@ VirtoMir はその中間にあります。Cockpit のように簡単で、生の
 <tr>
 <td valign="top">
 <h3>💾 ストレージとネットワーク</h3>
-ディレクトリ、LVM、ZFS、NFS、iSCSI、Ceph のプール。LAN 上の NFS・SMB・iSCSI ターゲットを見つけ、ワンクリックで接続します。NAT、ブリッジ（Wi-Fi でも）、VLAN、VXLAN のネットワーク、そして接続が切れたら自動で元に戻るホストのネットワーク変更。
+ディレクトリ、LVM、ZFS、btrfs、NFS、iSCSI、Ceph のプール。LAN 上の NFS・SMB・iSCSI ターゲットを見つけ、ワンクリックで接続します。NAT、ブリッジ（Wi-Fi でも）、VLAN、VXLAN のネットワーク、そして接続が切れたら自動で元に戻るホストのネットワーク変更。
 <br><br><img src="../screenshots/storage.png" alt="ストレージとネットワーク">
 </td>
 <td valign="top">
 <h3>🛟 ちゃんと戻ってくるバックアップ</h3>
-停止なしのライブバックアップ、保持ルール付きのスケジュール、新しいマシンとしての復元、チェックサムの検証。restic による S3、B2、Azure、SFTP、ディスクへのオフサイトコピーは暗号化と重複排除付きです。
+停止なしのライブバックアップ、保持ルール付きのスケジュール、新しいマシンとしての復元、チェックサムの検証。restic、Borg、Kopia による S3、B2、Azure、SFTP、ディスクへのオフサイトコピーは暗号化と重複排除付きです。
 <br><br><img src="../screenshots/backups.png" alt="ちゃんと戻ってくるバックアップ">
 </td>
 </tr>
@@ -151,7 +151,7 @@ flowchart LR
   d -- "libvirt socket" --> lv["libvirt"]
   lv --> vm["QEMU/KVM · LXC"]
   d --> ce["Docker · Podman · containerd"]
-  lv --> st["dir · LVM · ZFS · NFS · iSCSI · Ceph"]
+  lv --> st["dir · LVM · ZFS · btrfs<br/>NFS · iSCSI · Ceph · LINSTOR"]
   lv --> net["NAT · bridge · VLAN · VXLAN"]
   d -- "PAM · LDAP · OIDC" --> auth["Sign-in"]
   d <-- "HTTPS + join code" --> peer["virtomird (other hosts)"]

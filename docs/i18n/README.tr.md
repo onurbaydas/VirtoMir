@@ -118,12 +118,12 @@ Bir makine tanımının her sürümü saklanır, <code>virsh</code> ile yapılan
 <tr>
 <td valign="top">
 <h3>💾 Depolama ve ağlar</h3>
-Dizin, LVM, ZFS, NFS, iSCSI ve Ceph havuzları; ağdaki NFS, SMB ve iSCSI hedefleri bulunur ve tek tıkla bağlanır. NAT, köprü (Wi-Fi'da da), VLAN ve VXLAN ağları; bağlantıyı kaybedersen kendini geri alan host ağ değişiklikleri.
+Dizin, LVM, ZFS, btrfs, NFS, iSCSI ve Ceph havuzları; ağdaki NFS, SMB ve iSCSI hedefleri bulunur ve tek tıkla bağlanır. NAT, köprü (Wi-Fi'da da), VLAN ve VXLAN ağları; bağlantıyı kaybedersen kendini geri alan host ağ değişiklikleri.
 <br><br><img src="../screenshots/storage.png" alt="Depolama ve ağlar">
 </td>
 <td valign="top">
 <h3>🛟 Geri dönen yedekler</h3>
-Kesintisiz canlı yedek, saklama kurallı zamanlamalar, yeni makine olarak geri yükleme, doğrulanan sağlama toplamları. restic ile S3, B2, Azure, SFTP ya da diske şifreli ve tekilleştirilmiş uzak kopyalar.
+Kesintisiz canlı yedek, saklama kurallı zamanlamalar, yeni makine olarak geri yükleme, doğrulanan sağlama toplamları. restic, Borg, Kopia ile S3, B2, Azure, SFTP ya da diske şifreli ve tekilleştirilmiş uzak kopyalar.
 <br><br><img src="../screenshots/backups.png" alt="Geri dönen yedekler">
 </td>
 </tr>
@@ -151,7 +151,7 @@ flowchart LR
   d -- "libvirt socket" --> lv["libvirt"]
   lv --> vm["QEMU/KVM · LXC"]
   d --> ce["Docker · Podman · containerd"]
-  lv --> st["dir · LVM · ZFS · NFS · iSCSI · Ceph"]
+  lv --> st["dir · LVM · ZFS · btrfs<br/>NFS · iSCSI · Ceph · LINSTOR"]
   lv --> net["NAT · bridge · VLAN · VXLAN"]
   d -- "PAM · LDAP · OIDC" --> auth["Sign-in"]
   d <-- "HTTPS + join code" --> peer["virtomird (other hosts)"]

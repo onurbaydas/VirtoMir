@@ -117,12 +117,12 @@ Every version of a machine's definition is kept, also changes made with <code>vi
 <tr>
 <td valign="top">
 <h3>💾 Storage and networks</h3>
-Directory, LVM, ZFS, NFS, iSCSI and Ceph pools; NFS, SMB and iSCSI targets found on the LAN and connected in one click. NAT, bridged (also on Wi-Fi, see [how that works](docs/wifi-bridge.md)), VLAN and VXLAN networks, and changes to the host's own network that undo themselves if you lose the connection.
+Directory, LVM (also thin), ZFS, btrfs, NFS, iSCSI, Ceph and LINSTOR pools; NFS, SMB and iSCSI targets found on the LAN and connected in one click. NAT, bridged (also on Wi-Fi, see [how that works](docs/wifi-bridge.md)), VLAN and VXLAN networks, and changes to the host's own network that undo themselves if you lose the connection.
 <br><br><img src="docs/screenshots/storage.png" alt="Storage pools">
 </td>
 <td valign="top">
 <h3>🛟 Backups that come back</h3>
-Live backups without downtime, schedules with retention, restore as a new machine, checksums verified. Off-site copies with restic to S3, B2, Azure, SFTP or a disk, encrypted and deduplicated.
+Live backups without downtime, schedules with retention, restore as a new machine, checksums verified. Off-site copies with restic, Borg, Kopia, Proxmox Backup Server or rclone, locked against deletion if you like, and restore tests that prove a backup starts.
 <br><br><img src="docs/screenshots/backups.png" alt="Backups">
 </td>
 </tr>
@@ -134,13 +134,13 @@ Join hosts with a one-time code: no shared database, no extra services. Live mig
 </td>
 <td valign="top">
 <h3>🔐 Made for a shared host</h3>
-Sign-in with Linux accounts (PAM), LDAP/AD or OpenID Connect, two-step sign-in, roles, projects with quotas, API tokens and a tamper-evident activity log. HTTPS by default.
+Sign-in with Linux accounts (PAM), LDAP/AD or OpenID Connect, two-step sign-in, roles, permissions on single machines, projects with quotas, API tokens and a tamper-evident activity log. HTTPS by default.
 <br><br><img src="docs/screenshots/updates.png" alt="Host settings: sign-in with LDAP">
 </td>
 </tr>
 </table>
 
-Everything else, from alerts and reports to Kubernetes clusters and the VMware import, is in **[the full feature list](docs/features.md)**.
+Everything else, from alerts and reports to Kubernetes clusters and imports from VMware, Proxmox, Hyper-V, Xen, OpenStack and the public clouds, is in **[the full feature list](docs/features.md)**.
 
 <details>
 <summary><b>More screenshots</b></summary>
@@ -168,7 +168,7 @@ flowchart LR
   lv --> vm["QEMU/KVM machines<br/>and LXC containers"]
   d -- "UNIX socket" --> ce["Docker, Podman<br/>and containerd"]
   d -. "optional" .-> hv["Incus · Cloud Hypervisor · Firecracker<br/>KubeVirt · Xen · bhyve"]
-  lv --> st["Storage pools<br/>dir · LVM · ZFS · NFS · iSCSI · Ceph"]
+  lv --> st["Storage pools<br/>dir · LVM · ZFS · btrfs<br/>NFS · iSCSI · Ceph · LINSTOR"]
   lv --> net["Networks<br/>NAT · bridges · VLAN · VXLAN"]
   d -- "PAM · LDAP · OIDC" --> auth["Sign-in"]
   d <-- "pinned HTTPS, one-time join code" --> peer["virtomird on<br/>other hosts"]

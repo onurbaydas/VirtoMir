@@ -120,12 +120,12 @@
 <tr>
 <td valign="top">
 <h3>💾 التخزين والشبكات</h3>
-مجمّعات تخزين من مجلدات وLVM وZFS وNFS وiSCSI وCeph؛ وتُكتشف أهداف NFS وSMB وiSCSI في الشبكة المحلية وتُوصل بنقرة. شبكات NAT وجسور (حتى عبر Wi-Fi) وVLAN وVXLAN، وتغييرات على شبكة المضيف تتراجع من تلقاء نفسها إذا فقدت الاتصال.
+مجمّعات تخزين من مجلدات وLVM وZFS وbtrfs وNFS وiSCSI وCeph؛ وتُكتشف أهداف NFS وSMB وiSCSI في الشبكة المحلية وتُوصل بنقرة. شبكات NAT وجسور (حتى عبر Wi-Fi) وVLAN وVXLAN، وتغييرات على شبكة المضيف تتراجع من تلقاء نفسها إذا فقدت الاتصال.
 <br><br><img src="../screenshots/storage.png" alt="التخزين والشبكات">
 </td>
 <td valign="top">
 <h3>🛟 نسخ احتياطية تعود فعلًا</h3>
-نسخ حيّة دون توقف، وجداول مع سياسة احتفاظ، واستعادة كجهاز جديد، وتحقّق من المجاميع الاختبارية. نسخ خارج الموقع عبر restic إلى S3 أو B2 أو Azure أو SFTP أو قرص، مشفّرة ومُزالة التكرار.
+نسخ حيّة دون توقف، وجداول مع سياسة احتفاظ، واستعادة كجهاز جديد، وتحقّق من المجاميع الاختبارية. نسخ خارج الموقع عبر restic، Borg، Kopia إلى S3 أو B2 أو Azure أو SFTP أو قرص، مشفّرة ومُزالة التكرار.
 <br><br><img src="../screenshots/backups.png" alt="نسخ احتياطية تعود فعلًا">
 </td>
 </tr>
@@ -153,7 +153,7 @@ flowchart LR
   d -- "libvirt socket" --> lv["libvirt"]
   lv --> vm["QEMU/KVM · LXC"]
   d --> ce["Docker · Podman · containerd"]
-  lv --> st["dir · LVM · ZFS · NFS · iSCSI · Ceph"]
+  lv --> st["dir · LVM · ZFS · btrfs<br/>NFS · iSCSI · Ceph · LINSTOR"]
   lv --> net["NAT · bridge · VLAN · VXLAN"]
   d -- "PAM · LDAP · OIDC" --> auth["Sign-in"]
   d <-- "HTTPS + join code" --> peer["virtomird (other hosts)"]

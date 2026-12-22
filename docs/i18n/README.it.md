@@ -118,12 +118,12 @@ Ogni versione della definizione di una macchina viene conservata, anche le modif
 <tr>
 <td valign="top">
 <h3>💾 Storage e reti</h3>
-Pool di directory, LVM, ZFS, NFS, iSCSI e Ceph; le destinazioni NFS, SMB e iSCSI della rete locale vengono trovate e collegate con un clic. Reti NAT, bridge (anche su Wi-Fi), VLAN e VXLAN, e modifiche alla rete dell'host che si annullano da sole se perdi la connessione.
+Pool di directory, LVM, ZFS, btrfs, NFS, iSCSI e Ceph; le destinazioni NFS, SMB e iSCSI della rete locale vengono trovate e collegate con un clic. Reti NAT, bridge (anche su Wi-Fi), VLAN e VXLAN, e modifiche alla rete dell'host che si annullano da sole se perdi la connessione.
 <br><br><img src="../screenshots/storage.png" alt="Storage e reti">
 </td>
 <td valign="top">
 <h3>🛟 Backup che tornano</h3>
-Backup a caldo senza interruzioni, pianificazioni con conservazione, ripristino come nuova macchina, checksum verificati. Copie esterne con restic verso S3, B2, Azure, SFTP o un disco, cifrate e deduplicate.
+Backup a caldo senza interruzioni, pianificazioni con conservazione, ripristino come nuova macchina, checksum verificati. Copie esterne con restic, Borg, Kopia verso S3, B2, Azure, SFTP o un disco, cifrate e deduplicate.
 <br><br><img src="../screenshots/backups.png" alt="Backup che tornano">
 </td>
 </tr>
@@ -151,7 +151,7 @@ flowchart LR
   d -- "libvirt socket" --> lv["libvirt"]
   lv --> vm["QEMU/KVM · LXC"]
   d --> ce["Docker · Podman · containerd"]
-  lv --> st["dir · LVM · ZFS · NFS · iSCSI · Ceph"]
+  lv --> st["dir · LVM · ZFS · btrfs<br/>NFS · iSCSI · Ceph · LINSTOR"]
   lv --> net["NAT · bridge · VLAN · VXLAN"]
   d -- "PAM · LDAP · OIDC" --> auth["Sign-in"]
   d <-- "HTTPS + join code" --> peer["virtomird (other hosts)"]
