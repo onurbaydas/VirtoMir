@@ -104,6 +104,10 @@ func (s *Server) memberAllowed(id auth.Identity, method, path string) bool {
 			path == "/api/v1/catalog/requests" || path == "/api/v1/catalog/showback" {
 			return true
 		}
+		// The buckets of their projects; the handlers check which those are.
+		if path == "/api/v1/s3/buckets" || strings.HasPrefix(path, "/api/v1/s3/buckets/") {
+			return true
+		}
 		if rest, ok := strings.CutPrefix(path, "/api/v1/projects/"); ok {
 			return rest != "" && !strings.Contains(rest, "/")
 		}

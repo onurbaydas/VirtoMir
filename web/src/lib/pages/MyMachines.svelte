@@ -5,10 +5,20 @@
   import { session } from '../session.svelte'
   import StatePill from '../components/StatePill.svelte'
   import MachineActions from '../components/MachineActions.svelte'
+  import BucketsDialog from '../components/BucketsDialog.svelte'
+  import { storage } from '../storage'
+  import Archive from '@lucide/svelte/icons/archive'
   import SquareTerminal from '@lucide/svelte/icons/square-terminal'
 
   /** The start page of somebody without a global role: the machines they were given. */
   let domains = $derived(live.snapshot?.domains ?? [])
+
+  // The buckets of their projects; most have none, and then nothing about them is shown.
+  let hasBuckets = $state(false)
+  let bucketsOpen = $state(false)
+  $effect(() => {
+    storage.buckets().then((r) => (hasBuckets = r.buckets.length > 0)).catch(() => {})
+  })
 </script>
 
 <svelte:head><title>{t('My machines · VirtoMir')}</title></svelte:head>
@@ -17,7 +27,9 @@
     <h1>{t('My machines')}</h1>
     <p class="muted">{t('The machines an admin or a project gave you access to.')}</p>
   </div>
+  {#if hasBuckets}<button class="ui-btn" onclick={() => (bucketsOpen = true)}><Archive size={15} /> {t('S3 buckets')}</button>{/if}
 </header>
+<BucketsDialog bind:open={bucketsOpen} />
 
 <section class="ui-panel">
   {#if !live.snapshot}
