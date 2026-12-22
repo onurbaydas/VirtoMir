@@ -27,7 +27,7 @@
       memGiB = s.memoryMiB / 1024
       env = Object.entries(s.app?.env ?? {}).map(([k, v]) => `${k}=${v}`).join('\n')
       command = (s.app?.command ?? []).map((x) => (/[\s"']/.test(x) ? JSON.stringify(x) : x)).join(' ')
-      had = state()
+      had = snap()
       error = ''
       if (s.app && session.can('operator')) void loadLog()
     } catch (e) {
@@ -45,7 +45,7 @@
       log = errorText(e)
     }
   }
-  const state = () => JSON.stringify([$state.snapshot(set), memGiB, env, command])
+  const snap = () => JSON.stringify([$state.snapshot(set), memGiB, env, command])
   let problem = $derived.by(() => {
     if (!set) return ''
     if (!(set.cpus >= 1) || set.cpus > set.hostCpus) return t('The host has {n} CPUs; choose 1 to {n}.', { n: set.hostCpus })
@@ -53,7 +53,7 @@
     if (set.app && parseEnv(env) === null) return t('Write each variable as NAME=value, one per line.')
     return ''
   })
-  let dirty = $derived(set !== null && state() !== had)
+  let dirty = $derived(set !== null && snap() !== had)
 
   async function save() {
     if (!set || problem) return
