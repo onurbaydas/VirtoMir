@@ -1,15 +1,14 @@
 <script lang="ts">
-  // A shell in a container: xterm.js over the daemon's WebSocket. Binary messages are what is
+  // A shell in a container, or the console of another hypervisor's machine: xterm.js over the daemon's WebSocket. Binary messages are what is
   // typed and printed, a text message tells the window's size. It does not reconnect by itself:
   // a new connection is a new shell.
   import RefreshCw from '@lucide/svelte/icons/refresh-cw'
   import type { Terminal as TerminalType } from '@xterm/xterm'
   import { wsURL } from '../api'
-  import { containers } from '../containers'
   import { t } from '../i18n.svelte'
   import { theme } from '../theme.svelte'
 
-  let { engine, id }: { engine: string; id: string } = $props()
+  let { path, console = false }: { path: string; console?: boolean } = $props()
 
   let el = $state<HTMLDivElement>()
   let conn = $state<'connecting' | 'connected' | 'ended'>('connecting')
@@ -26,7 +25,7 @@
     if (!term) return
     const old = ws
     conn = 'connecting'
-    const sock = new WebSocket(wsURL(containers.shellPath({ engine, id })))
+    const sock = new WebSocket(wsURL(path))
     ws = sock
     old?.close()
     sock.binaryType = 'arraybuffer'
@@ -46,8 +45,7 @@
 
   $effect(() => {
     if (!el) return
-    void engine
-    void id
+    void path
     let ro: ResizeObserver | undefined
     let disposed = false
     void (async () => {
@@ -83,8 +81,8 @@
 
 <div class="shell">
   <div class="bar">
-    <span class="muted small" role="status">{conn === 'connected' ? t('Connected') : conn === 'connecting' ? t('Connecting…') : t('The shell ended.')}</span>
-    <button class="ui-btn sm" onclick={() => (term?.reset(), open())}><RefreshCw size={13} /> {t('New shell')}</button>
+    <span class="muted small" role="status">{conn === 'connected' ? t('Connected') : conn === 'connecting' ? t('Connecting…') : console ? t('Disconnected') : t('The shell ended.')}</span>
+    <button class="ui-btn sm" onclick={() => (term?.reset(), open())}><RefreshCw size={13} /> {console ? t('Reconnect') : t('New shell')}</button>
   </div>
   <div class="term" bind:this={el}></div>
 </div>

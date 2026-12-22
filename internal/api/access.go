@@ -140,7 +140,7 @@ func requiredRole(method, path string) auth.Role {
 		return auth.Admin // root in a container that mounts host folders is root on the host
 	case strings.HasPrefix(path, "/api/v1/containers/") && strings.HasSuffix(path, "/logs"):
 		return auth.Operator // applications write their users' data and tokens there
-	case strings.Contains(path, "/console/"):
+	case strings.Contains(path, "/console/"), strings.HasPrefix(path, "/api/v1/hypervisors/") && strings.HasSuffix(path, "/console"):
 		return auth.Operator // a console is control over the machine
 	// Self-service catalog (ADR-0065): ordering a machine, approving it, extending its
 	// lease and cancelling an order is tenant work; the handlers decide who may do
@@ -169,6 +169,11 @@ func operatorWrite(method, path string) bool {
 	if rest, ok := strings.CutPrefix(path, "/api/v1/containers/"); ok {
 		parts := strings.Split(rest, "/") // engine, id, actions, start
 		return len(parts) == 4 && parts[2] == "actions" && method == http.MethodPost
+	}
+	if rest, ok := strings.CutPrefix(path, "/api/v1/hypervisors/"); ok && method == http.MethodPost {
+		parts := strings.Split(rest, "/") // incus, machines, id, …
+		return len(parts) > 3 && parts[1] == "machines" && (len(parts) == 5 && parts[3] == "actions" ||
+			parts[3] == "snapshots" && (len(parts) == 4 || len(parts) == 6 && parts[5] == "revert"))
 	}
 	rest, ok := strings.CutPrefix(path, "/api/v1/domains/")
 	if !ok {

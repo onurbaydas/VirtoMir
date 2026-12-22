@@ -38,6 +38,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/history"
 	"github.com/onurbaydas/virtomir/internal/hostinfo"
 	"github.com/onurbaydas/virtomir/internal/hostnet"
+	"github.com/onurbaydas/virtomir/internal/hypervisors"
 	"github.com/onurbaydas/virtomir/internal/insights"
 	"github.com/onurbaydas/virtomir/internal/jobs"
 	"github.com/onurbaydas/virtomir/internal/k8s"
@@ -324,6 +325,12 @@ func run(c config, log *slog.Logger) error {
 	opts.VMwarePreflight = conv
 	if c, ok := any(conv).(api.VMConverter); ok {
 		opts.VMwareConverter = c
+	}
+	if hv, err := hypervisors.Open(c.stateDir, log); err != nil {
+		log.Error("other hypervisors are off", "err", err)
+	} else {
+		opts.Hypervisors = hv
+		safeGo(ctx, log, "hypervisors", hv.Run)
 	}
 	opts.Updater = update.New(c.updateRepo, version, os.Getenv("VIRTOMIR_GITHUB_TOKEN"))
 	opts.Updater.Busy = func() bool { return jobManager.Running() > 0 } // a restart would kill them

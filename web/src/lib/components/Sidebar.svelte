@@ -27,6 +27,7 @@
   import FolderKanban from '@lucide/svelte/icons/folder-kanban'
   import ShoppingBag from '@lucide/svelte/icons/shopping-bag'
   import BookOpen from '@lucide/svelte/icons/book-open'
+  import Layers from '@lucide/svelte/icons/layers'
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
   import Settings from '@lucide/svelte/icons/settings'
   import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus'
@@ -96,6 +97,7 @@
         items: [
           // Cluster: admins always (that is where hosts are added), others once there is one.
           ...(session.can('admin') || cluster.clustered ? [{ name: 'cluster', href: '/cluster', label: t('Cluster'), icon: Server, role: 'viewer' } as NavItem] : []),
+          { name: 'hypervisors', href: '/hypervisors', label: t('Other hypervisors'), icon: Layers, role: 'viewer', beta: true },
           { name: 'ceph', href: '/ceph', label: t('Ceph'), icon: Database, role: 'viewer', beta: true },
           { name: 'sdn', href: '/sdn', label: t('SDN'), icon: Waypoints, role: 'viewer', beta: true },
           { name: 'physnet', href: '/physnet', label: t('Physical network'), icon: RouterIcon, role: 'viewer' },
@@ -136,7 +138,8 @@
       /* private mode: the choice lasts until the page reloads */
     }
   }
-  const holdsRoute = (g: Group) => g.items.some((n) => n.name === router.route.name)
+  const isAt = (n: NavItem) => n.name === router.route.name || (n.name === 'hypervisors' && router.route.name === 'hypervisor-machine')
+  const holdsRoute = (g: Group) => g.items.some(isAt)
   function isOpen(id: string): boolean {
     return opened[id] ?? (id === 'dc' && cluster.clustered)
   }
@@ -256,7 +259,7 @@
           {@const Icon = n.icon}
           <a
             class="item sub"
-            class:active={router.route.name === n.name}
+            class:active={isAt(n)}
             href={router.scoped(n.href)}
             aria-current={router.route.name === n.name ? 'page' : undefined}
             onclick={router.link}

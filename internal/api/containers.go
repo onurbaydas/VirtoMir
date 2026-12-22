@@ -384,6 +384,12 @@ func (s *Server) containerShell(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.serveTerminal(w, r, func(ctx context.Context) (engines.Terminal, error) { return e.Shell(ctx, r.PathValue("id")) })
+}
+
+// serveTerminal connects a browser to a terminal: binary messages are its bytes, a text
+// message is the new size of the window.
+func (s *Server) serveTerminal(w http.ResponseWriter, r *http.Request, open func(context.Context) (engines.Terminal, error)) {
 	id := identity(r)
 	ws, err := websocket.Accept(w, r, nil)
 	if err != nil {
@@ -396,7 +402,7 @@ func (s *Server) containerShell(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	go s.watchSession(ctx, cancel, r)
-	term, err := e.Shell(ctx, r.PathValue("id"))
+	term, err := open(ctx)
 	if err != nil {
 		msg := err.Error()
 		if len(msg) > 120 { // a close reason holds 123 bytes
@@ -435,7 +441,7 @@ func (s *Server) containerShell(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err != nil {
-			_ = ws.Close(websocket.StatusNormalClosure, "the shell ended")
+			_ = ws.Close(websocket.StatusNormalClosure, "the session ended")
 			return
 		}
 	}

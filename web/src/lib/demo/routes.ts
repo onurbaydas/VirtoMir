@@ -29,6 +29,7 @@ import type { DRSHostMetric, DRSMode, DRSRecommendation, DRSStatus, PlacementRul
 import type { K8sCluster, K8sNode } from '../k8s'
 import type { BMHost } from '../baremetal'
 import { containersDemo, engineInstalled, enginesDemo, enginesOf } from './containers'
+import { hypervisorsDemo, hypervisorsOf } from './hypervisors'
 import * as w from './world'
 
 export interface Reply {
@@ -1607,6 +1608,12 @@ export function handle(method: string, url: URL, body: any): Reply {
     if (!a) return notFound()
     if (a.job) return json(job('container', a.job.title, a.job.ms, a.job.run), a.status)
     if (a.text !== undefined) return { status: a.status, body: a.text, type: 'text/plain; charset=utf-8' }
+    return a.json === undefined ? none() : json(a.json, a.status)
+  }
+  if (parts[0] === 'hypervisors') {
+    const a = hypervisorsDemo(hypervisorsOf(host.id, host.id === w.SELF.id), method, parts.slice(1), body, { memoryMiB: Math.floor((host.info.memoryKiB ?? 0) / 1024), cpus: host.info.cpus ?? 0 })
+    if (!a) return notFound()
+    if (a.job) return json(job('create', a.job.title, a.job.ms, a.job.run), a.status)
     return a.json === undefined ? none() : json(a.json, a.status)
   }
   if (parts[0] === 'sdn') return sdnDemo(method, parts.slice(1), q, body)

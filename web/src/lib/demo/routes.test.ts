@@ -887,4 +887,28 @@ describe('demo API', () => {
       vi.useRealTimers()
     }
   })
+
+  it('runs the machines of other hypervisors', () => {
+    vi.useFakeTimers()
+    try {
+      const at = '/api/v1/hypervisors/incus/machines/default%3Aold-wiki'
+      expect(call('GET', '/api/v1/hypervisors').json.hypervisors.length).toBeGreaterThan(6)
+      expect(call('GET', at).json.actions).toEqual(['start'])
+      expect(call('POST', `${at}/actions/pause`).status).toBe(409)
+      expect(call('POST', `${at}/actions/start`).status).toBe(204)
+      expect(call('DELETE', at).status).toBe(409)
+      expect(call('POST', `${at}/snapshots`, { name: 'a' }).status).toBe(204)
+      expect(call('POST', `${at}/snapshots/a/revert`).status).toBe(204)
+      expect(call('POST', '/api/v1/hypervisors/xen%40xen-01/machines/legacy-erp/snapshots', { name: 'a' }).status).toBe(409)
+      expect(call('POST', '/api/v1/hypervisors/remotes', { kind: 'xen', name: 'b', address: 'root@b' }).status).toBe(422)
+      const o = call('GET', '/api/v1/hypervisors/incus/options').json
+      const spec = { name: 'new', type: 'container', image: o.images[0].value, vcpus: 1, memoryMiB: 512, diskGiB: 5, start: true }
+      expect(call('POST', '/api/v1/hypervisors/incus/machines', spec).status).toBe(202)
+      vi.advanceTimersByTime(5000)
+      expect(call('GET', '/api/v1/hypervisors/machines').json.machines.some((m: { name: string }) => m.name === 'new')).toBe(true)
+      expect(call('GET', '/api/v1/hosts/b2c3d4e5f6071829/hypervisors/machines').json.machines).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

@@ -27,6 +27,8 @@
   import PhysnetPage from './lib/pages/PhysnetPage.svelte'
   import ContainersPage from './lib/pages/ContainersPage.svelte'
   import ContainerPage from './lib/pages/ContainerPage.svelte'
+  import HypervisorsPage from './lib/pages/HypervisorsPage.svelte'
+  import HypervisorMachinePage from './lib/pages/HypervisorMachinePage.svelte'
   import K8sPage from './lib/pages/K8sPage.svelte'
   import BaremetalPage from './lib/pages/BaremetalPage.svelte'
   import ProjectsPage from './lib/pages/ProjectsPage.svelte'
@@ -152,6 +154,10 @@
           <ContainersPage tab={route.tab} />
         {:else if route.name === 'container'}
           {#key route.engine + route.id}<ContainerPage engine={route.engine} id={route.id} tab={route.tab} />{/key}
+        {:else if route.name === 'hypervisors'}
+          <HypervisorsPage tab={route.tab} />
+        {:else if route.name === 'hypervisor-machine'}
+          {#key route.hypervisor + '/' + route.id}<HypervisorMachinePage hypervisor={route.hypervisor} id={route.id} tab={route.tab} />{/key}
         {:else if route.name === 'library'}
           <ContentLibraryPage />
         {:else if route.name === 'networks'}

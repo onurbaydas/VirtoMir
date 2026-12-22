@@ -5,6 +5,7 @@
 import { handle, type Reply } from './routes'
 import * as w from './world'
 import { containerShell, demoContainer } from './containers'
+import { demoHvMachine } from './hypervisors'
 import { serialShell } from './shell'
 import { vncServer } from './vnc'
 const isAPI = (u: URL) => u.origin === location.origin && u.pathname.startsWith('/api/')
@@ -134,9 +135,11 @@ class DemoSocket extends EventTarget {
         return
       }
       const ct = /\/containers\/\w+\/([^/]+)\/shell$/.exec(u.pathname)
-      const box = ct ? demoContainer(decodeURIComponent(ct[1])) : undefined
-      if (ct) {
-        if (!box) return this.#close(1013, 'refused: the container is not running')
+      const hv = /(?:\/hosts\/([0-9a-f]+))?\/hypervisors\/([^/]+)\/machines\/([^/]+)\/console$/.exec(u.pathname)
+      const vm = hv ? demoHvMachine(hv[1] ?? w.SELF.id, !hv[1] || hv[1] === w.SELF.id, decodeURIComponent(hv[2]), decodeURIComponent(hv[3])) : undefined
+      const box = ct ? demoContainer(decodeURIComponent(ct[1])) : vm ? { name: vm.name, image: vm.image ?? '' } : undefined
+      if (ct || hv) {
+        if (!box) return this.#close(1013, ct ? 'refused: the container is not running' : 'refused: the machine is not running')
         const enc = new TextEncoder()
         this.readyState = 1
         this.#fire('open', new Event('open'))

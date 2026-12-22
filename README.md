@@ -167,6 +167,7 @@ flowchart LR
   d -- "libvirt socket" --> lv["libvirt"]
   lv --> vm["QEMU/KVM machines<br/>and LXC containers"]
   d -- "UNIX socket" --> ce["Docker, Podman<br/>and containerd"]
+  d -. "optional" .-> hv["Incus · Cloud Hypervisor · Firecracker<br/>KubeVirt · Xen · bhyve"]
   lv --> st["Storage pools<br/>dir · LVM · ZFS · NFS · iSCSI · Ceph"]
   lv --> net["Networks<br/>NAT · bridges · VLAN · VXLAN"]
   d -- "PAM · LDAP · OIDC" --> auth["Sign-in"]

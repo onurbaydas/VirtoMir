@@ -35,6 +35,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/hostinfo"
 	"github.com/onurbaydas/virtomir/internal/hostnet"
 	"github.com/onurbaydas/virtomir/internal/hostsetup"
+	"github.com/onurbaydas/virtomir/internal/hypervisors"
 	"github.com/onurbaydas/virtomir/internal/insights"
 	"github.com/onurbaydas/virtomir/internal/jobs"
 	"github.com/onurbaydas/virtomir/internal/k8s"
@@ -234,6 +235,8 @@ type Options struct {
 	BMRunner  baremetal.Runner
 	// Engines nil: the container engines of this host (ADR-0083).
 	Engines *engines.Manager
+	// Hypervisors nil: those of this host, with settings that are not kept (ADR-0084).
+	Hypervisors *hypervisors.Manager
 }
 
 type Server struct {
@@ -322,6 +325,7 @@ type Server struct {
 	lcmRun          lcmState
 	upgrader        SystemUpgrader
 	engines         *engines.Manager
+	hypervisors     *hypervisors.Manager
 	ready           readyCache
 	heartbeat       heartbeatState
 	otel            *otlp.Exporter // nil: off
@@ -381,9 +385,12 @@ func NewServer(o Options) *Server {
 		ceph: o.Ceph, cephRunner: o.CephRunner,
 		storageEff: o.StorageEff, effRunner: o.EffRunner,
 		physnet: o.Physnet, physRunner: o.PhysRunner, sriov: o.SRIOV, k8s: o.K8s,
-		baremetal: o.Baremetal, bmRunner: o.BMRunner, fencer: ha.NewFencer(), engines: o.Engines}
+		baremetal: o.Baremetal, bmRunner: o.BMRunner, fencer: ha.NewFencer(), engines: o.Engines, hypervisors: o.Hypervisors}
 	if s.engines == nil {
 		s.engines = engines.Host()
+	}
+	if s.hypervisors == nil {
+		s.hypervisors, _ = hypervisors.Open("", s.log) // fails only on a broken settings file
 	}
 	if s.bmRunner == nil {
 		s.bmRunner = baremetal.Exec{}
@@ -487,6 +494,7 @@ func (s *Server) Handler() http.Handler {
 	s.baremetalRoutes(mux)
 	s.systemRoutes(mux)
 	s.containerRoutes(mux)
+	s.hypervisorRoutes(mux)
 
 	s.inner = mux
 	spec := s.openAPI(mux.routes) // everything above, built once

@@ -267,7 +267,7 @@
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <pre class="code log" bind:this={box} tabindex="0" aria-label={t('Log')}>{log || (logError ? '' : t('Nothing written yet.'))}</pre>
     {:else if shown === 'shell'}
-      {#if c.state === 'running' && !info?.readOnly}<ContainerShell {engine} {id} />
+      {#if c.state === 'running' && !info?.readOnly}<ContainerShell path={containers.shellPath({ engine, id })} />
       {:else}<section class="ui-panel card"><p class="muted">{t('The container has to run for a shell.')}</p></section>{/if}
     {:else if shown === 'settings' && form}
       <section class="ui-panel card narrow">
