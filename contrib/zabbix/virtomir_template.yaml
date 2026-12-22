@@ -1,0 +1,1014 @@
+zabbix_export:
+  version: '7.0'
+  template_groups:
+    - uuid: a571c0d144b14fd4a87a9d9b2aa9fcd6
+      name: Templates/Applications
+  templates:
+    - uuid: 634b69cc1ebc42168299768836447acd
+      template: 'VirtoMir by HTTP'
+      name: 'VirtoMir by HTTP'
+      description: |
+        VirtoMir: KVM hosts, their machines, storage pools and alerts, over its HTTPS API with a viewer's API token.
+        
+        https://github.com/onurbaydas/VirtoMir/tree/main/contrib/zabbix
+      groups:
+        - name: Templates/Applications
+      items:
+        - uuid: bf5075265c3845ac87966474f06ea6df
+          name: 'Open alerts, critical'
+          type: DEPENDENT
+          key: virtomir.alerts.critical
+          delay: '0'
+          preprocessing:
+            - type: PROMETHEUS_PATTERN
+              parameters:
+                - 'virtomir_alerts_open{severity="critical"}'
+                - value
+                - ''
+          master_item:
+            key: virtomir.metrics
+          tags:
+            - tag: component
+              value: host
+          triggers:
+            - uuid: f4e31eb3e34641b9a318be7cffe1d730
+              expression: 'last(/VirtoMir by HTTP/virtomir.alerts.critical)>0'
+              name: 'VirtoMir: critical alerts are open'
+              priority: HIGH
+              description: 'See the Alerts page of VirtoMir.'
+              manual_close: 'YES'
+        - uuid: 5bc08aad33d94268b59f3c7f3472fd88
+          name: 'Open alerts, warning'
+          type: DEPENDENT
+          key: virtomir.alerts.warning
+          delay: '0'
+          preprocessing:
+            - type: PROMETHEUS_PATTERN
+              parameters:
+                - 'virtomir_alerts_open{severity="warning"}'
+                - value
+                - ''
+          master_item:
+            key: virtomir.metrics
+          tags:
+            - tag: component
+              value: host
+        - uuid: b91991da0c814017bef6540e8717bc2a
+          name: 'CPU in use'
+          type: DEPENDENT
+          key: virtomir.host.cpu
+          delay: '0'
+          value_type: FLOAT
+          units: '%'
+          description: 'All CPUs busy = 100 %.'
+          preprocessing:
+            - type: PROMETHEUS_PATTERN
+              parameters:
+                - virtomir_host_cpu_percent
+                - value
+                - ''
+          master_item:
+            key: virtomir.metrics
+          tags:
+            - tag: component
+              value: host
+          triggers:
+            - uuid: 9cb2e5241e0945128539a9079c0dc36e
+              expression: 'min(/VirtoMir by HTTP/virtomir.host.cpu,10m)>{$VIRTOMIR.CPU.MAX}'
+              name: 'VirtoMir: host CPU above {$VIRTOMIR.CPU.MAX} % for 10 minutes'
+              priority: WARNING
+            - uuid: 2a4f7fd2ded54872af74ba4f9119b5c1
+              expression: 'nodata(/VirtoMir by HTTP/virtomir.host.cpu,5m)=1'
+              name: 'VirtoMir: no data for 5 minutes'
+              priority: HIGH
+              description: 'virtomird does not answer, its certificate is not trusted, or the API token was revoked. The Metrics item shows the error.'
+        - uuid: 7664970ec0d144b893d809e28402c208
+          name: 'Disk read'
+          type: DEPENDENT
+          key: virtomir.host.disk.read
+          delay: '0'
+          value_type: FLOAT
+          units: Bps
+          preprocessing:
+            - type: PROMETHEUS_PATTERN
+              parameters:
+                - virtomir_host_disk_read_bytes_per_second
+                - value
+                - ''
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: virtomir.metrics
+          tags:
+            - tag: component
+              value: host
+        - uuid: 5ebba967281a4c6690b041bbe588e785
+          name: 'Disk write'
+          type: DEPENDENT
+          key: virtomir.host.disk.write
+          delay: '0'
+          value_type: FLOAT
+          units: Bps
+          preprocessing:
+            - type: PROMETHEUS_PATTERN
+              parameters:
+                - virtomir_host_disk_write_bytes_per_second
+                - value
+                - ''
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: virtomir.metrics
+          tags:
+            - tag: component
+              value: host
+        - uuid: a8a5f3d7b349431dab7ee9280695f898
+          name: 'Memory in use, percent'
+          type: CALCULATED
+          key: virtomir.host.memory.pused
+          delay: '{$VIRTOMIR.INTERVAL}'
+          value_type: FLOAT
+          units: '%'
+          params: '100*last(//virtomir.host.memory.used)/last(//virtomir.host.memory.total)'
+          tags:
+            - tag: component
+              value: host
+          triggers:
+            - uuid: c8d738378ccc4ada831926a017f57ad0
+              expression: 'min(/VirtoMir by HTTP/virtomir.host.memory.pused,10m)>{$VIRTOMIR.MEMORY.MAX}'
+              name: 'VirtoMir: host memory above {$VIRTOMIR.MEMORY.MAX} % for 10 minutes'
+              priority: WARNING
+        - uuid: e3a7cdec801b4fe284817742df2ed58f
+          name: Memory
+          type: DEPENDENT
+          key: virtomir.host.memory.total
+          delay: '0'
+          value_type: FLOAT
+          units: B
+          preprocessing:
+            - type: PROMETHEUS_PATTERN
+              parameters:
+                - virtomir_host_memory_total_bytes
+                - value
+                - ''
+          master_item:
+            key: virtomir.metrics
+          tags:
+            - tag: component
+              value: host
+        - uuid: 91b645cf31824ed58a630013832556e7
+          name: 'Memory in use'
+          type: DEPENDENT
+          key: virtomir.host.memory.used
+          delay: '0'
+          value_type: FLOAT
+          units: B
+          preprocessing:
+            - type: PROMETHEUS_PATTERN
+              parameters:
+                - virtomir_host_memory_used_bytes
+                - value
+                - ''
+          master_item:
+            key: virtomir.metrics
+          tags:
+            - tag: component
+              value: host
+        - uuid: a41e1ec1bb914d219721e35a445d5eca
+          name: 'Network received'
+          type: DEPENDENT
+          key: virtomir.host.net.in
+          delay: '0'
+          value_type: FLOAT
+          units: Bps
+          preprocessing:
+            - type: PROMETHEUS_PATTERN
+              parameters:
+                - virtomir_host_network_receive_bytes_per_second
+                - value
+                - ''
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: virtomir.metrics
+          tags:
+            - tag: component
+              value: host
+        - uuid: af54d46bfbce4771b327c8459925cf6c
+          name: 'Network sent'
+          type: DEPENDENT
+          key: virtomir.host.net.out
+          delay: '0'
+          value_type: FLOAT
+          units: Bps
+          preprocessing:
+            - type: PROMETHEUS_PATTERN
+              parameters:
+                - virtomir_host_network_transmit_bytes_per_second
+                - value
+                - ''
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: virtomir.metrics
+          tags:
+            - tag: component
+              value: host
+        - uuid: 6b548e6a081346c0a4dd5f276916dbce
+          name: Metrics
+          type: HTTP_AGENT
+          key: virtomir.metrics
+          delay: '{$VIRTOMIR.INTERVAL}'
+          history: '0'
+          value_type: TEXT
+          trends: '0'
+          description: 'Everything VirtoMir measures, in one request; the other items take their values from it.'
+          timeout: 15s
+          url: '{$VIRTOMIR.URL}/api/v1/metrics'
+          headers:
+            - name: Authorization
+              value: 'Bearer {$VIRTOMIR.TOKEN}'
+          verify_peer: 'YES'
+          verify_host: 'YES'
+          tags:
+            - tag: component
+              value: raw
+        - uuid: 0ea424e2023d4d6a80549756ef925338
+          name: Readiness
+          type: HTTP_AGENT
+          key: virtomir.ready
+          delay: '{$VIRTOMIR.INTERVAL}'
+          history: '0'
+          value_type: TEXT
+          trends: '0'
+          description: 'What VirtoMir needs to work: libvirt, a writable state directory and, with high availability, quorum.'
+          timeout: 15s
+          url: '{$VIRTOMIR.URL}/readyz'
+          status_codes: '200,503'
+          verify_peer: 'YES'
+          verify_host: 'YES'
+          tags:
+            - tag: component
+              value: raw
+        - uuid: 50f34b5e325646a58669213515741129
+          name: libvirt
+          type: DEPENDENT
+          key: virtomir.ready.libvirt
+          delay: '0'
+          description: 'VirtoMir reaches libvirt.'
+          valuemap:
+            name: 'VirtoMir check'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.checks.libvirt
+              error_handler: DISCARD_VALUE
+            - type: BOOL_TO_DECIMAL
+              parameters:
+                - ''
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: virtomir.ready
+          tags:
+            - tag: component
+              value: host
+          triggers:
+            - uuid: 1fd2e425e9e1431f87d5f7fd99624be9
+              expression: 'last(/VirtoMir by HTTP/virtomir.ready.libvirt)=0'
+              name: 'VirtoMir: libvirt does not answer'
+              priority: HIGH
+              description: 'Machines keep running, but VirtoMir cannot see or change them.'
+        - uuid: 25639ad96b764c028e550db67f6c7df7
+          name: 'Cluster quorum'
+          type: DEPENDENT
+          key: virtomir.ready.quorum
+          delay: '0'
+          description: 'Only with high availability turned on.'
+          valuemap:
+            name: 'VirtoMir check'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.checks.quorum
+              error_handler: DISCARD_VALUE
+            - type: BOOL_TO_DECIMAL
+              parameters:
+                - ''
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: virtomir.ready
+          tags:
+            - tag: component
+              value: host
+          triggers:
+            - uuid: f13f04c49c1847829cf7bd9e5b3ef53f
+              expression: 'last(/VirtoMir by HTTP/virtomir.ready.quorum)=0'
+              name: 'VirtoMir: this member has lost quorum'
+              priority: DISASTER
+              description: 'It sees fewer than half of the cluster; its protected machines are stopped here and start elsewhere.'
+        - uuid: 504f98ee14e1419ab2e4c1dfc713b66c
+          name: 'State directory'
+          type: DEPENDENT
+          key: virtomir.ready.state
+          delay: '0'
+          description: 'VirtoMir can save its settings.'
+          valuemap:
+            name: 'VirtoMir check'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.checks.state
+              error_handler: DISCARD_VALUE
+            - type: BOOL_TO_DECIMAL
+              parameters:
+                - ''
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: virtomir.ready
+          tags:
+            - tag: component
+              value: host
+          triggers:
+            - uuid: b2ff9e1fafe849fd822802bf7b424e8c
+              expression: 'last(/VirtoMir by HTTP/virtomir.ready.state)=0'
+              name: 'VirtoMir: state directory is not writable'
+              priority: HIGH
+              description: 'Settings, schedules and history cannot be saved: the disk may be full or read-only.'
+        - uuid: 66734e37f98c4e6ea125caa346f5b3c8
+          name: Version
+          type: DEPENDENT
+          key: virtomir.version
+          delay: '0'
+          value_type: CHAR
+          trends: '0'
+          preprocessing:
+            - type: PROMETHEUS_PATTERN
+              parameters:
+                - virtomir_up
+                - label
+                - version
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: virtomir.metrics
+          tags:
+            - tag: component
+              value: host
+      discovery_rules:
+        - uuid: 4b6f9e0d0dd149d39eb33f6f14b7544d
+          name: 'Machine adapters'
+          type: DEPENDENT
+          key: virtomir.machine.adapters.discovery
+          delay: '0'
+          filter:
+            evaltype: AND
+            conditions:
+              - macro: '{#NAME}'
+                value: '{$VIRTOMIR.MACHINE.MATCHES}'
+                formulaid: A
+              - macro: '{#NAME}'
+                value: '{$VIRTOMIR.MACHINE.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+                formulaid: B
+          lifetime: 1d
+          enabled_lifetime_type: DISABLE_NEVER
+          description: 'libvirt names an adapter anew at every start, so the old names go after a day.'
+          item_prototypes:
+            - uuid: 6b193c0ae35b4ca7a31f4f099de85adf
+              name: 'Machine {#NAME}: adapter {#IFACE} received'
+              type: DEPENDENT
+              key: 'virtomir.machine.net.in[{#UUID},{#IFACE}]'
+              delay: '0'
+              value_type: FLOAT
+              units: Bps
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'virtomir_domain_network_receive_bytes_per_second{uuid="{#UUID}",interface="{#IFACE}"}'
+                    - value
+                    - ''
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: virtomir.metrics
+              tags:
+                - tag: component
+                  value: machine
+                - tag: machine
+                  value: '{#NAME}'
+            - uuid: 0e91c3d59c3348d78dd1ce6f5cb5dcfc
+              name: 'Machine {#NAME}: adapter {#IFACE} sent'
+              type: DEPENDENT
+              key: 'virtomir.machine.net.out[{#UUID},{#IFACE}]'
+              delay: '0'
+              value_type: FLOAT
+              units: Bps
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'virtomir_domain_network_transmit_bytes_per_second{uuid="{#UUID}",interface="{#IFACE}"}'
+                    - value
+                    - ''
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: virtomir.metrics
+              tags:
+                - tag: component
+                  value: machine
+                - tag: machine
+                  value: '{#NAME}'
+            - uuid: f8ab1886665c4324a4f907b8c90f7cf9
+              name: 'Machine {#NAME}: adapter {#IFACE} dropped or broken packets'
+              type: DEPENDENT
+              key: 'virtomir.machine.net.problems[{#UUID},{#IFACE}]'
+              delay: '0'
+              value_type: FLOAT
+              units: pps
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'virtomir_domain_network_problems_per_second{uuid="{#UUID}",interface="{#IFACE}"}'
+                    - value
+                    - ''
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: virtomir.metrics
+              tags:
+                - tag: component
+                  value: machine
+                - tag: machine
+                  value: '{#NAME}'
+          master_item:
+            key: virtomir.metrics
+          lld_macro_paths:
+            - lld_macro: '{#IFACE}'
+              path: '$.labels[''interface'']'
+            - lld_macro: '{#NAME}'
+              path: '$.labels[''name'']'
+            - lld_macro: '{#UUID}'
+              path: '$.labels[''uuid'']'
+          preprocessing:
+            - type: PROMETHEUS_TO_JSON
+              parameters:
+                - virtomir_domain_network_receive_bytes_per_second
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+        - uuid: 22c2fd83fb1d40238ada0f27e1a2e5d7
+          name: 'Machine disks'
+          type: DEPENDENT
+          key: virtomir.machine.disks.discovery
+          delay: '0'
+          filter:
+            evaltype: AND
+            conditions:
+              - macro: '{#NAME}'
+                value: '{$VIRTOMIR.MACHINE.MATCHES}'
+                formulaid: A
+              - macro: '{#NAME}'
+                value: '{$VIRTOMIR.MACHINE.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+                formulaid: B
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: 4317fa767576417194d763355fbb3615
+              name: 'Machine {#NAME}: disk {#DEVICE} read'
+              type: DEPENDENT
+              key: 'virtomir.machine.disk.read[{#UUID},{#DEVICE}]'
+              delay: '0'
+              value_type: FLOAT
+              units: Bps
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'virtomir_domain_disk_read_bytes_per_second{uuid="{#UUID}",device="{#DEVICE}"}'
+                    - value
+                    - ''
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: virtomir.metrics
+              tags:
+                - tag: component
+                  value: machine
+                - tag: machine
+                  value: '{#NAME}'
+            - uuid: 850ac3ec6fd24aae94da9760e1aa1486
+              name: 'Machine {#NAME}: disk {#DEVICE} write'
+              type: DEPENDENT
+              key: 'virtomir.machine.disk.write[{#UUID},{#DEVICE}]'
+              delay: '0'
+              value_type: FLOAT
+              units: Bps
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'virtomir_domain_disk_write_bytes_per_second{uuid="{#UUID}",device="{#DEVICE}"}'
+                    - value
+                    - ''
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: virtomir.metrics
+              tags:
+                - tag: component
+                  value: machine
+                - tag: machine
+                  value: '{#NAME}'
+          master_item:
+            key: virtomir.metrics
+          lld_macro_paths:
+            - lld_macro: '{#DEVICE}'
+              path: '$.labels[''device'']'
+            - lld_macro: '{#NAME}'
+              path: '$.labels[''name'']'
+            - lld_macro: '{#UUID}'
+              path: '$.labels[''uuid'']'
+          preprocessing:
+            - type: PROMETHEUS_TO_JSON
+              parameters:
+                - virtomir_domain_disk_read_bytes_per_second
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+        - uuid: a1afe6ca472f4d12abcffe26cbf42a25
+          name: Machines
+          type: DEPENDENT
+          key: virtomir.machines.discovery
+          delay: '0'
+          filter:
+            evaltype: AND
+            conditions:
+              - macro: '{#NAME}'
+                value: '{$VIRTOMIR.MACHINE.MATCHES}'
+                formulaid: A
+              - macro: '{#NAME}'
+                value: '{$VIRTOMIR.MACHINE.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+                formulaid: B
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: f2b210cb299f48cca76c8e474e1154a0
+              name: 'Machine {#NAME}: starts with the host'
+              type: DEPENDENT
+              key: 'virtomir.machine.autostart[{#UUID}]'
+              delay: '0'
+              valuemap:
+                name: 'VirtoMir check'
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'virtomir_domain_autostart{uuid="{#UUID}"}'
+                    - value
+                    - ''
+              master_item:
+                key: virtomir.metrics
+              tags:
+                - tag: component
+                  value: machine
+                - tag: machine
+                  value: '{#NAME}'
+            - uuid: f07e520cef6341c0a75c667edddd07ef
+              name: 'Machine {#NAME}: CPU in use'
+              type: DEPENDENT
+              key: 'virtomir.machine.cpu[{#UUID}]'
+              delay: '0'
+              value_type: FLOAT
+              units: '%'
+              description: 'Of its own vCPUs: all busy = 100 %.'
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'virtomir_domain_cpu_percent{uuid="{#UUID}"}'
+                    - value
+                    - ''
+              master_item:
+                key: virtomir.metrics
+              tags:
+                - tag: component
+                  value: machine
+                - tag: machine
+                  value: '{#NAME}'
+              trigger_prototypes:
+                - uuid: a733080a9987402db12dbaa6c9bf82f1
+                  expression: 'min(/VirtoMir by HTTP/virtomir.machine.cpu[{#UUID}],15m)>{$VIRTOMIR.MACHINE.CPU.MAX}'
+                  name: 'Machine {#NAME}: CPU above {$VIRTOMIR.MACHINE.CPU.MAX} % for 15 minutes'
+                  priority: WARNING
+            - uuid: c9b6ec2664c9479d88ccb70da7d72ab4
+              name: 'Machine {#NAME}: memory used by the guest'
+              type: DEPENDENT
+              key: 'virtomir.machine.memory.used[{#UUID}]'
+              delay: '0'
+              value_type: FLOAT
+              units: B
+              description: 'Only when the guest reports it (balloon driver).'
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'virtomir_domain_guest_memory_used_bytes{uuid="{#UUID}"}'
+                    - value
+                    - ''
+                  error_handler: DISCARD_VALUE
+              master_item:
+                key: virtomir.metrics
+              tags:
+                - tag: component
+                  value: machine
+                - tag: machine
+                  value: '{#NAME}'
+            - uuid: cd0e94a8927a4f0e86515fd10ec564a3
+              name: 'Machine {#NAME}: memory'
+              type: DEPENDENT
+              key: 'virtomir.machine.memory[{#UUID}]'
+              delay: '0'
+              value_type: FLOAT
+              units: B
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'virtomir_domain_memory_bytes{uuid="{#UUID}"}'
+                    - value
+                    - ''
+              master_item:
+                key: virtomir.metrics
+              tags:
+                - tag: component
+                  value: machine
+                - tag: machine
+                  value: '{#NAME}'
+            - uuid: 28b82de42cb946da988233c7fe2b6016
+              name: 'Machine {#NAME}: running'
+              type: DEPENDENT
+              key: 'virtomir.machine.running[{#UUID}]'
+              delay: '0'
+              valuemap:
+                name: 'VirtoMir machine'
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'virtomir_domain_running{uuid="{#UUID}"}'
+                    - value
+                    - ''
+              master_item:
+                key: virtomir.metrics
+              tags:
+                - tag: component
+                  value: machine
+                - tag: machine
+                  value: '{#NAME}'
+            - uuid: 43cc3eb3ea4c4e3c80df6204ab3c241b
+              name: 'Machine {#NAME}: state'
+              type: DEPENDENT
+              key: 'virtomir.machine.state[{#UUID}]'
+              delay: '0'
+              value_type: CHAR
+              trends: '0'
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'virtomir_domain_info{uuid="{#UUID}"}'
+                    - label
+                    - state
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1h
+              master_item:
+                key: virtomir.metrics
+              tags:
+                - tag: component
+                  value: machine
+                - tag: machine
+                  value: '{#NAME}'
+          trigger_prototypes:
+            - uuid: a92b9da72c504ffba442856100348a96
+              expression: 'max(/VirtoMir by HTTP/virtomir.machine.running[{#UUID}],2m)=0 and last(/VirtoMir by HTTP/virtomir.machine.autostart[{#UUID}])=1'
+              name: 'Machine {#NAME} is not running'
+              priority: HIGH
+              description: 'It is set to start with the host, so it is expected to run. Turn autostart off for a machine that may stay off.'
+          master_item:
+            key: virtomir.metrics
+          lld_macro_paths:
+            - lld_macro: '{#NAME}'
+              path: '$.labels[''name'']'
+            - lld_macro: '{#UUID}'
+              path: '$.labels[''uuid'']'
+          preprocessing:
+            - type: PROMETHEUS_TO_JSON
+              parameters:
+                - virtomir_domain_running
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+        - uuid: e73a74ec6c4c4931b3590c7037787676
+          name: 'Storage pools'
+          type: DEPENDENT
+          key: virtomir.pools.discovery
+          delay: '0'
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: 07b87accfc4c44b982aa0630c82e1c94
+              name: 'Pool {#POOL}: active'
+              type: DEPENDENT
+              key: 'virtomir.pool.active[{#POOL}]'
+              delay: '0'
+              valuemap:
+                name: 'VirtoMir check'
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'virtomir_pool_active{pool="{#POOL}"}'
+                    - value
+                    - ''
+              master_item:
+                key: virtomir.metrics
+              tags:
+                - tag: component
+                  value: storage
+                - tag: pool
+                  value: '{#POOL}'
+              trigger_prototypes:
+                - uuid: faba8619d1d347d5b703e2a5be2c9400
+                  expression: 'max(/VirtoMir by HTTP/virtomir.pool.active[{#POOL}],5m)=0'
+                  name: 'Pool {#POOL} is not active'
+                  priority: AVERAGE
+                  description: 'Machines with disks in it cannot start.'
+            - uuid: 42f48c48d50f43c995c0fed460731c1c
+              name: 'Pool {#POOL}: capacity'
+              type: DEPENDENT
+              key: 'virtomir.pool.capacity[{#POOL}]'
+              delay: '0'
+              value_type: FLOAT
+              units: B
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'virtomir_pool_capacity_bytes{pool="{#POOL}"}'
+                    - value
+                    - ''
+              master_item:
+                key: virtomir.metrics
+              tags:
+                - tag: component
+                  value: storage
+                - tag: pool
+                  value: '{#POOL}'
+            - uuid: 6dbe37a362e84b91ad1f6fa7786c7f0a
+              name: 'Pool {#POOL}: free'
+              type: DEPENDENT
+              key: 'virtomir.pool.free[{#POOL}]'
+              delay: '0'
+              value_type: FLOAT
+              units: B
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'virtomir_pool_available_bytes{pool="{#POOL}"}'
+                    - value
+                    - ''
+              master_item:
+                key: virtomir.metrics
+              tags:
+                - tag: component
+                  value: storage
+                - tag: pool
+                  value: '{#POOL}'
+            - uuid: 73b8bbdd859f403684ff33f042bacc4c
+              name: 'Pool {#POOL}: in use'
+              type: DEPENDENT
+              key: 'virtomir.pool.used[{#POOL}]'
+              delay: '0'
+              value_type: FLOAT
+              units: B
+              preprocessing:
+                - type: PROMETHEUS_PATTERN
+                  parameters:
+                    - 'virtomir_pool_allocation_bytes{pool="{#POOL}"}'
+                    - value
+                    - ''
+              master_item:
+                key: virtomir.metrics
+              tags:
+                - tag: component
+                  value: storage
+                - tag: pool
+                  value: '{#POOL}'
+          trigger_prototypes:
+            - uuid: fdf7dde938794ad1a7699c5b74075efd
+              expression: 'last(/VirtoMir by HTTP/virtomir.pool.capacity[{#POOL}])>0 and 100*last(/VirtoMir by HTTP/virtomir.pool.free[{#POOL}])/last(/VirtoMir by HTTP/virtomir.pool.capacity[{#POOL}])<{$VIRTOMIR.POOL.FREE.MIN}'
+              name: 'Pool {#POOL}: less than {$VIRTOMIR.POOL.FREE.MIN} % free'
+              priority: AVERAGE
+              description: 'Machines pause when their pool is full.'
+          master_item:
+            key: virtomir.metrics
+          lld_macro_paths:
+            - lld_macro: '{#POOL}'
+              path: '$.labels[''pool'']'
+            - lld_macro: '{#TYPE}'
+              path: '$.labels[''type'']'
+          preprocessing:
+            - type: PROMETHEUS_TO_JSON
+              parameters:
+                - virtomir_pool_active
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+      tags:
+        - tag: class
+          value: software
+        - tag: target
+          value: virtomir
+      macros:
+        - macro: '{$VIRTOMIR.CPU.MAX}'
+          value: '90'
+          description: 'Host CPU, percent'
+        - macro: '{$VIRTOMIR.INTERVAL}'
+          value: 30s
+          description: 'How often to ask'
+        - macro: '{$VIRTOMIR.MACHINE.CPU.MAX}'
+          value: '95'
+          description: 'CPU of a machine, percent'
+        - macro: '{$VIRTOMIR.MACHINE.MATCHES}'
+          value: '.*'
+          description: 'Names of the machines to watch (regular expression)'
+        - macro: '{$VIRTOMIR.MACHINE.NOT_MATCHES}'
+          value: CHANGE_IF_NEEDED
+          description: 'Names of the machines to leave out (regular expression)'
+        - macro: '{$VIRTOMIR.MEMORY.MAX}'
+          value: '90'
+          description: 'Host memory, percent'
+        - macro: '{$VIRTOMIR.POOL.FREE.MIN}'
+          value: '10'
+          description: 'Free space of a pool, percent'
+        - macro: '{$VIRTOMIR.TOKEN}'
+          type: SECRET_TEXT
+          description: 'API token with the viewer role (Account, API tokens)'
+        - macro: '{$VIRTOMIR.URL}'
+          value: 'https://virtomir.example.org:8420'
+          description: 'Address of VirtoMir, without a slash at the end'
+      dashboards:
+        - uuid: 17d9acf873e540b29463fc421c0a3753
+          name: VirtoMir
+          pages:
+            - widgets:
+                - type: item
+                  name: CPU
+                  width: '18'
+                  height: '3'
+                  fields:
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'VirtoMir by HTTP'
+                        key: virtomir.host.cpu
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '4'
+                - type: svggraph
+                  name: 'CPU of the machines'
+                  'y': '3'
+                  width: '36'
+                  height: '5'
+                  fields:
+                    - type: STRING
+                      name: ds.0.color
+                      value: 1A7F5A
+                    - type: STRING
+                      name: ds.0.items.0
+                      value: 'Machine *: CPU in use'
+                    - type: STRING
+                      name: reference
+                      value: VMAAA
+                - type: svggraph
+                  name: 'Disks of the machines'
+                  'y': '8'
+                  width: '36'
+                  height: '5'
+                  fields:
+                    - type: STRING
+                      name: ds.0.color
+                      value: 1A7F5A
+                    - type: STRING
+                      name: ds.0.items.0
+                      value: 'Machine *: disk * read'
+                    - type: STRING
+                      name: ds.1.color
+                      value: C9302C
+                    - type: STRING
+                      name: ds.1.items.0
+                      value: 'Machine *: disk * write'
+                    - type: STRING
+                      name: reference
+                      value: VMAAC
+                - type: item
+                  name: Memory
+                  x: '18'
+                  width: '18'
+                  height: '3'
+                  fields:
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'VirtoMir by HTTP'
+                        key: virtomir.host.memory.pused
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '4'
+                - type: item
+                  name: 'Critical alerts'
+                  x: '36'
+                  width: '18'
+                  height: '3'
+                  fields:
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'VirtoMir by HTTP'
+                        key: virtomir.alerts.critical
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '4'
+                - type: svggraph
+                  name: Host
+                  x: '36'
+                  'y': '3'
+                  width: '36'
+                  height: '5'
+                  fields:
+                    - type: STRING
+                      name: ds.0.color
+                      value: 3451B2
+                    - type: STRING
+                      name: ds.0.items.0
+                      value: 'CPU in use'
+                    - type: STRING
+                      name: ds.1.color
+                      value: D6A21E
+                    - type: STRING
+                      name: ds.1.items.0
+                      value: 'Memory in use, percent'
+                    - type: STRING
+                      name: reference
+                      value: VMAAB
+                - type: svggraph
+                  name: 'Networks of the machines'
+                  x: '36'
+                  'y': '8'
+                  width: '36'
+                  height: '5'
+                  fields:
+                    - type: STRING
+                      name: ds.0.color
+                      value: 1A7F5A
+                    - type: STRING
+                      name: ds.0.items.0
+                      value: 'Machine *: adapter * received'
+                    - type: STRING
+                      name: ds.1.color
+                      value: 3451B2
+                    - type: STRING
+                      name: ds.1.items.0
+                      value: 'Machine *: adapter * sent'
+                    - type: STRING
+                      name: reference
+                      value: VMAAD
+                - type: item
+                  name: libvirt
+                  x: '54'
+                  width: '18'
+                  height: '3'
+                  fields:
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'VirtoMir by HTTP'
+                        key: virtomir.ready.libvirt
+                    - type: INTEGER
+                      name: show.0
+                      value: '2'
+                    - type: INTEGER
+                      name: show.1
+                      value: '4'
+      valuemaps:
+        - uuid: f33cf1be29a2458bbc9bea3ad21da85f
+          name: 'VirtoMir check'
+          mappings:
+            - value: '0'
+              newvalue: 'No'
+            - value: '1'
+              newvalue: 'Yes'
+        - uuid: d6d54faf6d3c4973b1c0bcae20e569d8
+          name: 'VirtoMir machine'
+          mappings:
+            - value: '0'
+              newvalue: 'Not running'
+            - value: '1'
+              newvalue: Running

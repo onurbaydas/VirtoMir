@@ -52,6 +52,8 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
   - Tried here with a real SSH server, `qemu-nbd`, `qemu-img`, libvirt and PowerShell, but not yet against a real Proxmox, Xen or Hyper-V host
 - **Snapshots** as a tree: take, revert, delete
 - **Backups**: live (no downtime) or offline, restore as a new machine; **automatic snapshots and backups** on a schedule with retention; the Backups page lists the machines without automatic backups (one click protects them) and the automatic backups whose last run failed
+  - **Consistent**: with the QEMU guest agent in the machine, its file systems are flushed and frozen for the moment a live backup begins (Windows does it through VSS, so SQL Server and the like write out too). Every backup says whether that worked, and why not if it did not
+  - **Scripts before and after**: the guest agent runs them itself. On Linux put executables into `/etc/qemu/fsfreeze-hook.d/` (called with `freeze` before and `thaw` after, for example to lock and unlock a MySQL server) and turn them on in `/etc/qemu/qemu-ga.conf`: `[general]`, then `fsfreeze-hook=/etc/qemu/fsfreeze-hook`. Snapshots need none of this: they keep the memory too
 - **Off-site copies** with restic — encrypted and deduplicated, to S3 (or MinIO, Wasabi, Ceph RGW …), Backblaze B2, Azure, Google Cloud Storage, SFTP, a REST server or a disk; every scheduled backup can be copied right after it is made, with its own retention, and brought back with one click
 - **Firewall per machine**: in/out rules by protocol, port and IPv4/IPv6 address, default policies and anti-spoofing — enforced on the host (libvirt network filters), so the guest cannot switch it off; applied live
 - **As code**: the new-machine form shows its exact API request (curl, Ansible) and an equivalent `virt-install`
@@ -71,7 +73,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - **Transparent Memory Deduplication (KSM)**: monitor and control Kernel Samepage Merging (`/sys/kernel/mm/ksm`), automatically sharing identical memory pages across virtual machines and displaying live saved GiB
 - **Log forwarding**: every entry of the activity log also goes to syslog / a SIEM (**RFC 5424** over UDP, TCP or TLS: Splunk, QRadar, rsyslog), **Graylog** (GELF), **Grafana Loki** or **Elasticsearch / OpenSearch**, with host, user, action and machine as searchable fields
 - **Uptime checks**: `GET /readyz` (no sign-in) says whether libvirt answers, the state directory is writable and, with high availability, whether there is quorum; a heartbeat to **Healthchecks.io**, **Better Stack** or **Uptime Kuma** every minute lets them notice a dead host that nothing can reach
-- **OpenTelemetry**: `-otel-endpoint` pushes the metrics, the activity log, alerts, and traces of API requests and background jobs (a slow migration or backup shows in Jaeger or Tempo) to any OTLP/HTTP collector; configs for Telegraf, Netdata, Datadog, New Relic, Elastic and Grafana Cloud are in [`contrib/`](../contrib/README.md)
+- **OpenTelemetry**: `-otel-endpoint` pushes the metrics, the activity log, alerts, and traces of API requests and background jobs (a slow migration or backup shows in Jaeger or Tempo) to any OTLP/HTTP collector; a Zabbix template and configs for Telegraf, Netdata, Datadog, New Relic, Elastic and Grafana Cloud are in [`contrib/`](../contrib/README.md)
 
 ### Storage & networks
 

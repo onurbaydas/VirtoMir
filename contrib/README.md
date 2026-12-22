@@ -16,6 +16,7 @@ Other systems, each with a config to copy:
 | Folder | For |
 | --- | --- |
 | [`check_virtomir/`](check_virtomir/README.md) | Nagios, Icinga 2, Checkmk and everything that runs plugins |
+| [`zabbix/`](zabbix/README.md) | Zabbix 7.0 template: finds machines and pools by itself, triggers, dashboard |
 | [`logs/`](logs/README.md) | Loki, Graylog, Elasticsearch; Vector and Fluent Bit for the daemon's own log |
 | `telegraf/virtomir.conf` | Telegraf → InfluxDB |
 | `netdata/virtomir.conf` | Netdata (go.d Prometheus collector) |
