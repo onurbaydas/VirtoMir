@@ -457,7 +457,14 @@
   @media (max-width: 900px) {
     .colhead,
     .row {
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .colhead > :last-child {
+      display: none;
+    }
+    .row > :last-child {
+      grid-column: 1 / -1;
+      flex-wrap: wrap;
     }
     .colhead > :nth-child(3),
     .row > :nth-child(3),

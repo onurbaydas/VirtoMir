@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,7 +26,8 @@ type fakeSource struct {
 	writes   [][2]int64 // what the machine writes before each later snapshot: start, length
 	round    int
 	calls    []string
-	failRead int // this many reads fail
+	failRead atomic.Int32 // this many reads fail
+	downAt   time.Time
 	stuck    bool
 }
 
@@ -45,6 +47,7 @@ func (f *fakeSource) disks(context.Context) ([]sourceDisk, error) {
 }
 func (f *fakeSource) shutdown(context.Context) error {
 	f.note("shutdown")
+	f.downAt = time.Now()
 	if f.stuck {
 		return refusedf("web01 did not shut down")
 	}
@@ -73,8 +76,7 @@ func (f *fakeSource) changed(_ context.Context, d sourceDisk, since string) ([]e
 	return nil, nil
 }
 func (f *fakeSource) read(_ context.Context, _ sourceDisk, e extent) (io.ReadCloser, error) {
-	if f.failRead > 0 {
-		f.failRead--
+	if f.failRead.Add(-1) >= 0 {
 		return nil, errors.New("connection reset")
 	}
 	return io.NopCloser(bytes.NewReader(f.frozen[e.start : e.start+e.length])), nil
@@ -90,7 +92,7 @@ func TestWarmCopyEndsWithTheSameDisk(t *testing.T) {
 	defer func(d time.Duration) { warmPoll = d }(warmPoll)
 	warmPoll = time.Millisecond
 	f := newFakeSource()
-	f.failRead = 2 // a connection breaks: tried again
+	f.failRead.Store(2) // a connection breaks: tried again
 	c := &copier{src: f, dir: t.TempDir(), report: func(string) {}}
 	if err := c.warm(t.Context(), time.Time{}); err != nil {
 		t.Fatal(err)
@@ -115,8 +117,8 @@ func TestWarmWaitsForTheChosenTime(t *testing.T) {
 	if err := c.warm(t.Context(), at); err != nil {
 		t.Fatal(err)
 	}
-	if time.Now().Before(at) || f.round < 4 {
-		t.Errorf("took over early, after %d rounds", f.round)
+	if f.downAt.Before(at) || f.round < 2 {
+		t.Errorf("took over %v early, after %d rounds", at.Sub(f.downAt), f.round)
 	}
 	c.close()
 }

@@ -41,7 +41,7 @@
       <h2><Activity size={16} /> {t('Busiest machines right now')}</h2>
       <span class="muted" class:warn={busy}>{t('host CPU {v} %{v2}', { v: hostCpu.toFixed(0), v2: busy ? ' — busy: consider moving one of these' : '' })}</span>
     </header>
-    <table class="t">
+    <div class="scroll"><table class="t">
       <thead><tr><th>{t('Machine')}</th><th>{t('Share of host CPU')}</th><th>{t('Disk')}</th><th>{t('IOPS')}</th><th>{t('Worst latency')}</th><th>{t('Network')}</th></tr></thead>
       <tbody>
         {#each top as r (r.uuid)}
@@ -55,7 +55,7 @@
           </tr>
         {/each}
       </tbody>
-    </table>
+    </table></div>
   </section>
 {/if}
 
@@ -63,6 +63,7 @@
   .nn { padding: 14px 16px; margin: 14px 0; }
   header { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; margin-bottom: 8px; }
   h2 { display: flex; gap: 8px; align-items: center; margin: 0; font-size: 15px; }
+  .scroll { overflow-x: auto; }
   .t { width: 100%; border-collapse: collapse; font-size: 13px; }
   .t th { text-align: left; font: 500 12px var(--font-sans); color: var(--text-2); padding: 6px 8px; border-bottom: 1px solid var(--border); }
   .t td { padding: 6px 8px; border-bottom: 1px solid var(--border); }

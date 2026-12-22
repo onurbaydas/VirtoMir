@@ -121,7 +121,7 @@
   {#if schedules.length === 0}
     <p class="muted pad">{t('No scheduled reports.')}</p>
   {:else}
-    <table class="t">
+    <div class="scroll"><table class="t">
       <thead><tr><th>{t('Name')}</th><th>{t('Report')}</th><th>{t('When')}</th><th>{t('Keeps')}</th><th>{t('Last run')}</th><th>{t('Next')}</th><th></th></tr></thead>
       <tbody>
         {#each schedules as s (s.id)}
@@ -139,7 +139,7 @@
           </tr>
         {/each}
       </tbody>
-    </table>
+    </table></div>
   {/if}
   {#if admin}<div class="pad"><button class="ui-btn sm" onclick={newSchedule}><Plus size={13} /> {t('New schedule')}</button></div>{/if}
 </section>
@@ -149,7 +149,7 @@
   {#if list.length === 0}
     <p class="muted pad">{t('No reports yet.')}</p>
   {:else}
-    <table class="t">
+    <div class="scroll"><table class="t">
       <thead><tr><th>{t('Report')}</th><th>{t('Summary')}</th><th>{t('By')}</th><th>{t('Size')}</th><th></th></tr></thead>
       <tbody>
         {#each list as r (r.id)}
@@ -166,7 +166,7 @@
           </tr>
         {/each}
       </tbody>
-    </table>
+    </table></div>
   {/if}
 </section>
 
@@ -203,6 +203,7 @@
   .kind h2 { display: flex; gap: 8px; align-items: center; margin: 0; font-size: 15px; }
   .kind p { margin: 0; color: var(--text-2); font-size: 13px; flex: 1; }
   .sub { font-size: 14px; margin: 22px 0 8px; }
+  .scroll { overflow-x: auto; }
   .t { width: 100%; border-collapse: collapse; font-size: 13px; }
   .t th { text-align: left; font: 500 12px var(--font-sans); color: var(--text-2); padding: 8px 10px; border-bottom: 1px solid var(--border); }
   .t td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }

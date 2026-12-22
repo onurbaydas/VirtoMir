@@ -883,6 +883,7 @@
   }
   .subtabs {
     display: inline-flex;
+    flex-wrap: wrap;
     gap: 2px;
     margin-bottom: 16px;
     padding: 3px;
@@ -1014,6 +1015,7 @@
   }
   .hw {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 22px;
   }
   .hw-tools {

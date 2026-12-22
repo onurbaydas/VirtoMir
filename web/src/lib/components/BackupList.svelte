@@ -176,6 +176,7 @@
 <style>
   .list {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
   .backup {
     display: flex;
@@ -241,5 +242,13 @@
   }
   .warn {
     color: var(--warn);
+  }
+  @media (max-width: 640px) {
+    .backup {
+      flex-wrap: wrap;
+    }
+    .info {
+      flex-basis: 70%;
+    }
   }
 </style>

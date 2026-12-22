@@ -218,6 +218,7 @@
   }
   .key {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     color: var(--text-3);

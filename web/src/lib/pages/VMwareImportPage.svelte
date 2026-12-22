@@ -1325,6 +1325,7 @@
     text-transform: uppercase;
   }
   .detail-row .val {
+    overflow-wrap: anywhere;
     color: var(--text);
     font-size: 13.5px;
   }

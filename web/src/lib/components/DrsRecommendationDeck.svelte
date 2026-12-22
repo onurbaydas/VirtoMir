@@ -573,6 +573,7 @@
 
   .rec-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     padding: 8px 12px;

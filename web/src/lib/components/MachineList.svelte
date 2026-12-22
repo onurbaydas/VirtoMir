@@ -571,12 +571,24 @@
     background: var(--danger);
   }
 
-  @media (max-width: 1100px) {
+  @media (max-width: 1390px) {
     .panel {
-      --cols: minmax(180px, 1.5fr) 140px 110px minmax(120px, 1fr) 170px;
+      --cols: minmax(180px, 1.5fr) 140px 60px 110px minmax(120px, 1fr) 190px;
     }
     .colhead > :nth-child(3),
     .panel :global(.row > :nth-child(3)) {
+      display: none;
+    }
+  }
+  /* No room for the chart's column and the memory next to the actions. */
+  @media (max-width: 1150px) {
+    .panel {
+      --cols: minmax(150px, 1fr) 110px 70px 170px;
+    }
+    .colhead > :nth-child(4),
+    .panel :global(.row > :nth-child(4)),
+    .colhead > :nth-child(6),
+    .panel :global(.row > :nth-child(6)) {
       display: none;
     }
   }
