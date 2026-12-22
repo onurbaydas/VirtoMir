@@ -28,6 +28,7 @@ import type {
 import type { DRSHostMetric, DRSMode, DRSRecommendation, DRSStatus, PlacementRule, PlacementViolation } from '../enterprise'
 import type { K8sCluster, K8sNode } from '../k8s'
 import type { BMHost } from '../baremetal'
+import { containersDemo, engineInstalled, enginesDemo, enginesOf } from './containers'
 import * as w from './world'
 
 export interface Reply {
@@ -272,15 +273,18 @@ const setup = {
     physnet: { title: 'BGP / EVPN routing (FRR)', installed: true },
     baremetal: { title: 'Network installs (dnsmasq + iPXE)', installed: false },
     ceph: { title: 'Ceph (cephadm + podman)', installed: true },
+    docker: { title: 'Docker', installed: true },
+    podman: { title: 'Podman', installed: true },
   } as Record<string, { title: string; installed: boolean }>,
   watchdog: false,
 }
 
-function installFeature(name: string): Reply {
+function installFeature(name: string, host: w.DemoHost): Reply {
   const f = setup.features[name]
   if (!f) return json({ error: `VirtoMir does not know how to set up ${name}` }, 404)
   return json(job('setup', `Install ${f.title}`, 3000, () => {
     f.installed = true
+    if (name === 'docker' || name === 'podman') engineInstalled(enginesOf(host.id, host.id === w.SELF.id), name)
     return name
   }), 202)
 }
@@ -449,8 +453,12 @@ function job(kind: string, title: string, ms: number, done?: () => string | void
   const j: Job = { id: `job-${++jobSeq}`, kind, title, state: 'running', message: 'Working…', started: new Date().toISOString() }
   jobs.set(j.id, j)
   setTimeout(() => {
-    const result = done?.()
-    Object.assign(j, { state: 'succeeded', message: 'Done', finished: new Date().toISOString(), result: result || undefined })
+    try {
+      const result = done?.()
+      Object.assign(j, { state: 'succeeded', message: 'Done', finished: new Date().toISOString(), result: result || undefined })
+    } catch (e) {
+      Object.assign(j, { state: 'failed', message: e instanceof Error ? e.message : String(e), finished: new Date().toISOString() })
+    }
   }, ms)
   return j
 }
@@ -1590,6 +1598,14 @@ export function handle(method: string, url: URL, body: any): Reply {
   const q = url.searchParams
   const op = `${method} ${path}`
   const parts = path.split('/').slice(3).map(decodeURIComponent) // after /api/v1
+  if (parts[0] === 'containers' || parts[0] === 'engines') {
+    const e = enginesOf(host.id, host.id === w.SELF.id)
+    const a = parts[0] === 'engines' ? enginesDemo(e, method, parts.slice(1), body) : containersDemo(e, method, parts.slice(1), q, body, { memoryMiB: Math.floor((host.info.memoryKiB ?? 0) / 1024), cpus: host.info.cpus ?? 0 })
+    if (!a) return notFound()
+    if (a.job) return json(job('container', a.job.title, a.job.ms, a.job.run), a.status)
+    if (a.text !== undefined) return { status: a.status, body: a.text, type: 'text/plain; charset=utf-8' }
+    return a.json === undefined ? none() : json(a.json, a.status)
+  }
   if (parts[0] === 'sdn') return sdnDemo(method, parts.slice(1), q, body)
   if (parts[0] === 'ceph') return cephDemo(method, parts.slice(1), host, body)
   if (parts[0] === 'physnet') return physnetDemo(method, parts.slice(1), body)
@@ -2522,7 +2538,7 @@ export function handle(method: string, url: URL, body: any): Reply {
       return json({ labels: demoHostLabels[id] })
     }
   }
-  if (parts[0] === 'host' && parts[1] === 'setup' && parts[2] === 'packages' && parts.length === 4 && method === 'POST') return installFeature(parts[3])
+  if (parts[0] === 'host' && parts[1] === 'setup' && parts[2] === 'packages' && parts.length === 4 && method === 'POST') return installFeature(parts[3], host)
   if (parts[0] === 'cluster' && parts[1] === 'drs' && parts[2] === 'recommendations' && parts[4] === 'apply' && method === 'POST') return applyDRS(parts[3])
   if (parts[0] === 'cluster' && parts[1] === 'drs' && parts[2] === 'rules' && parts.length === 4 && method === 'DELETE') {
     const id = parts[3]

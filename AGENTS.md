@@ -58,6 +58,9 @@ internal/virt/       ← libvirt gateway: connection, reconnect, libvirt → Vir
                        tuning.go: pinning/hugepages/NUMA, hostdev.go: PCI/USB passthrough + IOMMU safety checks,
                        extradevs.go: watchdog/TPM/RNG/virtiofs/mdev/clipboard/video + QEMU args, mdev.go: host vGPU slices (ADR-0025)
                        selinux.go: pool/backup folders labelled virt_image_t on SELinux hosts (semanage + restorecon, ADR-0082)
+internal/engines/    ← application containers (ADR-0083): Docker and Podman through their API on the UNIX socket (socket.go), containerd
+                       through nerdctl, read-only through ctr (nerdctl.go); nothing is stored. API: internal/api/containers.go;
+                       TestLive runs one container's whole life on this machine's real engines (see its comment)
 internal/live/       ← 1 s sampling hub + 60 s backlog, per-VM bulk stats, host /proc I/O (SSE)
 internal/api/        ← HTTP/JSON API (/api/v1), sign-in guard, SSE stream, serves the embedded UI
 internal/auth/       ← PAM (build tag `pam`), sessions, lockout, self-signed TLS (ADR-0010), roles + API tokens (ADR-0015),
@@ -100,7 +103,7 @@ web/                 ← Svelte 5 + Vite + TS UI (ADR-0007); `web/dist` is embed
   src/lib/           ← api client, live/session stores, router, components (Dialog, ConfirmButton, …)
   src/lib/reply.ts   ← read every list in a reply with list() (null or a missing field is []), show every
                        error with errorText() (never String(e)), judge per-host results with allFailed()
-  src/lib/pages/     ← Overview, MachinePage (#console|#settings|#hardware|#snapshots|#backups, and #advanced with
+  src/lib/pages/     ← Overview, ContainersPage + ContainerPage (Docker, Podman, containerd), MachinePage (#console|#settings|#hardware|#snapshots|#backups, and #advanced with
                        #changes|#timeline|#firewall|#xml), NewMachine, Import, Storage, Networks, Hardware (host PCI/USB), Backups,
                        Alerts, Account (own role, 2FA, API tokens), HostSettings (/settings: updates, sign-in, quotas,
                        integrations, setup), Setup, Console (full-screen /console/<uuid>), Login; the grouped pages

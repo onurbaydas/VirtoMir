@@ -4,6 +4,7 @@
 
 import { handle, type Reply } from './routes'
 import * as w from './world'
+import { containerShell, demoContainer } from './containers'
 import { serialShell } from './shell'
 import { vncServer } from './vnc'
 const isAPI = (u: URL) => u.origin === location.origin && u.pathname.startsWith('/api/')
@@ -113,6 +114,8 @@ class DemoSocket extends EventTarget {
   #write: ((s: string) => void) | null = null
   #input: ((s: string) => void) | null = null
   #binary: ((b: Uint8Array) => void) | null = null
+  /** Text messages are window sizes, not typing (container shells). */
+  #sizes = false
 
   constructor(url: string) {
     super()
@@ -128,6 +131,17 @@ class DemoSocket extends EventTarget {
         this.readyState = 1
         this.#fire('open', new Event('open'))
         this.#binary = vncServer(machine, out)
+        return
+      }
+      const ct = /\/containers\/\w+\/([^/]+)\/shell$/.exec(u.pathname)
+      const box = ct ? demoContainer(decodeURIComponent(ct[1])) : undefined
+      if (ct) {
+        if (!box) return this.#close(1013, 'refused: the container is not running')
+        const enc = new TextEncoder()
+        this.readyState = 1
+        this.#fire('open', new Event('open'))
+        this.#input = containerShell(box, (s) => this.#fire('message', new MessageEvent('message', { data: enc.encode(s).buffer })), () => this.#close(1000, 'the shell ended'))
+        this.#sizes = true
         return
       }
       if (!machine || m![2] !== 'serial') {
@@ -154,6 +168,7 @@ class DemoSocket extends EventTarget {
 
   send(data: string | ArrayBufferLike | Blob | ArrayBufferView) {
     if (this.readyState !== 1) return
+    if (this.#sizes && typeof data === 'string') return
     if (this.#binary) {
       const b = typeof data === 'string' ? new TextEncoder().encode(data) : ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : data instanceof Blob ? null : new Uint8Array(data)
       if (b) this.#binary(b)

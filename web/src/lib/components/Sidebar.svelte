@@ -18,6 +18,7 @@
   import ClockArrowUp from '@lucide/svelte/icons/clock-arrow-up'
   import Bell from '@lucide/svelte/icons/bell'
   import Archive from '@lucide/svelte/icons/archive'
+  import ContainerIcon from '@lucide/svelte/icons/container'
   import Boxes from '@lucide/svelte/icons/boxes'
   import CircuitBoard from '@lucide/svelte/icons/circuit-board'
   import FileText from '@lucide/svelte/icons/file-text'
@@ -68,6 +69,7 @@
   const PRIMARY: NavItem[] = [
     { name: 'overview', href: '/', label: t('Overview'), icon: LayoutDashboard, role: 'viewer' },
     { name: 'machines', href: '/machines', label: t('Machines'), icon: Boxes, role: 'viewer' },
+    { name: 'containers', href: '/containers', label: t('Containers'), icon: ContainerIcon, role: 'viewer' },
     { name: 'storage', href: '/storage', label: t('Storage'), icon: HardDrive, role: 'viewer' },
     { name: 'networks', href: '/networks', label: t('Networks'), icon: Network, role: 'viewer' },
     { name: 'backups', href: '/backups', label: t('Backups'), icon: Archive, role: 'viewer' },
@@ -200,7 +202,7 @@
       {@const Icon = n.icon}
       <a
         class="item"
-        class:active={router.route.name === n.name}
+        class:active={router.route.name === n.name || (n.name === 'containers' && router.route.name === 'container')}
         href={router.scoped(n.href)}
         aria-current={router.route.name === n.name ? 'page' : undefined}
         onclick={router.link}

@@ -71,6 +71,7 @@
       { path: '/', title: t('Overview'), detail: t('This host at a glance: load, memory, disks and history') },
       { path: '/machines', title: t('Machines'), detail: t('Every machine of this host') },
       { path: '/machines/new', title: t('New machine'), detail: t('Create a machine from an ISO, a cloud image or a disk') },
+      { path: '/containers', title: t('Containers'), detail: t('Docker, Podman, containerd and LXC containers of this host') },
       { path: '/storage', title: t('Storage'), detail: t('Pools, disk images and ISOs') },
       { path: '/networks', title: t('Networks'), detail: t('Virtual networks, bridges and DHCP leases') },
       { path: '/backups', title: t('Backups'), detail: t('All backups, where they go and how long they are kept') },

@@ -82,6 +82,16 @@ func TestRequiredRole(t *testing.T) {
 		{"DELETE", "/api/v1/content/items/item1", auth.Admin},
 		{"POST", "/api/v1/content/items/item1/sync", auth.Operator},
 		{"POST", "/api/v1/content/items/item1/deploy", auth.Operator},
+		{"GET", "/api/v1/containers", auth.Viewer},
+		{"GET", "/api/v1/containers/docker/abc", auth.Viewer},
+		{"GET", "/api/v1/containers/docker/abc/logs", auth.Operator},
+		{"GET", "/api/v1/containers/docker/abc/shell", auth.Admin},
+		{"POST", "/api/v1/containers/docker/abc/actions/stop", auth.Operator},
+		{"POST", "/api/v1/containers/docker", auth.Admin},
+		{"PUT", "/api/v1/containers/docker/abc/settings", auth.Admin},
+		{"DELETE", "/api/v1/containers/docker/abc", auth.Admin},
+		{"POST", "/api/v1/engines/docker/images", auth.Admin},
+		{"POST", "/api/v1/engines/docker/prune/volumes", auth.Admin},
 	}
 	for _, c := range cases {
 		if got := requiredRole(c.method, c.path); got != c.want {

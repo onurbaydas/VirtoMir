@@ -869,7 +869,7 @@ export interface FileEntry {
 }
 
 /** Network or SAN storage VirtoMir found by itself. */
-export type SetupFeature = 'offsite' | 'physnet' | 'baremetal' | 'ceph'
+export type SetupFeature = 'offsite' | 'physnet' | 'baremetal' | 'ceph' | 'docker' | 'podman'
 
 export interface HostSetupState {
   features: Record<SetupFeature, { title: string; installed: boolean }>

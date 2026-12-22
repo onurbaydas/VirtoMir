@@ -150,6 +150,7 @@ flowchart LR
   user["Browser · REST API<br/>Ansible · Terraform"] -- "HTTPS :8420" --> d["virtomird"]
   d -- "libvirt socket" --> lv["libvirt"]
   lv --> vm["QEMU/KVM · LXC"]
+  d --> ce["Docker · Podman · containerd"]
   lv --> st["dir · LVM · ZFS · NFS · iSCSI · Ceph"]
   lv --> net["NAT · bridge · VLAN · VXLAN"]
   d -- "PAM · LDAP · OIDC" --> auth["Sign-in"]

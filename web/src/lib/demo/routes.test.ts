@@ -845,4 +845,46 @@ describe('demo API', () => {
       vi.useRealTimers()
     }
   })
+
+  it('runs containers like a host with Docker and Podman', () => {
+    vi.useFakeTimers()
+    try {
+      const list = () => call('GET', '/api/v1/containers').json.containers as { id: string; engine: string; name: string; state: string }[]
+      const find = (name: string) => list().find((c) => c.name === name)!
+      expect(call('GET', '/api/v1/engines').json.engines.map((e: { id: string }) => e.id)).toEqual(['docker', 'podman', 'containerd'])
+      const web = find('shop-web-1')
+      const at = `/api/v1/containers/docker/${web.id}`
+      expect(call('GET', at).json.mounts).toHaveLength(1)
+      expect(call('GET', `${at}/logs?tail=2`).json.trim().split('\n')).toHaveLength(2)
+      expect(call('POST', `${at}/actions/start`).status).toBe(409)
+      expect(call('POST', `${at}/actions/stop`).status).toBe(204)
+      expect(find('shop-web-1').state).toBe('exited')
+      expect(call('GET', '/api/v1/containers/stats').json.stats.some((s: { id: string }) => s.id === web.id)).toBe(false)
+      expect(call('POST', `${at}/actions/start`).status).toBe(204)
+      const osd = list().find((c) => c.name.endsWith('osd-0'))!
+      expect(call('DELETE', `/api/v1/containers/podman/${osd.id}?force=true`).status).toBe(409)
+
+      const spec = { name: 'blog', image: 'ghost', restart: 'always', memoryMiB: 256, cpus: 1, ports: [{ hostPort: 2368, containerPort: 2368, protocol: 'tcp' }], mounts: [{ type: 'volume', source: 'blog', target: '/data' }], env: [], command: [], network: '' }
+      expect(call('POST', '/api/v1/containers/docker', { ...spec, memoryMiB: 1e9 }).status).toBe(422)
+      expect(call('POST', '/api/v1/containers/docker', { ...spec, name: 'shop-web-1' }).status).toBe(409)
+      expect(call('POST', '/api/v1/containers/docker', spec).status).toBe(202)
+      const clash = call('POST', '/api/v1/containers/docker', { ...spec, name: 'clash', ports: [{ hostPort: 8080, containerPort: 80, protocol: 'tcp' }] })
+      vi.advanceTimersByTime(5000)
+      expect(find('blog').state).toBe('running')
+      expect(find('clash')).toBeUndefined()
+      expect(call('GET', `/api/v1/jobs/${clash.json.id}`).json.state).toBe('failed')
+      expect(call('GET', '/api/v1/engines/images').json.images.some((i: { tags: string[] }) => i.tags.includes('ghost:latest'))).toBe(true)
+      expect(call('DELETE', '/api/v1/engines/docker/volumes/blog').status).toBe(409)
+      expect(call('DELETE', '/api/v1/engines/docker/networks/bridge').status).toBe(409)
+      expect(call('POST', '/api/v1/engines/docker/prune/images').json.freedBytes).toBeGreaterThan(0)
+
+      const other = '/api/v1/hosts/b2c3d4e5f6071829'
+      expect(call('GET', `${other}/engines`).json.engines[0].state).toBe('missing')
+      call('POST', `${other}/host/setup/packages/docker`)
+      vi.advanceTimersByTime(5000)
+      expect(call('GET', `${other}/engines`).json.engines[0].state).toBe('running')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

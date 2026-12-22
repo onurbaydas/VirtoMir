@@ -55,7 +55,7 @@ func TestHostSetupRoutes(t *testing.T) {
 		}
 		Watchdog bool
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil || len(st.Features) != 4 || !st.Features["offsite"].Installed || st.Features["ceph"].Installed {
+	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil || len(st.Features) != 6 || !st.Features["offsite"].Installed || st.Features["ceph"].Installed {
 		t.Fatalf("GET setup: %d %s", rec.Code, rec.Body)
 	}
 

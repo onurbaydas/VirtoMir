@@ -11,6 +11,8 @@ export type Route =
   | { name: 'new' }
   | { name: 'import' }
   | { name: 'vmware-import' }
+  | { name: 'containers'; tab: string }
+  | { name: 'container'; engine: string; id: string; tab: string }
   | { name: 'storage'; pool: string }
   | { name: 'networks' }
   | { name: 'sdn'; tab: string }
@@ -44,6 +46,7 @@ function parse(path: string, hash: string): Route {
   if (path === '/machines/import') return { name: 'import' }
   if (path === '/machines/import/vmware' || path === '/machines/vmware-import') return { name: 'vmware-import' }
   if (path === '/storage') return { name: 'storage', pool: decodeURIComponent(hash.replace(/^#/, '')) }
+  if (path === '/containers') return { name: 'containers', tab: hash.replace(/^#/, '') }
   if (path === '/networks') return { name: 'networks' }
   if (path === '/sdn') return { name: 'sdn', tab: hash.replace(/^#/, '') }
   if (path === '/ceph') return { name: 'ceph', tab: hash.replace(/^#/, '') }
@@ -67,6 +70,8 @@ function parse(path: string, hash: string): Route {
   if (c) return { name: 'console', uuid: c[1].toLowerCase(), head: Math.max(0, (Number(hash.replace(/^#/, '')) || 1) - 1) }
   const m = /^\/machines\/([0-9a-fA-F-]{36})$/.exec(path)
   if (m) return { name: 'machine', uuid: m[1].toLowerCase(), tab: hash.replace(/^#/, '') }
+  const ct = /^\/containers\/(docker|podman|containerd)\/([^/]+)$/.exec(path)
+  if (ct) return { name: 'container', engine: ct[1], id: decodeURIComponent(ct[2]), tab: hash.replace(/^#/, '') }
   return { name: 'not-found' }
 }
 
@@ -109,7 +114,7 @@ class Router {
 
   /** Shows the same kind of page for another member (machine pages fall back to its overview). */
   switchHost(id: string | null) {
-    const keep = ['overview', 'machines', 'storage', 'networks', 'sdn', 'ceph', 'physnet', 'k8s', 'baremetal', 'backups', 'alerts', 'activity', 'reports', 'compliance', 'projects', 'catalog', 'library'].includes(this.route.name)
+    const keep = ['overview', 'machines', 'containers', 'storage', 'networks', 'sdn', 'ceph', 'physnet', 'k8s', 'baremetal', 'backups', 'alerts', 'activity', 'reports', 'compliance', 'projects', 'catalog', 'library'].includes(this.route.name)
     const path = keep ? splitHost(here()).path : '/'
     history.pushState(null, '', based(withHost(id, path)))
     this.#sync()

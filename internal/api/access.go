@@ -135,6 +135,10 @@ func requiredRole(method, path string) auth.Role {
 		strings.HasSuffix(path, "/files/download"),                                        // the contents of disk images
 		strings.HasPrefix(path, "/api/v1/k8s/") && strings.HasSuffix(path, "/kubeconfig"): // cluster-admin of a Kubernetes cluster
 		return auth.Admin // who may sign in and who may create what is the admins' business
+	case strings.HasPrefix(path, "/api/v1/containers/") && strings.HasSuffix(path, "/shell"):
+		return auth.Admin // root in a container that mounts host folders is root on the host
+	case strings.HasPrefix(path, "/api/v1/containers/") && strings.HasSuffix(path, "/logs"):
+		return auth.Operator // applications write their users' data and tokens there
 	case strings.Contains(path, "/console/"):
 		return auth.Operator // a console is control over the machine
 	// Self-service catalog (ADR-0065): ordering a machine, approving it, extending its
@@ -161,6 +165,10 @@ func contentDownloadPath(path string) bool {
 }
 
 func operatorWrite(method, path string) bool {
+	if rest, ok := strings.CutPrefix(path, "/api/v1/containers/"); ok {
+		parts := strings.Split(rest, "/") // engine, id, actions, start
+		return len(parts) == 4 && parts[2] == "actions" && method == http.MethodPost
+	}
 	rest, ok := strings.CutPrefix(path, "/api/v1/domains/")
 	if !ok {
 		if strings.HasPrefix(path, "/api/v1/content/items/") && (strings.HasSuffix(path, "/sync") || strings.HasSuffix(path, "/deploy")) && method == http.MethodPost {
