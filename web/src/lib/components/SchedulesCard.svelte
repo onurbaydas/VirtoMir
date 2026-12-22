@@ -9,17 +9,20 @@
 
   let { uuid }: { uuid: string } = $props()
 
-  type Kind = 'snapshot' | 'backup'
+  type Kind = 'snapshot' | 'backup' | 'restore-test'
+  const KINDS: Kind[] = ['snapshot', 'backup', 'restore-test']
   let list = $state<ScheduleInfo[] | null>(null)
   let error = $state('')
   let drafts = $state<Record<Kind, ScheduleInfo>>({
     snapshot: blank('snapshot'),
     backup: blank('backup'),
+    'restore-test': blank('restore-test'),
   })
-  let saved = $state<Record<Kind, string>>({ snapshot: '', backup: '' })
+  let saved = $state<Record<Kind, string>>({ snapshot: '', backup: '', 'restore-test': '' })
   let busy = $state<Kind | null>(null)
 
   function blank(kind: Kind): ScheduleInfo {
+    if (kind === 'restore-test') return { id: '', kind, domain: uuid, enabled: false, every: 'weekly', at: '05:00', weekday: 0, hours: 6, keep: 1 }
     return kind === 'snapshot'
       ? { id: '', kind, domain: uuid, enabled: false, every: 'daily', at: '03:00', weekday: 0, hours: 6, keep: 7 }
       : { id: '', kind, domain: uuid, enabled: false, every: 'daily', at: '02:00', weekday: 0, hours: 6, keep: 7, keepDaily: 7, keepWeekly: 4, keepMonthly: 12, keepYearly: 0, fullEvery: 7 }
@@ -29,7 +32,7 @@
     try {
       const l = await api.schedules(uuid)
       list = l
-      for (const k of ['snapshot', 'backup'] as Kind[]) {
+      for (const k of KINDS) {
         const s = l.find((x) => x.kind === k)
         drafts[k] = s ? { ...blank(k), ...s } : blank(k)
         saved[k] = JSON.stringify(strip(drafts[k]))
@@ -50,7 +53,9 @@
     busy = k
     try {
       await api.saveSchedule(strip($state.snapshot(drafts[k])))
-      const title = k === 'snapshot'
+      const title = k === 'restore-test'
+        ? drafts[k].enabled ? t('Restore tests are on') : t('Restore tests are off')
+        : k === 'snapshot'
         ? drafts[k].enabled ? t('Automatic snapshots are on') : t('Automatic snapshots are off')
         : drafts[k].enabled ? t('Automatic backups are on') : t('Automatic backups are off')
       toasts.push({ kind: 'info', title })
@@ -66,7 +71,7 @@
     if (!drafts[k].id) return
     try {
       await api.runSchedule(drafts[k].id)
-      toasts.push({ kind: 'info', title: k === 'snapshot' ? t('Snapshot started') : t('Backup started'), detail: t('Retention runs right after it.') })
+      toasts.push({ kind: 'info', title: k === 'snapshot' ? t('Snapshot started') : k === 'backup' ? t('Backup started') : t('Restore test started'), detail: k === 'restore-test' ? t('It takes a few minutes; the result appears here.') : t('Retention runs right after it.') })
       setTimeout(load, 3000)
     } catch (e) {
       toasts.push({ kind: 'error', title: t('Could not start'), detail: errorText(e) })
@@ -105,6 +110,7 @@
   const LABEL: Record<Kind, { title: string; what: string }> = {
     snapshot: { title: t('Automatic snapshots'), what: t('Quick points to return to, stored inside the disk image. Not a backup: they live and die with the disk.') },
     backup: { title: t('Automatic backups'), what: t('Full copies of the disks and definition in the backup location — taken live, without stopping the machine.') },
+    'restore-test': { title: t('Restore tests'), what: t('Restores the newest backup, starts it without a network, checks that its system comes up, and deletes it again. A backup nobody ever restored is a hope.') },
   }
 </script>
 
@@ -116,7 +122,7 @@
     <p class="muted">{t('Loading…')}</p>
   {:else}
     <div class="grid">
-      {#each ['snapshot', 'backup'] as Kind[] as k (k)}
+      {#each KINDS as k (k)}
         {@const d = drafts[k]}
         <div class="sched" class:on={d.enabled}>
           <div class="head">

@@ -27,6 +27,8 @@ type Kind string
 const (
 	Snapshots Kind = "snapshot"
 	Backups   Kind = "backup"
+	// RestoreTests restore the newest backup, start it without a network and delete it again.
+	RestoreTests Kind = "restore-test"
 )
 
 // Schedule is one recurring job for one machine.
@@ -74,6 +76,8 @@ type Runner interface {
 	// PruneBackups removes the automatic backups of uuid in dir that keep rejects; keep gets
 	// their creation times and answers which to keep.
 	PruneBackups(dir, uuid string, keep func([]time.Time) []bool) (int, error)
+	// TestBackup restores the newest backup in dir, checks that it starts, and deletes it.
+	TestBackup(ctx context.Context, dir, uuid string, report func(string)) (string, error)
 	// MachineExists reports whether the machine uuid is still defined.
 	MachineExists(uuid string) (bool, error)
 }
@@ -160,8 +164,8 @@ func (s *Scheduler) saveLocked() {
 }
 
 func (sc Schedule) validate() error {
-	if sc.Kind != Snapshots && sc.Kind != Backups {
-		return errors.New("kind must be snapshot or backup")
+	if sc.Kind != Snapshots && sc.Kind != Backups && sc.Kind != RestoreTests {
+		return errors.New("kind must be snapshot, backup or restore-test")
 	}
 	if sc.Domain == "" {
 		return errors.New("pick a machine")
@@ -180,6 +184,9 @@ func (sc Schedule) validate() error {
 		}
 	default:
 		return errors.New("every must be hours, daily or weekly")
+	}
+	if sc.Kind == RestoreTests {
+		return nil
 	}
 	if sc.Keep < 1 || sc.Keep > 365 {
 		return errors.New("keep between 1 and 365")
@@ -417,7 +424,7 @@ func (s *Scheduler) tick(ctx context.Context) {
 }
 
 func (s *Scheduler) launch(_ context.Context, sc Schedule, dir string) {
-	title := map[Kind]string{Snapshots: "Automatic snapshot", Backups: "Automatic backup"}[sc.Kind]
+	title := map[Kind]string{Snapshots: "Automatic snapshot", Backups: "Automatic backup", RestoreTests: "Restore test"}[sc.Kind]
 	s.start(string(sc.Kind), title, func(ctx context.Context, report func(string)) (string, error) {
 		finished := false
 		defer func() {
@@ -485,6 +492,8 @@ func (s *Scheduler) execute(ctx context.Context, sc Schedule, dir string, report
 			return s.retentionFailed(sc, fmt.Sprintf("backed up, removed %d old", n), err), nil
 		}
 		return fmt.Sprintf("backed up, removed %d old", n), nil
+	case RestoreTests:
+		return s.runner.TestBackup(ctx, dir, sc.Domain, report)
 	}
 	return "", fmt.Errorf("unknown kind %s", sc.Kind)
 }

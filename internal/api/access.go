@@ -136,6 +136,8 @@ func requiredRole(method, path string) auth.Role {
 		strings.HasPrefix(path, "/api/v1/twofactor/"),
 		path == "/api/v1/host/capture", // other people's network traffic
 		strings.HasPrefix(path, "/api/v1/vmware"),
+		path == "/api/v1/offsite/key", path == "/api/v1/archives", strings.HasPrefix(path, "/api/v1/remotes"),
+		strings.HasPrefix(path, "/api/v1/domains/") && strings.HasSuffix(path, "/export"), // the contents of its disks
 		strings.HasSuffix(path, "/guest/files"),                                           // any file of the machine, read as root
 		strings.HasSuffix(path, "/files/download"),                                        // the contents of disk images
 		strings.HasPrefix(path, "/api/v1/k8s/") && strings.HasSuffix(path, "/kubeconfig"): // cluster-admin of a Kubernetes cluster
@@ -437,7 +439,7 @@ func (s *Server) listTokens(w http.ResponseWriter, r *http.Request) {
 	if id.Role == auth.Admin && r.URL.Query().Get("all") == "true" {
 		owner = ""
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"tokens": s.tokens.List(owner)})
+	s.writeJSON(w, http.StatusOK, map[string]any{"tokens": s.tokens.List(owner), "fingerprint": s.fingerprint})
 }
 
 func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {

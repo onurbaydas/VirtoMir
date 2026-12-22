@@ -1,6 +1,6 @@
 package main
 
-const words = "list info start stop reboot force-off pause resume create delete console exec snapshot backup migrate host cluster remote completion version help"
+const words = "list info start stop reboot force-off pause resume create delete console exec snapshot backup migrate export import host cluster remote completion version help"
 
 var completions = map[string]string{
 	"bash": `# source <(virtomir completion bash)
@@ -13,6 +13,7 @@ _virtomir() {
 	case ${COMP_WORDS[1]} in
 	snapshot) [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=($(compgen -W "list create restore delete" -- "$cur")) && return ;;
 	remote) [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=($(compgen -W "add list use remove" -- "$cur")); return ;;
+	import) COMPREPLY=($(compgen -f -- "$cur")); return ;;
 	create | list | host | cluster) return ;;
 	esac
 	COMPREPLY=($(compgen -W "$(virtomir complete-names 2>/dev/null)" -- "$cur"))
@@ -28,6 +29,8 @@ _virtomir() {
 		compadd list create restore delete
 	elif [[ $words[2] == remote ]]; then
 		(( CURRENT == 3 )) && compadd add list use remove
+	elif [[ $words[2] == import ]]; then
+		_files
 	elif [[ $words[2] != (create|list|host|cluster) ]]; then
 		compadd ${(f)"$(virtomir complete-names 2>/dev/null)"}
 	fi
@@ -39,6 +42,6 @@ complete -c virtomir -f
 complete -c virtomir -n __fish_use_subcommand -a "` + words + `"
 complete -c virtomir -n "__fish_seen_subcommand_from snapshot" -a "list create restore delete"
 complete -c virtomir -n "__fish_seen_subcommand_from remote" -a "add list use remove"
-complete -c virtomir -n "__fish_seen_subcommand_from info start stop reboot force-off pause resume delete console exec snapshot backup migrate" -a "(virtomir complete-names 2>/dev/null)"
+complete -c virtomir -n "__fish_seen_subcommand_from info start stop reboot force-off pause resume delete console exec snapshot backup migrate export" -a "(virtomir complete-names 2>/dev/null)"
 `,
 }

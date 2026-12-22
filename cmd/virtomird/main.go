@@ -50,6 +50,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/placement"
 	"github.com/onurbaydas/virtomir/internal/project"
 	"github.com/onurbaydas/virtomir/internal/quota"
+	"github.com/onurbaydas/virtomir/internal/remotes"
 	"github.com/onurbaydas/virtomir/internal/reports"
 	"github.com/onurbaydas/virtomir/internal/respool"
 	"github.com/onurbaydas/virtomir/internal/schedule"
@@ -247,12 +248,16 @@ func run(c config, log *slog.Logger) error {
 	logStoreErr(log, "schedules", err)
 	if alertEngine != nil {
 		scheduler.OnResult = func(sc schedule.Schedule, err error) {
-			if sc.Kind != schedule.Backups {
+			if sc.Kind == schedule.Snapshots {
 				return
 			}
 			name := sc.Domain
 			if d, derr := client.DomainDetail(sc.Domain); derr == nil {
 				name = d.Name
+			}
+			if sc.Kind == schedule.RestoreTests {
+				alertEngine.RestoreTest(sc.Domain, name, err)
+				return
 			}
 			alertEngine.ScheduledBackup(sc.Domain, name, err)
 		}
@@ -448,6 +453,9 @@ func run(c config, log *slog.Logger) error {
 		opts.K8s = st
 	}
 	opts.GuestExecOff = !c.guestExec
+	remoteStore, err := remotes.Open(filepath.Join(c.stateDir, "remotes.json"))
+	logStoreErr(log, "other installations", err)
+	opts.Remotes = remoteStore
 	opts.Images = images.Catalog{Extra: c.imageCatalog}
 	apiServer := api.NewServer(opts)
 	if c.otelEndpoint != "" {

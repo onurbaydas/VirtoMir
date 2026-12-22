@@ -47,6 +47,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/placement"
 	"github.com/onurbaydas/virtomir/internal/project"
 	"github.com/onurbaydas/virtomir/internal/quota"
+	"github.com/onurbaydas/virtomir/internal/remotes"
 	"github.com/onurbaydas/virtomir/internal/reports"
 	"github.com/onurbaydas/virtomir/internal/respool"
 	"github.com/onurbaydas/virtomir/internal/schedule"
@@ -240,6 +241,8 @@ type Options struct {
 	Hypervisors *hypervisors.Manager
 	// GuestExecOff refuses running programs and copying files in machines (-guest-exec=false).
 	GuestExecOff bool
+	// Remotes are other installations machines can be copied to; nil: none can be set up.
+	Remotes *remotes.Store
 	// Images is the catalogue of cloud images new machines can start from (-image-catalog).
 	Images images.Catalog
 }
@@ -337,6 +340,7 @@ type Server struct {
 	otel            *otlp.Exporter // nil: off
 	guestExecOff    bool
 	images          images.Catalog
+	remotes         *remotes.Store
 	// inner is the API without the sign-in guard: in-process calls that already carry an
 	// identity (the rolling upgrade acting on this host).
 	inner  http.Handler
@@ -377,7 +381,7 @@ func NewServer(o Options) *Server {
 	if cs == nil {
 		cs = compliance.NewScanner(nil)
 	}
-	s := &Server{guestExecOff: o.GuestExecOff, images: o.Images, backend: o.Backend, live: o.Live, jobs: o.Jobs, auth: o.Auth, ui: o.UI, version: o.Version, log: o.Log,
+	s := &Server{guestExecOff: o.GuestExecOff, images: o.Images, remotes: o.Remotes, backend: o.Backend, live: o.Live, jobs: o.Jobs, auth: o.Auth, ui: o.UI, version: o.Version, log: o.Log,
 		history: o.History, tokens: o.Tokens, activity: o.Activity, alerts: o.Alerts, schedules: o.Schedules, fipsInfo: o.FIPSInfo,
 		complianceScanner: cs,
 		cluster:           o.Cluster, fingerprint: o.Fingerprint, hostName: o.HostName, listenPort: o.ListenPort,
@@ -468,6 +472,7 @@ func (s *Server) Handler() http.Handler {
 	s.configHistoryRoutes(mux)
 	s.timelineRoutes(mux)
 	s.importRoutes(mux)
+	s.archiveRoutes(mux)
 	s.vmwareRoutes(mux)
 	s.platformImportRoutes(mux)
 	s.hostdevRoutes(mux)

@@ -217,7 +217,11 @@ func Open(path string, log *slog.Logger) (*Engine, error) {
 	// Alerts that were active at shutdown get resolved by the first observations if fine.
 	for _, a := range e.alerts {
 		if a.Resolved == nil {
-			e.active[pendingKey{a.RuleID, a.SubjectID}] = a.ID
+			key := a.SubjectID
+			if strings.HasPrefix(a.Message, "Restore test of ") {
+				key += "/restore-test"
+			}
+			e.active[pendingKey{a.RuleID, key}] = a.ID
 		}
 	}
 	return e, nil
@@ -523,6 +527,17 @@ func (e *Engine) publishLocked(events []Event) {
 // the backup-failed alert for it (once, until resolved), a success resolves it. machine is
 // the display name.
 func (e *Engine) ScheduledBackup(machineUUID, machine string, runErr error) {
+	e.backupResult(machineUUID, machine, "Scheduled backup of "+machine, runErr)
+}
+
+// RestoreTest is ScheduledBackup for a restore test; it is an alert of its own, which a good
+// backup does not resolve.
+func (e *Engine) RestoreTest(machineUUID, machine string, runErr error) {
+	e.backupResult(machineUUID+"/restore-test", machine, "Restore test of "+machine, runErr)
+}
+
+func (e *Engine) backupResult(key, machine, what string, runErr error) {
+	machineUUID, _, _ := strings.Cut(key, "/")
 	if e == nil {
 		return
 	}
@@ -533,14 +548,14 @@ func (e *Engine) ScheduledBackup(machineUUID, machine string, runErr error) {
 		if r.Kind != BackupFailed {
 			continue
 		}
-		k := pendingKey{r.ID, machineUUID}
+		k := pendingKey{r.ID, key}
 		id, active := e.active[k]
 		fails := runErr != nil && r.Enabled && (r.Target == "" || strings.EqualFold(r.Target, machineUUID))
 		switch {
 		case fails && !active:
 			a := Alert{
 				ID: newID(), RuleID: r.ID, Kind: r.Kind, Severity: r.Severity,
-				Subject: machine, SubjectID: machineUUID, Message: "Scheduled backup of " + machine + " failed: " + runErr.Error(), Started: now,
+				Subject: machine, SubjectID: machineUUID, Message: what + " failed: " + runErr.Error(), Started: now,
 			}
 			e.alerts = append(e.alerts, a)
 			e.active[k] = a.ID

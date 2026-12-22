@@ -29,6 +29,7 @@ import type { DRSHostMetric, DRSMode, DRSRecommendation, DRSStatus, PlacementRul
 import type { K8sCluster, K8sNode } from '../k8s'
 import type { BMHost } from '../baremetal'
 import { containersDemo, engineInstalled, enginesDemo, enginesOf } from './containers'
+import { archivesDemo } from './archives'
 import { importsDemo } from './imports'
 import { hypervisorsDemo, hypervisorsOf } from './hypervisors'
 import * as w from './world'
@@ -272,6 +273,8 @@ function addNetwork(spec?: { name?: string; mode?: string; subnet?: string; brid
 const setup = {
   features: {
     offsite: { title: 'Off-site copies (restic)', installed: true },
+    borg: { title: 'Off-site copies (BorgBackup)', installed: true },
+    rclone: { title: 'Off-site copies (rclone)', installed: true },
     physnet: { title: 'BGP / EVPN routing (FRR)', installed: true },
     baremetal: { title: 'Network installs (dnsmasq + iPXE)', installed: false },
     ceph: { title: 'Ceph (cephadm + podman)', installed: true },
@@ -1638,6 +1641,20 @@ export function handle(method: string, url: URL, body: any): Reply {
     if (a.text !== undefined) return { status: a.status, body: a.text, type: 'text/plain; charset=utf-8' }
     return a.json === undefined ? none() : json(a.json, a.status)
   }
+  const arch = archivesDemo(
+    method, '/' + parts.join('/'), q, body,
+    {
+      host: host.id, networks: w.networks.map((n) => `network:${n.name}`), machines: w.machines.filter((x) => x.host === host.id).map((x) => x.name),
+      pools: w.pools.map((p) => ({ name: p.name, availableBytes: p.availableBytes, files: p.type === 'dir' || p.type === 'netfs' })),
+      archives: [{ pool: w.pools[0].name, volume: 'wiki-20261201-090000.vm.tar.zst', sizeBytes: 3.8 * 2 ** 30 }],
+    },
+    (uuid) => w.machines.find((x) => x.uuid === uuid)?.name,
+  )
+  if (arch) {
+    const { job: j, machine: m } = arch
+    if (j) return json(job(j.kind, j.title, 5000, () => (m ? addMachine(host.id, m).uuid : j.result)), arch.status)
+    return arch.json === undefined ? none() : json(arch.json, arch.status)
+  }
   if (parts[0] === 'imports' && method === 'POST') {
     const a = importsDemo(parts[1], body)
     if (!a.machine) return json(a.json, a.status)
@@ -1682,6 +1699,7 @@ export function handle(method: string, url: URL, body: any): Reply {
       return json({ users: ['onur', 'deniz'] })
     case 'GET /api/v1/tokens':
       return json({
+        fingerprint: '3fa91d5c0b7e42d6a8840f1b6cc2e57d914ab03f68de7715c2094be1a6f3d870',
         tokens: [
           { id: 'tok-1', name: 'ci-bot', owner: 'onur', role: 'operator', created: ago(30 * 86400e3), expires: new Date(Date.now() + 60 * 86400e3).toISOString(), lastUsed: ago(6 * 3600e3) },
           { id: 'tok-2', name: 'terraform', owner: 'onur', role: 'admin', created: ago(12 * 86400e3), lastUsed: ago(2 * 86400e3) },
@@ -2044,10 +2062,10 @@ export function handle(method: string, url: URL, body: any): Reply {
       settings.backupDir = body.backupDir
       return json({ backupDir: settings.backupDir })
     case 'GET /api/v1/offsite':
-      return json({ config: settings.offsite, status: { restic: 'restic 0.18.1', configured: !!settings.offsite.repository } })
+      return json({ config: settings.offsite, status: { tool: settings.offsite.tool ?? 'restic', version: `${settings.offsite.tool ?? 'restic'} 0.18.1`, configured: !!settings.offsite.repository, key: settings.offsite.tool === 'pbs' } })
     case 'PUT /api/v1/offsite':
       settings.offsite = { ...settings.offsite, ...body }
-      return json({ config: settings.offsite, status: { restic: 'restic 0.18.1', configured: !!settings.offsite.repository } })
+      return json({ config: settings.offsite, status: { tool: settings.offsite.tool ?? 'restic', version: `${settings.offsite.tool ?? 'restic'} 0.18.1`, configured: !!settings.offsite.repository, key: settings.offsite.tool === 'pbs' } })
     case 'GET /api/v1/offsite/snapshots':
       return json({
         snapshots: w.backups.slice(0, 4).map((b, i) => ({ id: `${i}a1f9c2e7d4b3`.padEnd(64, '0'), shortId: `${i}a1f9c2e`, time: b.created, host: 'hv-01', machine: b.domain, domainUuid: b.domainUuid, backup: b.id, path: `/var/lib/virtomir/backups/${b.id}`, sizeBytes: b.sizeBytes * 0.6 })),

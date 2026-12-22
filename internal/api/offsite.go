@@ -6,16 +6,18 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/onurbaydas/virtomir/internal/activity"
 	"github.com/onurbaydas/virtomir/internal/offsite"
 	"github.com/onurbaydas/virtomir/internal/virt"
 )
 
-// Off-site copies of backups with restic (ADR-0043). Reading the list is for viewers like
+// Off-site copies of backups with restic, Borg, Kopia, a Proxmox Backup Server or rclone (ADR-0043). Reading the list is for viewers like
 // the local backups; the configuration (credentials) and every change are for admins.
 func (s *Server) offsiteRoutes(mux *routeMux) {
 	mux.HandleFunc("GET /api/v1/offsite", s.getOffsite)
 	mux.HandleFunc("PUT /api/v1/offsite", s.putOffsite)
 	mux.HandleFunc("POST /api/v1/offsite/check", s.checkOffsite)
+	mux.HandleFunc("GET /api/v1/offsite/key", s.offsiteKey)
 	mux.HandleFunc("GET /api/v1/offsite/snapshots", s.offsiteSnapshots)
 	mux.HandleFunc("POST /api/v1/offsite/upload", s.offsiteUpload)
 	mux.HandleFunc("POST /api/v1/offsite/restore", s.offsiteRestore)
@@ -62,6 +64,24 @@ func (s *Server) putOffsite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"config": o.Config(), "status": o.Status(r.Context())})
+}
+
+// offsiteKey downloads the encryption key of the Proxmox Backup Server copies.
+func (s *Server) offsiteKey(w http.ResponseWriter, r *http.Request) {
+	o, ok := s.offsiteStore(w)
+	if !ok {
+		return
+	}
+	key, err := o.Key()
+	if err != nil {
+		s.offsiteError(w, err)
+		return
+	}
+	s.record(activity.Entry{User: identity(r).Name, Token: identity(r).Token, Remote: r.RemoteAddr, Method: r.Method, Path: r.URL.Path, Status: http.StatusOK, Detail: "encryption key downloaded"})
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Disposition", `attachment; filename="virtomir-pbs-key.json"`)
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(key)
 }
 
 func (s *Server) checkOffsite(w http.ResponseWriter, r *http.Request) {

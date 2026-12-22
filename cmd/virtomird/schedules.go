@@ -66,6 +66,10 @@ func (r scheduleRunner) PruneBackups(dir, uuid string, keep func([]time.Time) []
 	return r.c.PruneBackups(virt.BackupDir(dir), uuid, keep)
 }
 
+func (r scheduleRunner) TestBackup(ctx context.Context, dir, uuid string, report func(string)) (string, error) {
+	return r.c.TestBackup(ctx, virt.BackupDir(dir), uuid, report)
+}
+
 func (r scheduleRunner) MachineExists(uuid string) (bool, error) {
 	doms, err := r.c.ListDomains()
 	if err != nil {

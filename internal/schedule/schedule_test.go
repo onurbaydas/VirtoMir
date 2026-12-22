@@ -21,6 +21,10 @@ type fakeRunner struct {
 	gone      map[string]bool // machines deleted behind the scheduler's back
 }
 
+func (f *fakeRunner) TestBackup(context.Context, string, string, func(string)) (string, error) {
+	return "restored", nil
+}
+
 func (f *fakeRunner) MachineExists(uuid string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

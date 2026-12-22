@@ -212,6 +212,8 @@ export class ApiError extends Error {
     readonly status: number,
     /** Machine-readable reason when the server gives one, e.g. "changed" (edited elsewhere). */
     readonly code = '',
+    /** The rest of the answer, e.g. the fingerprint of an unknown certificate. */
+    readonly body: Record<string, unknown> = {},
   ) {
     super(message)
   }
@@ -288,21 +290,23 @@ async function send(method: string, path: string, opts: SendOpts = {}): Promise<
   if (!res.ok) {
     let msg = res.statusText
     let code = ''
+    let rest: Record<string, unknown> = {}
     try {
       const b = await res.json()
+      rest = b
       msg = b.error ?? msg
       code = typeof b.code === 'string' ? b.code : ''
     } catch {
       /* non-JSON error body */
     }
     if (res.status === 401 && !path.startsWith('/api/v1/auth/')) onUnauthorized()
-    throw new ApiError(msg, res.status, code)
+    throw new ApiError(msg, res.status, code, rest)
   }
   return res
 }
 
 /** Uploads a file with progress (fetch cannot report upload progress). */
-function sendFile<T>(url: string, file: File, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<T> {
+export function sendFile<T>(url: string, file: Blob, onProgress: (fraction: number) => void, signal?: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', url)
@@ -427,7 +431,16 @@ export interface AlertConfig {
 }
 
 /** Off-site target (ADR-0043); secrets come back as OFFSITE_SECRET. */
+export type OffsiteTool = 'restic' | 'borg' | 'kopia' | 'pbs' | 'rclone'
+export interface OffsiteStatus {
+  tool: OffsiteTool
+  /** Missing when the tool is not installed. */
+  version?: string
+  configured: boolean
+  key?: boolean
+}
 export interface OffsiteConfig {
+  tool?: OffsiteTool
   repository: string
   password?: string
   env?: Record<string, string>
@@ -438,6 +451,10 @@ export interface OffsiteConfig {
   keepMonthly?: number
   keepYearly?: number
   immutabilityDays?: number
+  governance?: boolean
+  appendOnly?: boolean
+  fingerprint?: string
+  namespace?: string
   limitUploadKiB?: number
 }
 export const OFFSITE_SECRET = '••••••••'
@@ -452,6 +469,8 @@ export interface OffsiteSnapshot {
   backup: string
   path: string
   sizeBytes?: number
+  lockedUntil?: string
+  verified?: string
 }
 
 export interface BackupInfo {
@@ -480,7 +499,7 @@ export interface BackupInfo {
 
 export interface ScheduleInfo {
   id: string
-  kind: 'snapshot' | 'backup'
+  kind: 'snapshot' | 'backup' | 'restore-test'
   domain: string
   enabled: boolean
   every: 'hours' | 'daily' | 'weekly'
@@ -901,7 +920,7 @@ export interface FileEntry {
 }
 
 /** Network or SAN storage VirtoMir found by itself. */
-export type SetupFeature = 'offsite' | 'physnet' | 'baremetal' | 'ceph' | 'docker' | 'podman'
+export type SetupFeature = 'offsite' | 'borg' | 'rclone' | 'physnet' | 'baremetal' | 'ceph' | 'docker' | 'podman'
 
 export interface HostSetupState {
   features: Record<SetupFeature, { title: string; installed: boolean }>
@@ -1709,6 +1728,8 @@ export const api = {
   twoFactorUsers: async () => list((await request<{ users?: string[] | null }>('GET', '/api/v1/twofactor/users')).users),
   twoFactorReset: (user: string) => request<void>('DELETE', `/api/v1/twofactor/users/${enc(user)}`),
 
+  /** SHA-256 of this VirtoMir's certificate, for whoever connects to it from elsewhere. */
+  certificate: async () => (await request<{ fingerprint?: string }>('GET', '/api/v1/tokens')).fingerprint ?? '',
   tokens: async (all = false) => list((await request<{ tokens?: ApiToken[] | null }>('GET', `/api/v1/tokens${all ? '?all=true' : ''}`)).tokens),
   createToken: (name: string, role: Role, ttlDays: number) =>
     request<{ token: ApiToken; secret: string }>('POST', '/api/v1/tokens', { name, role, ttlDays }),
@@ -1752,10 +1773,11 @@ export const api = {
     request<Job>('POST', at(host, '/api/v1/backups/restore'), { id, name, pool, ...(force ? { force } : {}) }),
   verifyBackup: (id: string, host?: string) => request<Job>('POST', at(host, '/api/v1/backups/verify'), { id }),
   backupSettings: () => request<{ backupDir: string }>('GET', '/api/v1/backups/settings'),
-  offsite: (host?: string) => request<{ config: OffsiteConfig; status: { restic?: string; configured: boolean } }>('GET', at(host, '/api/v1/offsite')),
+  offsite: (host?: string) => request<{ config: OffsiteConfig; status: OffsiteStatus }>('GET', at(host, '/api/v1/offsite')),
   saveOffsite: (c: OffsiteConfig, host?: string) =>
-    request<{ config: OffsiteConfig; status: { restic?: string; configured: boolean } }>('PUT', at(host, '/api/v1/offsite'), c),
+    request<{ config: OffsiteConfig; status: OffsiteStatus }>('PUT', at(host, '/api/v1/offsite'), c),
   checkOffsite: (init: boolean, host?: string) => request<{ message: string }>('POST', at(host, '/api/v1/offsite/check'), { init }),
+  offsiteKeyURL: () => scoped('/api/v1/offsite/key'),
   offsiteSnapshots: async (host?: string) => list((await request<{ snapshots?: OffsiteSnapshot[] | null }>('GET', at(host, '/api/v1/offsite/snapshots'))).snapshots),
   offsiteUpload: (backup: string, host?: string) => request<Job>('POST', at(host, '/api/v1/offsite/upload'), { backup }),
   offsiteRestore: (snapshot: string, host?: string) => request<Job>('POST', at(host, '/api/v1/offsite/restore'), { snapshot }),

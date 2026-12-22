@@ -17,6 +17,8 @@
   import ConfirmButton from '../components/ConfirmButton.svelte'
 
   let tokens = $state<ApiToken[] | null>(null)
+  let certificate = $state('')
+  $effect(() => void api.certificate().then((c) => (certificate = c), () => {}))
   let error = $state('')
   let showAll = $state(false)
 
@@ -118,6 +120,7 @@
       <p class="hint">
         {tt('For scripts, CI and tools: send')} <span class="mono">Authorization: Bearer &lt;token&gt;</span>{tt('. A token never has more rights than you, and loses them when you do.')}
       </p>
+        {#if certificate}<p class="lead">{tt('This VirtoMir’s certificate (SHA-256):')} <span class="mono cert">{certificate}</span></p>{/if}
     </div>
     <div class="head-tools">
       {#if session.can('admin')}
@@ -218,6 +221,9 @@
 </Dialog>
 
 <style>
+  .cert {
+    overflow-wrap: anywhere;
+  }
   .lead,
   .hint {
     margin: 0;

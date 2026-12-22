@@ -1,14 +1,14 @@
 <script lang="ts">
   import InstallFeature from './InstallFeature.svelte'
   import { t } from '../i18n.svelte'
-  // Off-site copies of backups with restic (ADR-0043): one encrypted, deduplicated repository
-  // on S3 (or anything S3-compatible), B2, Azure, Google Cloud Storage, SFTP, a REST server or a
-  // directory. Scheduled backups can be copied right after they are made.
+  // Off-site copies of backups (ADR-0043): with restic, BorgBackup or Kopia, to a Proxmox
+  // Backup Server, or with rclone as plain files. Scheduled backups can be copied right after
+  // they are made.
   import CloudUpload from '@lucide/svelte/icons/cloud-upload'
   import CloudDownload from '@lucide/svelte/icons/cloud-download'
   import Plus from '@lucide/svelte/icons/plus'
   import X from '@lucide/svelte/icons/x'
-  import { api, errorText, OFFSITE_SECRET, type OffsiteConfig, type OffsiteSnapshot } from '../api'
+  import { api, errorText, OFFSITE_SECRET, type OffsiteConfig, type OffsiteSnapshot, type OffsiteStatus, type OffsiteTool, type SetupFeature } from '../api'
   import { formatBytes } from '../format'
   import { track } from '../jobs'
   import { session } from '../session.svelte'
@@ -18,8 +18,10 @@
 
   let admin = $derived(session.can('admin'))
   let cfg = $state<OffsiteConfig | null>(null)
-  let restic = $state<string | undefined>(undefined)
-  let configured = $state(false)
+  let status = $state<OffsiteStatus | null>(null)
+  let configured = $derived(!!status?.configured)
+  let ready = $derived(configured && !!status?.version)
+  let tool = $derived<OffsiteTool>(cfg?.tool || 'restic')
   let error = $state('')
   let snaps = $state<OffsiteSnapshot[] | null>(null)
   let snapErr = $state('')
@@ -32,12 +34,11 @@
     try {
       const r = await api.offsite()
       cfg = r.config
-      restic = r.status.restic
-      configured = r.status.configured
+      status = r.status
       env = Object.entries(r.config.env ?? {}).map(([k, v]) => ({ k, v }))
       error = ''
-      onready?.(configured && !!restic)
-      if (configured && restic) void loadSnaps()
+      onready?.(ready)
+      if (ready) void loadSnaps()
     } catch (e) {
       error = errorText(e)
       onready?.(false)
@@ -65,15 +66,33 @@
   }
   let scheme = $derived(cfg?.repository.match(/^([a-z0-9]+):/)?.[1] ?? '')
   $effect(() => {
-    for (const k of CREDS[scheme] ?? []) if (!env.some((e) => e.k === k)) env.push({ k, v: '' })
+    if (tool === 'restic' || tool === 'kopia') for (const k of CREDS[scheme] ?? []) if (!env.some((e) => e.k === k)) env.push({ k, v: '' })
   })
-  const EXAMPLES = [
-    ['S3 / MinIO / Wasabi', 's3:https://s3.eu-central-1.amazonaws.com/my-bucket/virtomir'],
-    ['Backblaze B2', 'b2:my-bucket:virtomir'],
-    ['SFTP', 'sftp:backup@nas.lan:/srv/restic/virtomir'],
-    ['REST server', 'rest:https://backup.lan:8000/virtomir'],
-    ['Disk', '/mnt/usb/restic'],
+  const S3 = ['S3 / MinIO / Wasabi', 's3:https://s3.eu-central-1.amazonaws.com/my-bucket/virtomir']
+  const EXAMPLES: Record<OffsiteTool, string[][]> = {
+    restic: [S3, ['Backblaze B2', 'b2:my-bucket:virtomir'], ['SFTP', 'sftp:backup@nas.lan:/srv/restic/virtomir'], ['REST server', 'rest:https://backup.lan:8000/virtomir'], ['Disk', '/mnt/usb/restic']],
+    borg: [['Hetzner Storage Box', 'ssh://u123456@u123456.your-storagebox.de:23/./virtomir'], ['BorgBase', 'ssh://abcd1234@abcd1234.repo.borgbase.com/./repo'], ['SSH', 'backup@nas.lan:/srv/borg/virtomir'], ['Disk', '/mnt/usb/borg']],
+    kopia: [S3, ['Backblaze B2', 'b2:my-bucket:virtomir'], ['SFTP', 'sftp:backup@nas.lan:/srv/kopia/virtomir'], ['Disk', '/mnt/usb/kopia']],
+    pbs: [['Proxmox Backup Server', 'backup@pbs!virtomir@pbs.lan:store1']],
+    rclone: [['Google Drive', 'gdrive:virtomir'], ['OneDrive', 'onedrive:virtomir'], ['Dropbox', 'dropbox:virtomir']],
+  }
+  const TOOLS: { id: OffsiteTool; name: string; what: string }[] = [
+    { id: 'restic', name: 'restic', what: t('Encrypted and deduplicated, to nearly any storage. A good first choice.') },
+    { id: 'borg', name: 'BorgBackup', what: t('Encrypted and deduplicated, over SSH to a server or storage box with Borg.') },
+    { id: 'kopia', name: 'Kopia', what: t('Encrypted and deduplicated, to S3, B2, SFTP or a disk.') },
+    { id: 'pbs', name: 'Proxmox Backup Server', what: t('Deduplicated on your backup server; encrypted with a key made on this host.') },
+    { id: 'rclone', name: 'rclone', what: t('Plain files on Google Drive, OneDrive, Dropbox and 70 others. Not encrypted, unless the remote is of type crypt.') },
   ]
+  // What VirtoMir can install itself; Kopia and Proxmox have package sources of their own.
+  const FEATURE: Partial<Record<OffsiteTool, SetupFeature>> = { restic: 'offsite', borg: 'borg', rclone: 'rclone' }
+  const DOCS: Partial<Record<OffsiteTool, string>> = { kopia: 'https://kopia.io/docs/installation/', pbs: 'https://pbs.proxmox.com/docs/installation.html#client-installation' }
+  let lockable = $derived((tool === 'restic' || tool === 'kopia') && scheme === 's3')
+  function pick(id: OffsiteTool) {
+    if (!cfg || tool === id) return
+    // Another tool has another repository and password.
+    Object.assign(cfg, { tool: id, repository: '', password: '', immutabilityDays: 0 })
+    env = []
+  }
 
   let busy = $state('')
   async function save(e?: SubmitEvent) {
@@ -84,13 +103,12 @@
       const body: OffsiteConfig = { ...$state.snapshot(cfg), env: Object.fromEntries(env.filter((x) => x.k.trim()).map((x) => [x.k.trim(), x.v])) }
       const r = await api.saveOffsite(body)
       cfg = r.config
-      configured = r.status.configured
-      restic = r.status.restic
+      status = r.status
       env = Object.entries(r.config.env ?? {}).map(([k, v]) => ({ k, v }))
       toasts.push({ kind: 'info', title: t('Off-site settings saved') })
       editing = false
-      onready?.(configured && !!restic)
-      if (configured && restic) void loadSnaps()
+      onready?.(ready)
+      if (ready) void loadSnaps()
     } catch (err) {
       toasts.push({ kind: 'error', title: t('Not saved'), detail: errorText(err) })
     } finally {
@@ -133,13 +151,19 @@
   {#if error}
     <div class="ui-error-box">{error}</div>
   {:else if cfg}
-    <InstallFeature feature="offsite" installedHere={!!restic} missing={t('restic is not installed on this host; it copies the backups off-site.')} oninstalled={load} />
+    {@const saved = status?.tool ?? 'restic'}
+    {#if FEATURE[saved]}
+      <InstallFeature feature={FEATURE[saved]!} installedHere={!!status?.version} missing={t('{tool} is not installed on this host; it copies the backups off-site.', { tool: saved })} oninstalled={load} />
+    {:else if !status?.version}
+      <div class="ui-error-box">{t('{tool} is not installed on this host, and this distribution does not have it.', { tool: saved })} <a href={DOCS[saved]} target="_blank" rel="noreferrer">{t('How to install it')}</a></div>
+    {/if}
     {#if !editing}
       {#if configured}
         <p class="muted">
           {t('To')} <span class="mono">{cfg.repository}</span>{t('{v}{v2}. Encrypted with the repository password — without it the copies cannot be read.', { v: cfg.afterScheduled ? ' · every scheduled backup is copied' : ' · copies on request', v2: cfg.keepLast || cfg.keepDaily || cfg.keepWeekly || cfg.keepMonthly || cfg.keepYearly
             ? ` · keeps ${[cfg.keepLast && `last ${cfg.keepLast}`, cfg.keepDaily && `${cfg.keepDaily} daily`, cfg.keepWeekly && `${cfg.keepWeekly} weekly`, cfg.keepMonthly && `${cfg.keepMonthly} monthly`, cfg.keepYearly && `${cfg.keepYearly} yearly`].filter(Boolean).join(', ')} per machine`
-            : ' · keeps everything' })}{cfg.immutabilityDays ? ` · WORM locked for ${cfg.immutabilityDays} days` : ''}
+            : ' · keeps everything' })}
+          {#if cfg.immutabilityDays}{t('Nobody can delete a copy for {n} days.', { n: cfg.immutabilityDays })}{/if}
         </p>
       {:else}
         <p class="muted">{t('Not set up. A backup next to the machine does not survive a fire or a stolen server: copy backups to S3, B2, SFTP or a disk elsewhere.')}</p>
@@ -147,18 +171,36 @@
     {:else}
       <form class="form" onsubmit={save}>
         <label class="ui-field">
-          <span class="label">{t('Repository')}</span>
-          <input class="ui-input mono" bind:value={cfg.repository} placeholder={t('s3:https://s3.example.com/bucket/virtomir')} required />
-          <span class="hint">
-            {#each EXAMPLES as [l, v] (l)}<button type="button" class="ex" onclick={() => cfg && (cfg.repository = v)}>{l}</button>{/each}
-          </span>
+          <span class="label">{t('Copy with')}</span>
+          <select class="ui-input" value={tool} onchange={(e) => pick(e.currentTarget.value as OffsiteTool)}>{#each TOOLS as x (x.id)}<option value={x.id}>{x.name}</option>{/each}</select>
+          <span class="hint">{TOOLS.find((x) => x.id === tool)?.what}</span>
         </label>
         <label class="ui-field">
-          <span class="label">{t('Repository password')}</span>
-          <input class="ui-input mono" type="password" bind:value={cfg.password} autocomplete="new-password" required />
-          <span class="hint">{t('Encrypts every copy. Keep it somewhere else too — without it nothing can be restored.')}</span>
+          <span class="label">{t('Repository')}</span>
+          <input class="ui-input mono" bind:value={cfg.repository} placeholder={EXAMPLES[tool][0][1]} required />
+          <span class="hint">
+            {#each EXAMPLES[tool] as [l, v] (l)}<button type="button" class="ex" onclick={() => cfg && (cfg.repository = v)}>{l}</button>{/each}
+          </span>
         </label>
-        <fieldset class="env">
+        {#if tool === 'pbs'}
+          <label class="ui-field">
+            <span class="label">{t('Token secret')}</span>
+            <input class="ui-input mono" type="password" bind:value={cfg.password} autocomplete="new-password" required />
+            <span class="hint">{t('Of an API token with the role DatastoreBackup on the datastore; DatastorePowerUser when the retention below should apply.')}</span>
+          </label>
+          <div class="two">
+            <label class="ui-field"><span class="label">{t('Fingerprint')} <span class="muted">{t('(optional)')}</span></span><input class="ui-input mono" bind:value={cfg.fingerprint} placeholder="64:d3:…" /></label>
+            <label class="ui-field"><span class="label">{t('Namespace')} <span class="muted">{t('(optional)')}</span></span><input class="ui-input mono" bind:value={cfg.namespace} placeholder="virtomir" /></label>
+          </div>
+        {:else if tool !== 'rclone'}
+          <label class="ui-field">
+            <span class="label">{t('Repository password')}</span>
+            <input class="ui-input mono" type="password" bind:value={cfg.password} autocomplete="new-password" required />
+            <span class="hint">{t('Encrypts every copy. Keep it somewhere else too — without it nothing can be restored.')}</span>
+          </label>
+        {/if}
+        {#if tool === 'borg'}<span class="hint">{t('This host’s root signs in with its SSH key; the server has to know that key and this host the server.')}</span>{/if}
+        {#if tool !== 'pbs' && tool !== 'borg'}<fieldset class="env">
           <legend class="label">{t('Credentials')} <span class="muted">{t('(stay on this host)')}</span></legend>
           {#each env as row, i (i)}
             <div class="env-row">
@@ -168,7 +210,7 @@
             </div>
           {/each}
           <button type="button" class="ui-btn sm ghost add" onclick={() => env.push({ k: '', v: '' })}><Plus size={13} /> {t('Variable')}</button>
-        </fieldset>
+        </fieldset>{/if}
         <label class="check"><input type="checkbox" bind:checked={cfg.afterScheduled} /> {t('Copy every scheduled backup off-site right after it is made')}</label>
         <div class="keep">
           <span class="label">{t('Keep per machine (GFS)')}</span>
@@ -180,25 +222,35 @@
           <span class="hint">{t('All 0: keep every copy.')}</span>
         </div>
         <div class="two">
-          <label class="ui-field narrow">
-            <span class="label">{t('Immutability (days)')} <span class="muted">{t('WORM object lock')}</span></span>
-            <input class="ui-input mono" type="number" min="0" bind:value={cfg.immutabilityDays} placeholder="0" />
-          </label>
+          {#if lockable}
+            <label class="ui-field narrow">
+              <span class="label">{t('Lock copies')} <span class="muted">{t('days, 0 = no')}</span></span>
+              <input class="ui-input mono" type="number" min="0" max="3650" bind:value={cfg.immutabilityDays} placeholder="0" />
+            </label>
+          {/if}
           <label class="ui-field narrow">
             <span class="label">{t('Upload limit')} <span class="muted">{t('KiB/s, 0 = none')}</span></span>
             <input class="ui-input mono" type="number" min="0" bind:value={cfg.limitUploadKiB} />
           </label>
         </div>
+        {#if lockable && cfg.immutabilityDays}
+          <span class="hint">{t('Nobody can delete or change a locked copy before its time, also not with the keys on this host. The bucket needs Object Lock, which is chosen when it is created.')}</span>
+          <label class="check"><input type="checkbox" bind:checked={cfg.governance} /> {t('People with a special permission may lift the lock (governance mode)')}</label>
+        {/if}
+        {#if tool === 'restic' || tool === 'borg'}
+          <label class="check"><input type="checkbox" bind:checked={cfg.appendOnly} /> {t('The repository is append-only: this host cannot delete copies, so the retention is applied on the server')}</label>
+        {/if}
         <div class="actions">
           <button class="ui-btn primary" disabled={!!busy}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
           <button type="button" class="ui-btn ghost" onclick={() => { editing = false; void load() }}>{t('Cancel')}</button>
         </div>
       </form>
     {/if}
-    {#if configured && admin && !editing && restic}
+    {#if ready && admin && !editing}
       <div class="actions">
         <button class="ui-btn sm" disabled={!!busy} onclick={() => check(false)}>{busy === 'check' ? 'Testing…' : t('Test connection')}</button>
         <button class="ui-btn sm ghost" disabled={!!busy} onclick={() => check(true)}>{busy === 'init' ? 'Creating…' : t('Create repository')}</button>
+        {#if status?.key}<a class="ui-btn sm" href={api.offsiteKeyURL()} download>{t('Download the encryption key')}</a>{/if}
       </div>
     {/if}
     {#if snapErr}
@@ -213,7 +265,7 @@
             <div class="snap">
               <span class="mono">{s.shortId}</span>
               <span>{when(s.time)}</span>
-              <span class="muted">{s.sizeBytes ? formatBytes(s.sizeBytes) : ''}{s.host ? ` · from ${s.host}` : ''}</span>
+              <span class="muted">{s.sizeBytes ? formatBytes(s.sizeBytes) : ''}{s.host ? ` · from ${s.host}` : ''}{#if s.lockedUntil} · {t('locked until {when}', { when: new Date(s.lockedUntil).toLocaleDateString() })}{/if}{#if s.verified === 'failed'} · <span class="bad">{t('the server found it damaged')}</span>{:else if s.verified === 'ok'} · {t('verified')}{/if}</span>
               {#if localIds.has(s.backup)}
                 <span class="muted small">{t('also here')}</span>
               {:else}
@@ -243,6 +295,8 @@
   .check { display: flex; gap: 8px; align-items: center; font-size: 13px; }
   .keep { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 13px; }
   .keep input { width: 64px; }
+  .two { display: flex; flex-wrap: wrap; gap: 12px; }
+  .bad { color: var(--danger); }
   .narrow { max-width: 220px; }
   .actions { display: flex; gap: 8px; margin: 8px 0; }
   .grp { margin-top: 10px; }

@@ -32,6 +32,9 @@
   import Gauge from '@lucide/svelte/icons/gauge'
   import ConfirmButton from '../components/ConfirmButton.svelte'
   import Dialog from '../components/Dialog.svelte'
+  import ArchiveDialogs, { type ArchiveDialog } from '../components/ArchiveDialogs.svelte'
+  import FileDown from '@lucide/svelte/icons/file-down'
+  import Send from '@lucide/svelte/icons/send'
   import ManageDialogs, { type ManageDialog } from '../components/ManageDialogs.svelte'
   import ChangesPanel from '../components/ChangesPanel.svelte'
   import MachineTimeline from '../components/MachineTimeline.svelte'
@@ -141,6 +144,7 @@
     if (!projects.loaded) void projects.load().catch(() => {})
   })
 
+  let archiveDlg = $state<ArchiveDialog>(null)
   let manageItems = $derived.by((): MenuItem[] => {
     if (!detail) return []
     const admin = session.why('admin') || undefined
@@ -152,6 +156,8 @@
       items.push({ label: t('Move to another host…'), icon: ArrowRightLeft, run: () => (dlg = 'move'), disabled: admin })
     if (detail.persistent)
       items.push(
+        { label: t('Export…'), icon: FileDown, run: () => (archiveDlg = 'export'), disabled: admin },
+        { label: t('Copy to another VirtoMir…'), icon: Send, run: () => (archiveDlg = 'copy'), disabled: admin },
         dom?.template
           ? { label: t('Turn into a normal machine'), icon: LayoutTemplate, run: () => void setTemplate(false), disabled: admin }
           : { label: t('Make template…'), icon: LayoutTemplate, run: () => (dlg = 'template'), disabled: admin },
@@ -683,6 +689,7 @@
     </div>
   {/if}
 
+  <ArchiveDialogs which={archiveDlg} {uuid} name={detail.name} {active} onclose={() => (archiveDlg = null)} />
   <ManageDialogs which={dlg} {detail} drive={mediaDrive} {active} onclose={() => (dlg = null)} onchange={load} />
 
   <Dialog open={projectDlg} title={t('Move to project')} width={440} onclose={() => (projectDlg = false)}>

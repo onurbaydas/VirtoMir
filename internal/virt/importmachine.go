@@ -290,13 +290,15 @@ func (c *Client) importVars(ctx context.Context, l *libvirt.Libvirt, d libvirt.D
 		return errors.New("libvirt did not say where it keeps them")
 	}
 	nv := x.OS.NVRam
-	if nv.Format != "" && nv.Format != "raw" || nv.TemplateFormat != "" && nv.TemplateFormat != "raw" {
+	format, templateFormat := orDefault(nv.Format, "raw"), orDefault(nv.TemplateFormat, "raw")
+	if format != "raw" && format != "qcow2" { // Fedora's firmware uses qcow2
 		return errors.New("this host's firmware keeps them in another format")
 	}
-	want, err := os.Stat(nv.Template)
+	info, err := checkedImage(ctx, nv.Template, templateFormat, false)
 	if err != nil {
 		return err
 	}
+	want := int64(info[0].VirtualSize)
 	src, err := vars.Fetch(ctx, tmp, func(string) {})
 	if err != nil {
 		return err
@@ -313,11 +315,23 @@ func (c *Client) importVars(ctx context.Context, l *libvirt.Libvirt, d libvirt.D
 		return err
 	}
 	// A store on block storage is rounded up; what is behind it is empty.
-	if size := int(want.Size()); len(data) > size && len(data) <= 8<<20 && len(bytes.Trim(data[size:], "\x00\xff")) == 0 {
+	if size := int(want); len(data) > size && len(data) <= 8<<20 && len(bytes.Trim(data[size:], "\x00\xff")) == 0 {
 		data = data[:size]
 	}
-	if int64(len(data)) != want.Size() || !bytes.Contains(data[:min(64, len(data))], []byte("_FVH")) {
-		return fmt.Errorf("they do not fit this host's firmware (%d bytes, it has %d)", len(data), want.Size())
+	if int64(len(data)) != want || !bytes.Contains(data[:min(64, len(data))], []byte("_FVH")) {
+		return fmt.Errorf("they do not fit this host's firmware (%d bytes, it has %d)", len(data), want)
+	}
+	if format == "qcow2" {
+		if _, err := os.Lstat(nv.NVRam); err == nil {
+			return errors.New("there are variables for this machine already")
+		}
+		if err := os.WriteFile(file, data, 0o600); err != nil {
+			return err
+		}
+		if out, err := exec.CommandContext(ctx, "qemu-img", convertArgs("raw", file, nv.NVRam, false)...).CombinedOutput(); err != nil {
+			return fmt.Errorf("%v: %s", err, bytes.TrimSpace(out))
+		}
+		return os.Chmod(nv.NVRam, 0o600)
 	}
 	f, err := os.OpenFile(nv.NVRam, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {

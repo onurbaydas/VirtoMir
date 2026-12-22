@@ -16,7 +16,8 @@ type fake struct {
 	reply func(args []string, onLine func(string)) ([]byte, error)
 }
 
-func (f *fake) exec(_ context.Context, env, args []string, onLine func(string)) ([]byte, error) {
+func (f *fake) exec(_ context.Context, c Cmd) ([]byte, error) {
+	env, args, onLine := c.Env, c.Args, c.OnLine
 	f.calls = append(f.calls, args)
 	f.envs = append(f.envs, env)
 	if f.reply != nil {

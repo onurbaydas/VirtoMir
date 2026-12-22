@@ -1,8 +1,8 @@
-// Package offsite copies backups to another place with restic (ADR-0043): encrypted,
-// deduplicated, to any restic repository — S3 and S3-compatible storage (MinIO, Wasabi,
-// Ceph RGW …), Backblaze B2, Azure, Google Cloud Storage, SFTP, a REST server or a
-// directory. A copy is a restic snapshot of one backup folder, tagged with the machine,
-// so it can be brought back into the backup location and restored the usual way.
+// Package offsite copies backups to another place (ADR-0043): with restic, BorgBackup or
+// Kopia (encrypted and deduplicated), to a Proxmox Backup Server, or with rclone as plain
+// files to anything rclone knows. A copy is one backup folder, labelled with its machine, so
+// it can be brought back into the backup location and restored the usual way. This file is
+// what they share; each tool has a file of its own.
 //
 // The repository password and the storage credentials stay on the host
 // (<state-dir>/offsite.json, 0600); the API only ever shows that they are set.
@@ -11,6 +11,7 @@ package offsite
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -57,6 +58,8 @@ const Secret = "••••••••"
 
 // Config is the off-site target.
 type Config struct {
+	// Tool makes the copies: restic (also ""), borg, kopia, pbs or rclone.
+	Tool string `json:"tool,omitempty"`
 	// Repository is a restic repository: s3:https://s3.example.com/bucket/virtomir,
 	// b2:bucket:virtomir, sftp:backup@host:/srv/restic, rest:https://host:8000/,
 	// azure:container:/path, gs:bucket:/path, or /mnt/usb/restic.
@@ -74,25 +77,57 @@ type Config struct {
 	KeepWeekly  int `json:"keepWeekly,omitempty"`
 	KeepMonthly int `json:"keepMonthly,omitempty"`
 	KeepYearly  int `json:"keepYearly,omitempty"`
-	// ImmutabilityDays sets minimum retention for immutable objects (e.g. S3 Object Lock).
+	// ImmutabilityDays locks what a copy needs on S3 storage with Object Lock: nobody can
+	// delete it for so many days, not even with this host's credentials.
 	ImmutabilityDays int `json:"immutabilityDays,omitempty"`
+	// Governance lets people with a special permission lift the lock; else nobody can.
+	Governance bool `json:"governance,omitempty"`
+	// AppendOnly: the repository refuses deletions from this host (a restic REST server or a
+	// Borg repository in append-only mode), so the retention is not applied from here.
+	AppendOnly bool `json:"appendOnly,omitempty"`
+	// Fingerprint is the certificate of a Proxmox Backup Server without a trusted one.
+	Fingerprint string `json:"fingerprint,omitempty"`
+	// Namespace is where on a Proxmox Backup Server the copies go.
+	Namespace string `json:"namespace,omitempty"`
 	// LimitUploadKiB caps the upload rate (KiB/s); 0 is unlimited.
 	LimitUploadKiB int `json:"limitUploadKiB,omitempty"`
 }
 
-func (c Config) Configured() bool { return c.Repository != "" && c.Password != "" }
+func (c Config) Configured() bool {
+	return c.Repository != "" && (c.Password != "" || c.Tool == "rclone")
+}
+
+func (c Config) keeps() bool {
+	return c.KeepLast+c.KeepDaily+c.KeepWeekly+c.KeepMonthly+c.KeepYearly > 0
+}
 
 var (
 	envKeyRE  = regexp.MustCompile(`^(AWS|B2|AZURE|GOOGLE|OS|ST|RCLONE|RESTIC)_[A-Z0-9_]+$`)
-	repoRE    = regexp.MustCompile(`^(s3|b2|sftp|rest|azure|gs|swift|rclone):\S+$|^/\S*$`)
 	backupRE  = regexp.MustCompile(`^[^/\\]+/[^/\\]+$`)
-	snapIDRE  = regexp.MustCompile(`^[0-9a-f]{8,64}$`)
 	uuidTagRE = regexp.MustCompile(`^[0-9a-fA-F-]{36}$`)
 )
 
 func (c Config) validate() error {
-	if c.Repository != "" && !repoRE.MatchString(c.Repository) {
-		return invalidf("The repository is a restic location like s3:https://s3.example.com/bucket/virtomir, b2:bucket:path, sftp:user@host:/path, rest:https://host:8000/ or an absolute path.")
+	e, ok := engines[c.Tool]
+	if !ok {
+		return invalidf("Copies are made with restic, borg, kopia, pbs or rclone.")
+	}
+	if c.Repository != "" && !e.repository.MatchString(c.Repository) {
+		return invalidf("%s", e.example)
+	}
+	if c.ImmutabilityDays > 0 && c.Repository != "" {
+		if _, _, _, err := s3Place(c); err != nil {
+			return err
+		}
+	}
+	if c.ImmutabilityDays > 3650 {
+		return invalidf("A lock of more than ten years cannot be taken back; 3650 days is the most VirtoMir sets.")
+	}
+	if c.Namespace != "" && !namespaceRE.MatchString(c.Namespace) {
+		return invalidf("A namespace is made of letters, digits, _ - and /, like site-a/kvm.")
+	}
+	if c.Fingerprint != "" && !fingerprintRE.MatchString(c.Fingerprint) {
+		return invalidf("The fingerprint is the SHA-256 one from the server's dashboard: 32 pairs of hex digits.")
 	}
 	for k := range c.Env {
 		if !envKeyRE.MatchString(k) || strings.HasSuffix(k, "_COMMAND") || k == "RESTIC_REPOSITORY" || k == "RESTIC_PASSWORD" || k == "RESTIC_PASSWORD_FILE" {
@@ -107,10 +142,67 @@ func (c Config) validate() error {
 	return nil
 }
 
-// Exec runs restic with the given environment; lines of stdout go to onLine as they come.
-type Exec func(ctx context.Context, env []string, args []string, onLine func(string)) (stdout []byte, err error)
+// Cmd is one run of a tool; lines of its output go to OnLine as they come.
+type Cmd struct {
+	Prog   string
+	Args   []string
+	Env    []string
+	Dir    string
+	OnLine func(string)
+}
 
-// Store holds the configuration and talks to restic.
+// Exec runs a tool and returns its standard output.
+type Exec func(ctx context.Context, c Cmd) ([]byte, error)
+
+// engine is what one tool does.
+type engine struct {
+	prog       string
+	repository *regexp.Regexp
+	example    string // what a repository looks like, as an error message
+	snapshotID *regexp.Regexp
+	check      func(ctx context.Context, s *Store, init bool) (string, error)
+	list       func(ctx context.Context, s *Store) ([]Snapshot, error)
+	// upload copies the folder and returns the copy's ID.
+	upload func(ctx context.Context, s *Store, u upload) (string, error)
+	// forget removes a machine's copies the retention does not keep.
+	forget  func(ctx context.Context, s *Store, domainUUID string) error
+	restore func(ctx context.Context, s *Store, sn Snapshot, target string) error
+}
+
+var engines map[string]engine
+
+func init() { // the engines' functions look the table up themselves
+	engines = map[string]engine{"": resticEngine, "restic": resticEngine, "borg": borgEngine, "kopia": kopiaEngine, "pbs": pbsEngine, "rclone": rcloneEngine}
+}
+
+// label says whose copy it is; Borg, Kopia and Proxmox Backup Server keep it as a comment.
+type label struct {
+	UUID   string `json:"machine"`
+	Name   string `json:"name"`
+	Backup string `json:"backup"`
+	Host   string `json:"host"`
+	Size   uint64 `json:"size,omitempty"`
+}
+
+type upload struct {
+	path   string
+	label  label
+	when   time.Time
+	report func(string)
+}
+
+func (l label) String() string {
+	b, _ := json.Marshal(l)
+	return string(b)
+}
+
+func labelOf(comment string) (label, bool) {
+	var l label
+	err := json.Unmarshal([]byte(comment), &l)
+	return l, err == nil && l.UUID != "" && l.Backup != ""
+}
+
+// Store holds the configuration and runs the tools.
 type Store struct {
 	path     string
 	cacheDir string
@@ -120,13 +212,13 @@ type Store struct {
 
 	mu  sync.Mutex
 	cfg Config
-	// one restic at a time: the repository is locked anyway, and uploads compete for the link
+	// one tool at a time: the repository is locked anyway, and uploads compete for the link
 	busy sync.Mutex
 }
 
 // Open loads <path>. host names this host in the snapshots.
 func Open(path, cacheDir, host string) (*Store, error) {
-	s := &Store{path: path, cacheDir: cacheDir, host: host, exec: execRestic, look: exec.LookPath}
+	s := &Store{path: path, cacheDir: cacheDir, host: host, exec: execTool, look: exec.LookPath}
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
@@ -219,64 +311,70 @@ func (s *Store) AfterScheduled() bool {
 	return c.Configured() && c.AfterScheduled
 }
 
-// Status is restic's presence and the state of the repository.
+// Status is the tool's presence and the state of the repository.
 type Status struct {
-	Restic     string `json:"restic,omitempty"` // version, "" if not installed
+	Tool       string `json:"tool"`
+	Version    string `json:"version,omitempty"` // "" if not installed
 	Configured bool   `json:"configured"`
+	// Key: there is an encryption key on this host that should be kept elsewhere too.
+	Key bool `json:"key"`
 }
 
 func (s *Store) Status(ctx context.Context) Status {
-	st := Status{Configured: s.current().Configured()}
-	if _, err := s.look("restic"); err != nil {
+	c := s.current()
+	e := engines[c.Tool]
+	st := Status{Tool: cmp.Or(c.Tool, "restic"), Configured: c.Configured()}
+	if _, err := os.Stat(s.keyFile()); c.Tool == "pbs" && err == nil {
+		st.Key = true
+	}
+	if _, err := s.look(e.prog); err != nil {
 		return st
 	}
-	if out, err := s.exec(ctx, nil, []string{"version"}, nil); err == nil {
-		st.Restic = strings.TrimSpace(string(out))
+	arg := "version"
+	if e.prog == "borg" || e.prog == "kopia" {
+		arg = "--version"
+	}
+	st.Version = e.prog
+	if out, err := s.exec(ctx, Cmd{Prog: e.prog, Args: []string{arg}}); err == nil {
+		if v, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n"); v != "" {
+			st.Version = v
+		}
 	}
 	return st
 }
 
-func (s *Store) env(c Config) []string {
-	env := []string{"RESTIC_REPOSITORY=" + c.Repository, "RESTIC_PASSWORD=" + c.Password, "RESTIC_CACHE_DIR=" + s.cacheDir}
-	for _, k := range slices.Sorted(maps.Keys(c.Env)) {
-		env = append(env, k+"="+c.Env[k])
-	}
-	return env
-}
-
-func (s *Store) run(ctx context.Context, args []string, onLine func(string)) ([]byte, error) {
+// run starts the configured tool, one at a time.
+func (s *Store) run(ctx context.Context, cmd Cmd) ([]byte, error) {
 	c := s.current()
 	if !c.Configured() {
 		return nil, refusedf("Set up an off-site repository first (Backups → Off-site).")
 	}
-	if _, err := s.look("restic"); err != nil {
-		return nil, refusedf("restic is not installed on this host (e.g. apt install restic).")
+	cmd.Prog = engines[c.Tool].prog
+	if _, err := s.look(cmd.Prog); err != nil {
+		return nil, refusedf("%s is not installed on this host.", cmd.Prog)
+	}
+	for _, k := range slices.Sorted(maps.Keys(c.Env)) {
+		cmd.Env = append(cmd.Env, k+"="+c.Env[k])
 	}
 	s.busy.Lock()
 	defer s.busy.Unlock()
-	return s.exec(ctx, s.env(c), args, onLine)
+	return s.exec(ctx, cmd)
 }
 
 // Check opens the repository; with init, a missing repository is created.
 func (s *Store) Check(ctx context.Context, init bool) (string, error) {
-	_, err := s.run(ctx, []string{"cat", "config", "--no-lock"}, nil)
-	if err == nil {
-		return "The repository is reachable and the password is right.", nil
+	c := s.current()
+	if !c.Configured() {
+		return "", refusedf("Set up an off-site repository first (Backups → Off-site).")
 	}
-	missing := strings.Contains(err.Error(), "Is there a repository at the following location?") ||
-		strings.Contains(err.Error(), "repository does not exist") || strings.Contains(err.Error(), "unable to open config file")
-	switch {
-	case missing && init:
-		if _, err := s.run(ctx, []string{"init"}, nil); err != nil {
-			return "", err
+	msg, err := engines[c.Tool].check(ctx, s, init)
+	if err == nil && c.ImmutabilityDays > 0 {
+		var more string
+		if more, err = s.checkLock(ctx, c); err == nil {
+			msg += " " + more
 		}
-		return "A new, encrypted repository was created.", nil
-	case missing:
-		return "", refusedf("There is no restic repository there yet; create one with \"Create repository\".")
-	case strings.Contains(err.Error(), "wrong password"):
-		return "", refusedf("The repository exists, but the password does not open it.")
 	}
-	return "", err
+	return msg, err
 }
 
 // Snapshot is one off-site copy of a backup.
@@ -290,53 +388,29 @@ type Snapshot struct {
 	Backup     string    `json:"backup"`     // the backup's ID: <machine folder>/<timestamp>
 	Path       string    `json:"path"`       // where it was on the host
 	SizeBytes  uint64    `json:"sizeBytes,omitempty"`
-}
-
-type resticSnapshot struct {
-	ID       string    `json:"id"`
-	ShortID  string    `json:"short_id"`
-	Time     time.Time `json:"time"`
-	Hostname string    `json:"hostname"`
-	Paths    []string  `json:"paths"`
-	Tags     []string  `json:"tags"`
-	Summary  *struct {
-		TotalBytesProcessed uint64 `json:"total_bytes_processed"`
-	} `json:"summary"`
+	// LockedUntil: nobody can delete it before.
+	LockedUntil *time.Time `json:"lockedUntil,omitempty"`
+	// Verified is what a Proxmox Backup Server says of its last check: ok or failed.
+	Verified string `json:"verified,omitempty"`
 }
 
 // Snapshots lists the off-site copies, newest first.
 func (s *Store) Snapshots(ctx context.Context) ([]Snapshot, error) {
-	out, err := s.run(ctx, []string{"snapshots", "--json", "--no-lock", "--tag", "virtomir"}, nil)
+	c := s.current()
+	list, err := engines[c.Tool].list(ctx, s)
 	if err != nil {
 		return nil, err
 	}
-	var raw []resticSnapshot
-	if err := json.Unmarshal(out, &raw); err != nil {
-		return nil, fmt.Errorf("restic snapshots: %w", err)
-	}
-	list := make([]Snapshot, 0, len(raw))
-	for _, r := range raw {
-		sn := Snapshot{ID: r.ID, ShortID: r.ShortID, Time: r.Time, Host: r.Hostname}
-		if len(r.Paths) > 0 {
-			sn.Path = r.Paths[0]
+	locks := s.locks()
+	for i, sn := range list {
+		if t, ok := locks[lockKey(c, sn.ID)]; ok && t.After(time.Now()) {
+			list[i].LockedUntil = &t
 		}
-		if r.Summary != nil {
-			sn.SizeBytes = r.Summary.TotalBytesProcessed
-		}
-		for _, t := range r.Tags {
-			k, v, _ := strings.Cut(t, ":")
-			switch k {
-			case "machine":
-				sn.DomainUUID = v
-			case "name":
-				sn.Machine = v
-			case "backup":
-				sn.Backup = v
-			}
-		}
-		list = append(list, sn)
 	}
 	slices.SortFunc(list, func(a, b Snapshot) int { return b.Time.Compare(a.Time) })
+	if list == nil {
+		list = []Snapshot{}
+	}
 	return list, nil
 }
 
@@ -354,75 +428,88 @@ func (s *Store) Upload(ctx context.Context, dir, backupID, domainUUID, machine s
 		return "", invalidf("No such backup %q.", backupID)
 	}
 	c := s.current()
-	args := []string{"backup", "--json", "--host", s.host, "--tag", "virtomir", "--tag", "machine:" + domainUUID,
-		"--tag", "backup:" + backupID, "--tag", "name:" + tagSafe(machine)}
-	if c.LimitUploadKiB > 0 {
-		args = append(args, "--limit-upload", strconv.Itoa(c.LimitUploadKiB))
+	e := engines[c.Tool]
+	if report == nil {
+		report = func(string) {}
 	}
-	args = append(args, path)
-	snap := ""
-	last := -1
-	_, err := s.run(ctx, args, func(line string) {
-		var m struct {
-			Type       string  `json:"message_type"`
-			Percent    float64 `json:"percent_done"`
-			BytesDone  uint64  `json:"bytes_done"`
-			TotalBytes uint64  `json:"total_bytes"`
-			Snapshot   string  `json:"snapshot_id"`
-		}
-		if json.Unmarshal([]byte(line), &m) != nil {
-			return
-		}
-		switch m.Type {
-		case "status":
-			if p := int(m.Percent * 100); p != last && report != nil {
-				last = p
-				report(fmt.Sprintf("Copying off-site… %d%%", p))
-			}
-		case "summary":
-			snap = m.Snapshot
-		}
-	})
+	l := label{UUID: domainUUID, Name: machine, Backup: backupID, Host: s.host, Size: folderSize(path)}
+	report("Copying off-site…")
+	id, err := e.upload(ctx, s, upload{path: path, label: l, when: time.Now(), report: report})
 	if err != nil {
 		return "", err
 	}
-	if len(snap) > 8 {
-		snap = snap[:8]
+	short := id
+	if len(short) > 8 && e.prog != "proxmox-backup-client" {
+		short = short[:8]
 	}
-	if c.KeepLast+c.KeepDaily+c.KeepWeekly+c.KeepMonthly+c.KeepYearly > 0 {
-		if report != nil {
-			report("Applying the off-site retention…")
-		}
-		if err := s.Forget(ctx, domainUUID); err != nil {
-			return snap, fmt.Errorf("copied as %s, but the retention failed: %w", snap, err)
+	if c.ImmutabilityDays > 0 {
+		report("Locking the copy…")
+		if err := s.lock(ctx, c, id); err != nil {
+			return short, fmt.Errorf("copied as %s, but it is not locked: %w", short, err)
 		}
 	}
-	return snap, nil
+	if c.keeps() && !c.AppendOnly {
+		report("Applying the off-site retention…")
+		if err := e.forget(ctx, s, domainUUID); err != nil {
+			return short, fmt.Errorf("copied as %s, but the retention failed: %w", short, err)
+		}
+	}
+	return short, nil
 }
 
-// tagSafe: restic separates tags with commas.
-func tagSafe(s string) string { return strings.NewReplacer(",", "_", " ", "_").Replace(s) }
+func folderSize(dir string) (n uint64) {
+	_ = filepath.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			if i, err := d.Info(); err == nil {
+				n += uint64(i.Size())
+			}
+		}
+		return nil
+	})
+	return n
+}
 
-// Forget applies the retention to one machine's copies from this host and prunes.
-func (s *Store) Forget(ctx context.Context, domainUUID string) error {
-	c := s.current()
-	args := []string{"forget", "--tag", "virtomir,machine:" + domainUUID, "--host", s.host, "--group-by", "host", "--prune"}
-	for _, k := range []struct {
-		flag string
-		n    int
-	}{{"--keep-last", c.KeepLast}, {"--keep-daily", c.KeepDaily}, {"--keep-weekly", c.KeepWeekly}, {"--keep-monthly", c.KeepMonthly}, {"--keep-yearly", c.KeepYearly}} {
-		if k.n > 0 {
-			args = append(args, k.flag, strconv.Itoa(k.n))
+// beyond is which of one machine's copies a retention lets go, for the tools that do not
+// decide that themselves. The newest copy of each kept day, week, month or year stays.
+func (c Config) beyond(list []Snapshot) []Snapshot {
+	list = slices.Clone(list)
+	slices.SortFunc(list, func(a, b Snapshot) int { return b.Time.Compare(a.Time) })
+	keep := map[string]bool{}
+	for _, rule := range []struct {
+		n      int
+		period func(time.Time) string
+	}{
+		{c.KeepLast, nil},
+		{c.KeepDaily, func(t time.Time) string { return t.Format("2006-01-02") }},
+		{c.KeepWeekly, func(t time.Time) string { y, w := t.ISOWeek(); return fmt.Sprint(y, "-", w) }},
+		{c.KeepMonthly, func(t time.Time) string { return t.Format("2006-01") }},
+		{c.KeepYearly, func(t time.Time) string { return t.Format("2006") }},
+	} {
+		seen := map[string]bool{}
+		for i, sn := range list {
+			p := strconv.Itoa(i)
+			if rule.period != nil {
+				p = rule.period(sn.Time.Local())
+			}
+			if len(seen) < rule.n && !seen[p] {
+				seen[p], keep[sn.ID] = true, true
+			}
 		}
 	}
-	_, err := s.run(ctx, args, nil)
-	return err
+	return slices.DeleteFunc(list, func(sn Snapshot) bool { return keep[sn.ID] })
+}
+
+// ownCopies are the copies of one machine made by this host.
+func (s *Store) ownCopies(ctx context.Context, domainUUID string) ([]Snapshot, error) {
+	list, err := engines[s.current().Tool].list(ctx, s)
+	return slices.DeleteFunc(list, func(sn Snapshot) bool { return sn.DomainUUID != domainUUID || sn.Host != s.host }), err
 }
 
 // Restore brings a copy back into <dir> under its backup ID, so it appears among the
 // local backups (and can be restored as a machine from there).
 func (s *Store) Restore(ctx context.Context, dir, snapshotID string, report func(string)) (string, error) {
-	if !snapIDRE.MatchString(snapshotID) {
+	e := engines[s.current().Tool]
+	if !e.snapshotID.MatchString(snapshotID) {
 		return "", invalidf("Bad snapshot ID.")
 	}
 	list, err := s.Snapshots(ctx)
@@ -434,7 +521,7 @@ func (s *Store) Restore(ctx context.Context, dir, snapshotID string, report func
 		return "", invalidf("No off-site copy %s.", snapshotID)
 	}
 	sn := list[i]
-	if !backupRE.MatchString(sn.Backup) || strings.Contains(sn.Backup, "..") || sn.Path == "" {
+	if !backupRE.MatchString(sn.Backup) || strings.Contains(sn.Backup, "..") {
 		return "", refusedf("Copy %s was not made by VirtoMir.", sn.ShortID)
 	}
 	target := filepath.Join(dir, filepath.FromSlash(sn.Backup))
@@ -444,8 +531,7 @@ func (s *Store) Restore(ctx context.Context, dir, snapshotID string, report func
 	if report != nil {
 		report("Downloading " + sn.Backup + "…")
 	}
-	// <snapshot>:<path> restores the folder's contents straight into the target.
-	if _, err := s.run(ctx, []string{"restore", sn.ID + ":" + sn.Path, "--target", target}, nil); err != nil {
+	if err := e.restore(ctx, s, sn, target); err != nil {
 		_ = os.RemoveAll(target)
 		return "", err
 	}
@@ -456,10 +542,11 @@ func (s *Store) Restore(ctx context.Context, dir, snapshotID string, report func
 	return sn.Backup, nil
 }
 
-// execRestic runs the real restic binary.
-func execRestic(ctx context.Context, env []string, args []string, onLine func(string)) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "restic", args...)
-	cmd.Env = append(os.Environ(), env...)
+// execTool runs the real program.
+func execTool(ctx context.Context, c Cmd) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, c.Prog, c.Args...)
+	cmd.Env = append(os.Environ(), c.Env...)
+	cmd.Dir = c.Dir
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
@@ -473,8 +560,8 @@ func execRestic(ctx context.Context, env []string, args []string, onLine func(st
 	sc := bufio.NewScanner(io.TeeReader(stdout, &buf))
 	sc.Buffer(make([]byte, 64<<10), 16<<20)
 	for sc.Scan() {
-		if onLine != nil {
-			onLine(sc.Text())
+		if c.OnLine != nil {
+			c.OnLine(sc.Text())
 		}
 	}
 	if err := cmd.Wait(); err != nil {
@@ -482,7 +569,7 @@ func execRestic(ctx context.Context, env []string, args []string, onLine func(st
 		if i := strings.LastIndex(msg, "Fatal: "); i >= 0 {
 			msg = msg[i:]
 		}
-		return buf.Bytes(), fmt.Errorf("restic %s: %s", args[0], firstLine(msg, err.Error()))
+		return buf.Bytes(), fmt.Errorf("%s %s: %s", c.Prog, c.Args[0], firstLine(msg, err.Error()))
 	}
 	return buf.Bytes(), nil
 }

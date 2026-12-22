@@ -51,6 +51,9 @@ Machines (NAME can be HOST/NAME in a cluster)
   backup NAME                back it up now
   migrate NAME HOST [--pool POOL] [--force]
                              move it to another host, live while it runs
+  export NAME [FILE|-]       the whole machine as one file (--pool POOL: into a pool)
+  import FILE|- [--name NAME] [--pool POOL] [--network OLD=NEW]
+                             a machine from such a file
 
 Hosts
   host                       this host
@@ -168,7 +171,7 @@ func (a *app) run(ctx context.Context, args []string) error {
 	commands := map[string]func(context.Context, *Client, []string) error{
 		"list": a.list, "ls": a.list, "info": a.info, "create": a.create, "delete": a.delete,
 		"console": a.console, "exec": a.exec, "snapshot": a.snapshot, "backup": a.backup,
-		"migrate": a.migrate, "host": a.host, "cluster": a.cluster, "complete-names": a.names,
+		"migrate": a.migrate, "export": a.export, "import": a.importFile, "host": a.host, "cluster": a.cluster, "complete-names": a.names,
 	}
 	for verb, action := range map[string]string{"start": "start", "stop": "shutdown", "reboot": "reboot", "force-off": "force-off", "pause": "pause", "resume": "resume"} {
 		commands[verb] = func(ctx context.Context, c *Client, args []string) error { return a.power(ctx, c, action, args) }

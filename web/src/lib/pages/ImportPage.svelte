@@ -7,6 +7,7 @@
   import HardDrive from '@lucide/svelte/icons/hard-drive'
   import Server from '@lucide/svelte/icons/server'
   import { api, errorText, type Pool } from '../api'
+  import ArchiveImport from '../components/ArchiveImport.svelte'
   import { IMPORT_NAMES } from '../imports'
   import { activePools } from '../media'
   import { machineHref, router } from '../router.svelte'
@@ -84,6 +85,8 @@
 {#if poolErr}<div class="ui-error-box">{poolErr}</div>{/if}
 
 <div class="cards">
+  <ArchiveImport />
+
   <section class="ui-panel card">
     <h2><PackageOpen size={16} /> {t('OVA appliance')}</h2>
     <p class="hint">{t('An')} <span class="mono">.ova</span> {t('file exported from VMware, VirtualBox or a vendor. Its disks are converted to qcow2; processors, memory, firmware and the guest OS are taken over.')}</p>

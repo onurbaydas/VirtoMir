@@ -13,6 +13,8 @@ import (
 	"strings"
 
 	"github.com/digitalocean/go-libvirt"
+
+	"github.com/onurbaydas/virtomir/internal/archive"
 	"libvirt.org/go/libvirtxml"
 )
 
@@ -459,7 +461,7 @@ func (c *Client) UploadVolume(ctx context.Context, pool, name string, size int64
 		return Volume{}, err
 	}
 	br := bufio.NewReader(r)
-	if kind := peekCompression(br); kind != "" {
+	if kind := peekCompression(br); kind != "" && !strings.HasSuffix(name, archive.Ext) { // a machine archive stays as it is
 		return c.uploadCompressed(ctx, l, pool, name, kind, io.LimitReader(br, size))
 	}
 	format := "raw"
