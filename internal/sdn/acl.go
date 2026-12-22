@@ -295,9 +295,9 @@ func BuildMatchExpression(r SecurityRule, pg string) string {
 	return b.String()
 }
 
-// defaultDeny drops what no rule allows, except what IPv6 cannot work without: finding
-// neighbours and the router.
-const defaultDeny = "(ip4 || (ip6 && !nd && !nd_rs && !nd_ra))"
+// defaultDeny drops what no rule allows. What IPv6 cannot work without, finding neighbours
+// and the router, OVN lets through before any ACL.
+const defaultDeny = "ip"
 
 func ovnDirection(dir string) string {
 	if dir == "ingress" {
@@ -310,8 +310,14 @@ func ovnDirection(dir string) string {
 // the rules, and with default deny a lowest-priority drop each way.
 func ReconcileSecurityGroup(ctx context.Context, nb NB, sg SecurityGroup) error {
 	pg := portGroup(sg.ID)
-	if _, err := nb.Run(ctx, "--may-exist", "pg-add", pg); err != nil {
+	have, err := nb.Run(ctx, "--bare", "--columns=_uuid", "find", "Port_Group", "name="+pg) // pg-add knows no --may-exist
+	if err != nil {
 		return err
+	}
+	if rowID(have) == "" {
+		if _, err := nb.Run(ctx, "pg-add", pg); err != nil {
+			return err
+		}
 	}
 	ports := []string{"clear", "Port_Group", pg, "ports"}
 	if len(sg.MemberPorts) > 0 {

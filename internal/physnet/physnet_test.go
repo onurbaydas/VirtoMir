@@ -187,7 +187,7 @@ func TestApplyBGP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.AppliedAS != 65011 || !strings.Contains(strings.Join(f.calls, "\n"), "vtysh -f "+FRRFile+"\nvtysh -c write memory") {
+	if c.AppliedAS != 65011 || !strings.Contains(strings.Join(f.calls, "\n"), "vtysh --dryrun -f "+FRRFile+".new\nvtysh -f "+FRRFile+"\nvtysh -c write memory") {
 		t.Errorf("apply %v %v", c.AppliedAS, f.calls)
 	}
 	if raw, _ := os.ReadFile(FRRFile); !strings.Contains(string(raw), "router bgp 65011") {
@@ -196,7 +196,7 @@ func TestApplyBGP(t *testing.T) {
 	f.calls = nil
 	c.LocalAS = 65012
 	c, _ = ApplyBGP(ctx, f, c)
-	if f.calls[2] != "vtysh -c configure terminal -c no router bgp 65011" || c.AppliedAS != 65012 {
+	if f.calls[2] != "vtysh --dryrun -f "+FRRFile+".new" || f.calls[3] != "vtysh -c configure terminal -c no router bgp 65011" || c.AppliedAS != 65012 {
 		t.Errorf("the old section must go first: %v", f.calls)
 	}
 	f.calls = nil

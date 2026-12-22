@@ -82,7 +82,8 @@ func borgUpload(ctx context.Context, s *Store, u upload) (string, error) {
 	name := "virtomir-" + u.label.UUID + "-" + u.when.UTC().Format("20060102T150405")
 	// Disk images: chunks of a fixed size at fixed places find what did not change, and the
 	// files cache cannot help because every backup is a new file.
-	args := []string{"create", "--comment", u.label.String(), "--files-cache", "disabled", "--chunker-params", "fixed,4194304", "--compression", "auto,zstd"}
+	comment := strings.NewReplacer("{", "{{", "}", "}}").Replace(u.label.String()) // Borg fills in {placeholders}
+	args := []string{"create", "--comment", comment, "--files-cache", "disabled", "--chunker-params", "fixed,4194304", "--compression", "auto,zstd"}
 	if n := s.current().LimitUploadKiB; n > 0 {
 		args = append(args, "--upload-ratelimit", strconv.Itoa(n))
 	}

@@ -133,9 +133,8 @@ func TestListInventory(t *testing.T) {
 		}
 	}
 
-	// The template (DC0_C0_RP0_VM1) is out of the list entirely.
-	if len(inv.VMs) != 3 {
-		t.Fatalf("VMs = %d (%v), want the model's 3 non-template VMs", len(inv.VMs), names(inv.VMs))
+	if len(inv.VMs) != 4 {
+		t.Fatalf("VMs = %d (%v), want the model's 4 VMs, the template among them", len(inv.VMs), names(inv.VMs))
 	}
 	byName := map[string]VM{}
 	for _, vm := range inv.VMs {
@@ -245,11 +244,11 @@ func TestListRedactsPassword(t *testing.T) {
 }
 
 func TestVMFromMoSkipsUnusable(t *testing.T) {
-	// A template is a mould for new machines, not one to migrate.
-	if _, ok := vmFromMo(&mo.VirtualMachine{
+	// A template becomes one here.
+	if v, ok := vmFromMo(&mo.VirtualMachine{
 		Config: &types.VirtualMachineConfigInfo{Template: true},
-	}, "DC0", nil, nil, nil); ok {
-		t.Error("a template must be skipped")
+	}, "DC0", nil, nil, nil); !ok || !v.Template {
+		t.Error("a template must be listed as one")
 	}
 	// A VM without a config (orphaned or broken) has no hardware to read.
 	if _, ok := vmFromMo(&mo.VirtualMachine{}, "DC0", nil, nil, nil); ok {

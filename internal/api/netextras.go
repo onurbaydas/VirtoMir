@@ -29,17 +29,17 @@ import (
 func (s *Server) netExtraRoutes(mux *routeMux) {
 	mux.HandleFunc("GET /api/v1/port-forwards", s.listForwards)
 	mux.HandleFunc("POST /api/v1/port-forwards", s.saveForward)
-	mux.HandleFunc("PUT /api/v1/port-forwards/{id}", s.saveForward)
+	mux.HandleFunc("PUT /api/v1/port-forwards/{id}", s.updateForward)
 	mux.HandleFunc("DELETE /api/v1/port-forwards/{id}", s.deleteForward)
 	mux.HandleFunc("GET /api/v1/dns-zone", s.getDNSZone)
 	mux.HandleFunc("PUT /api/v1/dns-zone", s.putDNSZone)
 	mux.HandleFunc("GET /api/v1/dns-zone/names", s.dnsZoneNames)
 	mux.HandleFunc("GET /api/v1/network-acls", s.listNetACLs)
 	mux.HandleFunc("POST /api/v1/network-acls", s.saveNetACL)
-	mux.HandleFunc("PUT /api/v1/network-acls/{id}", s.saveNetACL)
+	mux.HandleFunc("PUT /api/v1/network-acls/{id}", s.updateNetACL)
 	mux.HandleFunc("DELETE /api/v1/network-acls/{id}", s.deleteNetACL)
 	mux.HandleFunc("PUT /api/v1/network-acls/{id}/machines/{uuid}", s.followNetACL)
-	mux.HandleFunc("DELETE /api/v1/network-acls/{id}/machines/{uuid}", s.followNetACL)
+	mux.HandleFunc("DELETE /api/v1/network-acls/{id}/machines/{uuid}", s.unfollowNetACL)
 	mux.HandleFunc("PUT /api/v1/cluster/peer/firewall/{uuid}", s.peerFirewall)
 	mux.HandleFunc("GET /api/v1/cluster/peer/overlay", s.peerOverlay)
 	if s.forwards != nil {
@@ -564,3 +564,8 @@ func networkQuery(networks []string) string {
 	}
 	return "&" + q
 }
+
+// The same with an ID in the path; names of their own for the API's clients.
+func (s *Server) updateForward(w http.ResponseWriter, r *http.Request)  { s.saveForward(w, r) }
+func (s *Server) updateNetACL(w http.ResponseWriter, r *http.Request)   { s.saveNetACL(w, r) }
+func (s *Server) unfollowNetACL(w http.ResponseWriter, r *http.Request) { s.followNetACL(w, r) }

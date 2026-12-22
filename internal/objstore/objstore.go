@@ -299,6 +299,9 @@ func (e Endpoint) admin(ctx context.Context, method, path string, q url.Values, 
 	if err != nil {
 		return err
 	}
+	if len(body) > 0 {
+		req.Header.Set("Content-Type", "application/octet-stream") // MinIO insists
+	}
 	sum := sha256.Sum256(body)
 	c := e.client()
 	c.Sign(req, "s3", hex.EncodeToString(sum[:]))

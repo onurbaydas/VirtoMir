@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -34,6 +35,9 @@ func (c *cephRecorder) Run(_ context.Context, name string, args ...string) ([]by
 		if strings.HasPrefix(line, k) && len(k) > len(best) {
 			best, out = k, v
 		}
+	}
+	if name == "ping" && out == "" {
+		return nil, errors.New("no answer")
 	}
 	return []byte(out), nil
 }

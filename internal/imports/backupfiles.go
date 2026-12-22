@@ -471,8 +471,17 @@ func vhdInfo(file, format string) (uint64, bool, error) {
 	if err := decodeJSON(out, &info); err != nil {
 		return 0, false, err
 	}
-	head, err := run(context.Background(), "", "qemu-img", "dd", "-U", "-f", format, "-O", "raw", "bs=512", "count=2", "if="+file, "of=/dev/stdout")
-	return info.Size, err == nil && len(head) >= 520 && string(head[512:520]) == "EFI PART", nil
+	tmp, err := os.MkdirTemp("", "virtomir-vhd-")
+	if err != nil {
+		return 0, false, err
+	}
+	defer os.RemoveAll(tmp)
+	head := filepath.Join(tmp, "head")
+	if _, err := run(context.Background(), "", "qemu-img", "dd", "-U", "-f", format, "-O", "raw", "bs=512", "count=2", "if="+file, "of="+head); err != nil {
+		return 0, false, err
+	}
+	b, err := os.ReadFile(head)
+	return info.Size, len(b) >= 520 && string(b[512:520]) == "EFI PART", err
 }
 
 // backupAt reads p when it is one of these.

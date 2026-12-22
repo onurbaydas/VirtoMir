@@ -26,9 +26,14 @@ type route struct {
 func newRouteMux() *routeMux { return &routeMux{ServeMux: http.NewServeMux()} }
 
 func (m *routeMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	m.named(pattern, handlerName(h), h)
+}
+
+// named is HandleFunc for a handler that is wrapped, under the name of what it wraps.
+func (m *routeMux) named(pattern, name string, h func(http.ResponseWriter, *http.Request)) {
 	m.ServeMux.HandleFunc(pattern, h)
 	if method, path, ok := strings.Cut(pattern, " "); ok && strings.HasPrefix(path, "/api/") {
-		m.routes = append(m.routes, route{method: method, path: path, handler: handlerName(h)})
+		m.routes = append(m.routes, route{method: method, path: path, handler: name})
 	}
 }
 

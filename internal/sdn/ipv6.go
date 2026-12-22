@@ -72,7 +72,10 @@ func validateSubnet6(st *state, vpc VPC, sub Subnet) (Subnet, error) {
 	}
 	var p netip.Prefix
 	if sub.IPv6CIDR == Auto {
-		for p = netip.PrefixFrom(outer.Addr(), 64); taken[p] != ""; p = next64(p) {
+		for p = netip.PrefixFrom(outer.Addr(), 64); ; p = next64(p) {
+			if _, used := taken[p]; !used {
+				break
+			}
 		}
 		if !outer.Contains(p.Addr()) {
 			return sub, invalidf("%s has no free /64 left", vpc.IPv6CIDR)
@@ -85,7 +88,7 @@ func validateSubnet6(st *state, vpc VPC, sub Subnet) (Subnet, error) {
 		if !containsPrefix(outer, p) {
 			return sub, invalidf("%s is not inside the VPC's %s", sub.IPv6CIDR, vpc.IPv6CIDR)
 		}
-		if name := taken[p]; name != "" {
+		if name, used := taken[p]; used {
 			return sub, invalidf("subnet %s uses %s already", name, sub.IPv6CIDR)
 		}
 	}

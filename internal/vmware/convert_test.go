@@ -304,7 +304,7 @@ func TestPreflight(t *testing.T) {
 	// every problem at once: binary missing, VM running, pool too small
 	conv = &Converter{exec: (&fake{}).exec, look: missingLook}
 	vm := testVM
-	vm.PowerState = "on"
+	vm.PowerState, vm.WhyOff = "on", "it has snapshots"
 	err := conv.Preflight(ctx, vCenterConn, vm, 1<<30)
 	var iss Issues
 	if !errors.As(err, &iss) {
@@ -318,7 +318,7 @@ func TestPreflight(t *testing.T) {
 	}
 	for _, want := range []string{
 		"virt-v2v is not installed",
-		"Shut it down there first — warm or snapshot migration is not offered",
+		"web01 runs in VMware, and it has snapshots. Shut it down there first.",
 		"The disks of web01 need 22.0 GiB (with 10% headroom), but the pool has only 1.0 GiB free",
 	} {
 		if !strings.Contains(err.Error(), want) {

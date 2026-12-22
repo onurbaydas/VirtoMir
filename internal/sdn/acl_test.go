@@ -13,12 +13,12 @@ func TestBuildMatchExpression(t *testing.T) {
 		r    SecurityRule
 		want string
 	}{
-		{SecurityRule{Direction: "ingress", Protocol: "tcp", PortMin: 22, PortMax: 22}, "outport == @pg_aaaaaaaaaaaaaaaa && ip4 && tcp && tcp.dst == 22"},
-		{SecurityRule{Direction: "ingress", Protocol: "tcp", PortMin: 8000, PortMax: 8080}, "outport == @pg_aaaaaaaaaaaaaaaa && ip4 && tcp && tcp.dst >= 8000 && tcp.dst <= 8080"},
+		{SecurityRule{Direction: "ingress", Protocol: "tcp", PortMin: 22, PortMax: 22}, "outport == @pg_aaaaaaaaaaaaaaaa && ip && tcp && tcp.dst == 22"},
+		{SecurityRule{Direction: "ingress", Protocol: "tcp", PortMin: 8000, PortMax: 8080}, "outport == @pg_aaaaaaaaaaaaaaaa && ip && tcp && tcp.dst >= 8000 && tcp.dst <= 8080"},
 		{SecurityRule{Direction: "egress", Protocol: "udp", PortMin: 53, PortMax: 53, RemoteCIDR: "10.0.0.0/8"}, "inport == @pg_aaaaaaaaaaaaaaaa && ip4 && udp && udp.dst == 53 && ip4.dst == 10.0.0.0/8"},
 		{SecurityRule{Direction: "ingress", Protocol: "icmp", RemoteCIDR: "0.0.0.0/0"}, "outport == @pg_aaaaaaaaaaaaaaaa && icmp4 && ip4.src == 0.0.0.0/0"},
-		{SecurityRule{Direction: "ingress", Protocol: "tcp", PortMin: 5432, PortMax: 5432, RemoteGroupID: "bbbbbbbbbbbbbbbb"}, "outport == @pg_aaaaaaaaaaaaaaaa && ip4 && tcp && tcp.dst == 5432 && ip4.src == $pg_bbbbbbbbbbbbbbbb_ip4"},
-		{SecurityRule{Direction: "egress", Protocol: "any"}, "inport == @pg_aaaaaaaaaaaaaaaa && ip4"},
+		{SecurityRule{Direction: "ingress", Protocol: "tcp", PortMin: 5432, PortMax: 5432, RemoteGroupID: "bbbbbbbbbbbbbbbb"}, "outport == @pg_aaaaaaaaaaaaaaaa && ip && tcp && tcp.dst == 5432 && (ip4.src == $pg_bbbbbbbbbbbbbbbb_ip4 || ip6.src == $pg_bbbbbbbbbbbbbbbb_ip6)"},
+		{SecurityRule{Direction: "egress", Protocol: "any"}, "inport == @pg_aaaaaaaaaaaaaaaa && ip"},
 	} {
 		if got := BuildMatchExpression(tc.r, pg); got != tc.want {
 			t.Errorf("got  %s\nwant %s", got, tc.want)
@@ -35,13 +35,14 @@ func TestReconcileSecurityGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"ovn-nbctl --may-exist pg-add pg_aaaaaaaaaaaaaaaa",
+		"ovn-nbctl --bare --columns=_uuid find Port_Group name=pg_aaaaaaaaaaaaaaaa",
+		"ovn-nbctl pg-add pg_aaaaaaaaaaaaaaaa",
 		"ovn-nbctl pg-set-ports pg_aaaaaaaaaaaaaaaa vm-port-1 vm-port-2",
 		"ovn-nbctl set Port_Group pg_aaaaaaaaaaaaaaaa external_ids:virtomir-group=aaaaaaaaaaaaaaaa external_ids:virtomir-project=web",
 		"ovn-nbctl --type=port-group acl-del pg_aaaaaaaaaaaaaaaa",
-		"ovn-nbctl --type=port-group acl-add pg_aaaaaaaaaaaaaaaa to-lport 1 outport == @pg_aaaaaaaaaaaaaaaa && ip4 drop",
-		"ovn-nbctl --type=port-group acl-add pg_aaaaaaaaaaaaaaaa from-lport 1 inport == @pg_aaaaaaaaaaaaaaaa && ip4 drop",
-		"ovn-nbctl --type=port-group acl-add pg_aaaaaaaaaaaaaaaa to-lport 1000 outport == @pg_aaaaaaaaaaaaaaaa && ip4 && tcp && tcp.dst == 443 allow-related",
+		"ovn-nbctl --type=port-group acl-add pg_aaaaaaaaaaaaaaaa to-lport 1 outport == @pg_aaaaaaaaaaaaaaaa && ip drop",
+		"ovn-nbctl --type=port-group acl-add pg_aaaaaaaaaaaaaaaa from-lport 1 inport == @pg_aaaaaaaaaaaaaaaa && ip drop",
+		"ovn-nbctl --type=port-group acl-add pg_aaaaaaaaaaaaaaaa to-lport 1000 outport == @pg_aaaaaaaaaaaaaaaa && ip && tcp && tcp.dst == 443 allow-related",
 	}
 	if !slices.Equal(f.Calls, want) {
 		t.Errorf("calls\n%s", strings.Join(f.Calls, "\n"))

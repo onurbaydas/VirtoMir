@@ -35,7 +35,7 @@ type BackupSessioner interface {
 
 func (s *Server) backupSessionRoutes(mux *routeMux) {
 	handle := func(pattern string, h func(w http.ResponseWriter, r *http.Request, b BackupSessioner)) {
-		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		mux.named(pattern, handlerName(h), func(w http.ResponseWriter, r *http.Request) {
 			b, ok := s.backend.(BackupSessioner)
 			if !s.absent(w, !ok, "backup sessions") {
 				h(w, r, b)
@@ -43,7 +43,7 @@ func (s *Server) backupSessionRoutes(mux *routeMux) {
 		})
 	}
 	handle("GET /api/v1/backup-sessions", s.listBackupSessions)
-	handle("GET /api/v1/domains/{uuid}/backup-sessions", s.listBackupSessions)
+	handle("GET /api/v1/domains/{uuid}/backup-sessions", s.listMachineBackupSessions)
 	handle("POST /api/v1/domains/{uuid}/backup-sessions", s.startBackupSession)
 	handle("GET /api/v1/domains/{uuid}/backup-sessions/{id}", s.getBackupSession)
 	handle("DELETE /api/v1/domains/{uuid}/backup-sessions/{id}", s.endBackupSession)
@@ -255,4 +255,9 @@ func (s *Server) dropRestoreSession(w http.ResponseWriter, r *http.Request, b Ba
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// listMachineBackupSessions is listBackupSessions for the machine in the path.
+func (s *Server) listMachineBackupSessions(w http.ResponseWriter, r *http.Request, b BackupSessioner) {
+	s.listBackupSessions(w, r, b)
 }

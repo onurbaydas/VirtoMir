@@ -513,8 +513,8 @@ func TestMemberRole(t *testing.T) {
 		{"member cannot view other project machine", "GET", "/api/v1/domains/u-other", "", http.StatusForbidden},
 		{"member views own project machine", "GET", "/api/v1/domains/u-dev", "", http.StatusOK},
 		{"member gets 403 on host endpoint", "GET", "/api/v1/host", "", http.StatusForbidden},
-		{"member gets 403 on storage endpoint", "GET", "/api/v1/storage/pools", "", http.StatusForbidden},
-		{"member gets 403 on networks endpoint", "GET", "/api/v1/networks", "", http.StatusForbidden},
+		{"member sees no pool of others", "GET", "/api/v1/storage/pools", "", http.StatusOK},
+		{"member sees no network of others", "GET", "/api/v1/networks", "", http.StatusOK},
 		{"member gets 403 on alerts endpoint", "GET", "/api/v1/alerts", "", http.StatusForbidden},
 		{"member gets 403 on activity endpoint", "GET", "/api/v1/activity", "", http.StatusForbidden},
 		{"member gets 403 on DELETE project", "DELETE", "/api/v1/projects/dev", "", http.StatusForbidden},
@@ -528,6 +528,9 @@ func TestMemberRole(t *testing.T) {
 		rec := do(h, c.method, c.path, c.body, memberCookie)
 		if rec.Code != c.want {
 			t.Errorf("%s: %s %s = %d %s, want %d", c.name, c.method, c.path, rec.Code, rec.Body, c.want)
+		}
+		if strings.Contains(c.name, "of others") && !strings.Contains(rec.Body.String(), "[]") {
+			t.Errorf("%s: %s", c.name, rec.Body)
 		}
 		if backend.lastAction != "" {
 			t.Errorf("%s: unexpectedly triggered backend action %v", c.name, backend.lastAction)
