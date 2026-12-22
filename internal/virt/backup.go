@@ -39,6 +39,11 @@ type Backup struct {
 	Incremental bool   `json:"incremental,omitempty"`
 	Parent      string `json:"parent,omitempty"`
 	Checkpoint  string `json:"checkpoint,omitempty"`
+	// Consistency of a live backup: "frozen" when the guest agent held the file systems still
+	// (and flushed what was in memory) while it began, "crash" when not: as if the power had
+	// gone. ConsistencyNote says why not. Empty for backups made before this was recorded.
+	Consistency     string `json:"consistency,omitempty"`
+	ConsistencyNote string `json:"consistencyNote,omitempty"`
 	// Verified is when the disk files were last checked (qemu-img check and checksums, see
 	// backup_verify.go); CheckError is what that check found wrong ("" = fine).
 	Verified   *time.Time `json:"verified,omitempty"`
@@ -389,7 +394,8 @@ func (c *Client) BackupDomain(ctx context.Context, dir BackupDir, uuid string, o
 		if err := c.backupRoom(l, d, dir, disks, incremental); err != nil {
 			return fail(err)
 		}
-		err := c.liveBackup(ctx, l, d, dest, b.Disks, from, b.Checkpoint, report)
+		freezeErr, err := c.liveBackup(ctx, l, d, dest, b.Disks, from, b.Checkpoint, report)
+		b.Consistency, b.ConsistencyNote = consistencyOf(freezeErr)
 		if ok {
 			reclaim(dest)
 		}
@@ -491,9 +497,37 @@ func backupXML(dest string, disks []BackupDisk) string {
 	return xb.String()
 }
 
+// whileFrozen begins something while the guest's file systems are frozen, and thaws them
+// whatever happened: also when the freeze reported an error, because a guest that answered too
+// late did freeze.
+func whileFrozen(freeze, thaw, begin func() error) (freezeErr, thawErr, err error) {
+	freezeErr = freeze()
+	defer func() {
+		for range 3 {
+			if thawErr = thaw(); thawErr == nil {
+				return
+			}
+			if freezeErr != nil { // no agent: there is nothing to thaw
+				thawErr = nil
+				return
+			}
+		}
+	}()
+	return freezeErr, nil, begin()
+}
+
+// consistencyOf puts the outcome of the freeze into the backup's record.
+func consistencyOf(freezeErr error) (state, note string) {
+	if freezeErr == nil {
+		return "frozen", ""
+	}
+	return "crash", classify(freezeErr).Error()
+}
+
 // liveBackup runs a libvirt push-mode backup job into dest and waits for it: incremental
-// since checkpoint from unless that is "", taking checkpoint cp unless that is "".
-func (c *Client) liveBackup(ctx context.Context, l *libvirt.Libvirt, d libvirt.Domain, dest string, disks []BackupDisk, from, cp string, report func(string)) error {
+// since checkpoint from unless that is "", taking checkpoint cp unless that is "". freezeErr
+// is why the guest's file systems could not be frozen for it.
+func (c *Client) liveBackup(ctx context.Context, l *libvirt.Libvirt, d libvirt.Domain, dest string, disks []BackupDisk, from, cp string, report func(string)) (freezeErr, err error) {
 	if from != "" {
 		report("Starting incremental live backup…")
 	} else {
@@ -506,13 +540,16 @@ func (c *Client) liveBackup(ctx context.Context, l *libvirt.Libvirt, d libvirt.D
 	// Application consistency: with a guest agent, freeze the guest's filesystems only for
 	// the moment the job starts. The backup copies that point in time, so the guest thaws
 	// right away instead of staying frozen for the whole copy.
-	_, freezeErr := l.DomainFsfreeze(d, nil, 0)
-	err := l.DomainBackupBegin(d, backupXMLFrom(dest, disks, from), cpXML, 0)
-	if freezeErr == nil {
-		_, _ = l.DomainFsthaw(d, nil, 0)
+	freezeErr, thawErr, err := whileFrozen(
+		func() error { _, err := l.DomainFsfreeze(d, nil, 0); return err },
+		func() error { _, err := l.DomainFsthaw(d, nil, 0); return err },
+		func() error { return l.DomainBackupBegin(d, backupXMLFrom(dest, disks, from), cpXML, 0) })
+	if thawErr != nil {
+		c.log.Error("guest file systems may still be frozen after a backup began", "domain", d.Name, "err", thawErr)
+		report("The guest did not confirm that its file systems are writable again; look at the machine.")
 	}
 	if err != nil {
-		return classify(err)
+		return freezeErr, classify(err)
 	}
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
@@ -520,12 +557,12 @@ func (c *Client) liveBackup(ctx context.Context, l *libvirt.Libvirt, d libvirt.D
 		select {
 		case <-ctx.Done():
 			_ = l.DomainAbortJob(d)
-			return ctx.Err()
+			return freezeErr, ctx.Err()
 		case <-t.C:
 		}
 		typ, params, err := l.DomainGetJobStats(d, 0)
 		if err != nil {
-			return classify(err)
+			return freezeErr, classify(err)
 		}
 		if libvirt.DomainJobType(typ) == libvirt.DomainJobNone {
 			break
@@ -546,7 +583,7 @@ func (c *Client) liveBackup(ctx context.Context, l *libvirt.Libvirt, d libvirt.D
 	// The job ended; ask how.
 	typ, params, err := l.DomainGetJobStats(d, libvirt.DomainJobStatsCompleted)
 	if err != nil {
-		return classify(err)
+		return freezeErr, classify(err)
 	}
 	if libvirt.DomainJobType(typ) != libvirt.DomainJobCompleted {
 		msg := "the backup job did not complete"
@@ -555,9 +592,9 @@ func (c *Client) liveBackup(ctx context.Context, l *libvirt.Libvirt, d libvirt.D
 				msg = paramString(p.Value)
 			}
 		}
-		return errors.New(msg)
+		return freezeErr, errors.New(msg)
 	}
-	return nil
+	return freezeErr, nil
 }
 
 // qemuOwner is the user and group the machine's QEMU process runs as (libvirt's DAC label,

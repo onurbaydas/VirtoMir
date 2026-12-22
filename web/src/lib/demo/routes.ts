@@ -902,7 +902,7 @@ function domainRoute(host: w.DemoHost, method: string, rest: string[], q: URLSea
     case op === 'POST backup':
       return json(job('backup', `Back up ${m.name}`, 4000, () => {
         const created = new Date().toISOString()
-        w.backups.unshift({ id: `${created.slice(0, 10)}-${m.name}-${Date.now()}`, domain: m.name, domainUuid: m.uuid, created, live: m.state === 'running', automatic: false, disks: [{ target: 'vda', file: 'vda.qcow2', source: `/var/lib/libvirt/images/${m.name}.qcow2`, sizeBytes: m.diskGiB * 2 ** 30 * 0.4 }], sizeBytes: m.diskGiB * 2 ** 30 * 0.4, durationSec: 4 })
+        w.backups.unshift({ id: `${created.slice(0, 10)}-${m.name}-${Date.now()}`, domain: m.name, domainUuid: m.uuid, created, live: m.state === 'running', ...(m.state === 'running' ? { consistency: 'frozen' as const } : {}), automatic: false, disks: [{ target: 'vda', file: 'vda.qcow2', source: `/var/lib/libvirt/images/${m.name}.qcow2`, sizeBytes: m.diskGiB * 2 ** 30 * 0.4 }], sizeBytes: m.diskGiB * 2 ** 30 * 0.4, durationSec: 4 })
       }))
     case op === 'POST move': {
       const target = w.HOSTS.find((h) => h.id === body?.host)

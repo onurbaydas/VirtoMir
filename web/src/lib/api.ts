@@ -464,6 +464,9 @@ export interface BackupInfo {
   disks: { target: string; file: string; source: string; sizeBytes: number; sha256?: string }[]
   sizeBytes: number
   durationSec: number
+  /** Live backups: "frozen" when the guest's file systems stood still as it began; else "crash", with why. */
+  consistency?: 'frozen' | 'crash'
+  consistencyNote?: string
   /** Only what changed since `parent` (another backup ID); it needs that backup to restore. */
   incremental?: boolean
   parent?: string
