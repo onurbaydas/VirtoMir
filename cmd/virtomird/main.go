@@ -244,7 +244,12 @@ func run(c config, log *slog.Logger) error {
 	if err != nil {
 		log.Warn("Ceph", "err", err)
 	}
-	watchAlerts(ctx, log, hub, alertEngine, client, insightsEngine, cephStore)
+	physStore, err := physnet.Open(filepath.Join(c.stateDir, "physnet.json"))
+	if err != nil {
+		log.Warn("physical network", "err", err)
+		physStore = nil
+	}
+	watchAlerts(ctx, log, hub, alertEngine, client, insightsEngine, cephStore, physStore)
 
 	jobManager := jobs.New(ctx)
 	jobManager.Log = log
@@ -480,10 +485,8 @@ func run(c config, log *slog.Logger) error {
 			}
 		}()
 	}
-	if st, err := physnet.Open(filepath.Join(c.stateDir, "physnet.json")); err != nil {
-		log.Warn("physical network", "err", err)
-	} else {
-		opts.Physnet, opts.PhysRunner, opts.SRIOV = st, physnet.Exec{}, physnet.Host
+	if physStore != nil {
+		opts.Physnet, opts.PhysRunner, opts.SRIOV = physStore, physnet.Exec{}, physnet.Host
 	}
 	if st, err := baremetal.Open(filepath.Join(c.stateDir, "baremetal.json")); err != nil {
 		log.Warn("bare-metal onboarding", "err", err)

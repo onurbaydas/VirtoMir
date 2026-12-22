@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -42,12 +43,13 @@ const (
 	LibvirtDown Kind = "libvirt.down" // virtomird cannot reach libvirt
 	VMAnomaly   Kind = "vm.anomaly"   // a machine's metric far from its usual (robust z-score, ADR-0066)
 	CephHealth  Kind = "ceph.health"  // the Ceph cluster is not HEALTH_OK (critical on HEALTH_ERR, ADR-0073)
+	BGPSession  Kind = "bgp.session"  // a BGP neighbor of this host is not connected (#52)
 	// BackupFailed: a scheduled backup failed (Target: one machine UUID or all). Not from
 	// observations: ScheduledBackup raises it, and the schedule's next success resolves it.
 	BackupFailed Kind = "backup.failed"
 )
 
-var kinds = []Kind{HostCPU, HostMem, VMCPU, VMCrashed, VMDown, PoolFree, LibvirtDown, VMAnomaly, CephHealth, BackupFailed}
+var kinds = []Kind{HostCPU, HostMem, VMCPU, VMCrashed, VMDown, PoolFree, LibvirtDown, VMAnomaly, CephHealth, BGPSession, BackupFailed}
 
 // eventKind: alerts of these kinds are raised and resolved by events, not by Observe.
 func eventKind(k Kind) bool { return k == BackupFailed }
@@ -101,6 +103,7 @@ func DefaultRules() []Rule {
 		{ID: "vm-cpu", Kind: VMCPU, Enabled: false, Threshold: 95, ForSec: 600, Severity: Warning},
 		{ID: "vm-anomaly", Kind: VMAnomaly, Enabled: false, Severity: Warning},
 		{ID: "ceph-health", Kind: CephHealth, Enabled: true, ForSec: 60, Severity: Warning},
+		{ID: "bgp-session", Kind: BGPSession, Enabled: true, ForSec: 120, Severity: Critical},
 		{ID: "backup-failed", Kind: BackupFailed, Enabled: true, Severity: Warning},
 	}
 }
@@ -136,6 +139,8 @@ type Observation struct {
 	// Ceph is the health of the Ceph cluster this host manages; nil = not read this round
 	// (the last reading stays), or no cluster.
 	Ceph *Ceph
+	// BGPDown are the neighbors FRR has no session with, by address, with what is wrong.
+	BGPDown map[string]string
 }
 
 // Ceph is Ceph's verdict (HEALTH_OK, HEALTH_WARN, HEALTH_ERR) and why.
@@ -626,6 +631,10 @@ func evaluate(r Rule, o Observation) []condition {
 				out = append(out, condition{key: key(p.Name), subject: "Pool " + p.Name, subjectID: p.Name, value: p.FreePct,
 					message: fmt.Sprintf("Pool %s has %.0f %% free (%s left; threshold %.0f %%)", p.Name, p.FreePct, gib(p.FreeBytes), r.Threshold)})
 			}
+		}
+	case BGPSession:
+		for _, a := range slices.Sorted(maps.Keys(o.BGPDown)) {
+			out = append(out, condition{key: key(a), subject: "BGP neighbor " + a, subjectID: a, message: "BGP session with " + a + " is down: " + o.BGPDown[a]})
 		}
 	case CephHealth:
 		if o.Ceph != nil && o.Ceph.Status != "" && o.Ceph.Status != "HEALTH_OK" {

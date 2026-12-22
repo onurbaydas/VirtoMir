@@ -12,6 +12,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/ceph"
 	"github.com/onurbaydas/virtomir/internal/insights"
 	"github.com/onurbaydas/virtomir/internal/live"
+	"github.com/onurbaydas/virtomir/internal/physnet"
 	"github.com/onurbaydas/virtomir/internal/virt"
 )
 
@@ -21,9 +22,10 @@ const anomalyRecent = 15 * time.Minute
 // watchAlerts feeds every live snapshot into the alert engine. Pool usage comes from a
 // slower loop (once a minute) and metric anomalies from one every 5 minutes, so neither
 // ever delays the 1 s sampler.
-func watchAlerts(ctx context.Context, log *slog.Logger, hub *live.Hub, eng *alerts.Engine, client *virt.Client, ins *insights.Engine, cephStore *ceph.Store) {
+func watchAlerts(ctx context.Context, log *slog.Logger, hub *live.Hub, eng *alerts.Engine, client *virt.Client, ins *insights.Engine, cephStore *ceph.Store, phys *physnet.Store) {
 	var mu sync.Mutex
 	var pools []alerts.Pool
+	var bgpDown map[string]string
 	fresh := false
 	anomalies := map[string]string{} // machine UUID → what is unusual right now
 	var cephHealth *alerts.Ceph      // new reading of the Ceph cluster this host manages
@@ -38,6 +40,24 @@ func watchAlerts(ctx context.Context, log *slog.Logger, hub *live.Hub, eng *aler
 					cephHealth = h
 					mu.Unlock()
 				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+				}
+			}
+		})
+	}
+
+	if phys != nil {
+		safeGo(ctx, log, "BGP sessions", func(ctx context.Context) {
+			t := time.NewTicker(30 * time.Second)
+			defer t.Stop()
+			for {
+				down := readBGP(ctx, phys)
+				mu.Lock()
+				bgpDown = down
+				mu.Unlock()
 				select {
 				case <-ctx.Done():
 					return
@@ -116,6 +136,7 @@ func watchAlerts(ctx context.Context, log *slog.Logger, hub *live.Hub, eng *aler
 			o.Pools, o.PoolsFresh, fresh = pools, true, false
 		}
 		o.Ceph, cephHealth = cephHealth, nil
+		o.BGPDown = bgpDown
 		mu.Unlock()
 		eng.Observe(o)
 	})
@@ -137,6 +158,33 @@ func readCephHealth(ctx context.Context, store *ceph.Store) *alerts.Ceph {
 		return &alerts.Ceph{Status: "HEALTH_ERR", Message: "Ceph does not answer: " + err.Error()}
 	}
 	return &alerts.Ceph{Status: h.Status, Message: h.Summary()}
+}
+
+// readBGP lists the neighbors VirtoMir configured that are not connected.
+func readBGP(ctx context.Context, store *physnet.Store) map[string]string {
+	cfg := store.BGP()
+	if !cfg.Enabled || cfg.AppliedAS == 0 {
+		return nil
+	}
+	c, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	list, err := physnet.Sessions(c, physnet.Exec{})
+	down := map[string]string{}
+	for _, n := range cfg.Neighbors {
+		state := "FRR does not know it"
+		if err != nil {
+			state = err.Error()
+		}
+		for _, s := range list {
+			if s.Address == n.Address {
+				state = s.State
+			}
+		}
+		if state != "Established" {
+			down[n.Address] = state
+		}
+	}
+	return down
 }
 
 // recentAnomaly describes the strongest anomaly of the last anomalyRecent, or "".

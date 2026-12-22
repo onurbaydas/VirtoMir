@@ -56,6 +56,8 @@ export interface BGPView {
   config: BGPConfig
   frr: { installed: boolean; version?: string; bgpd: boolean }
   sessions: BGPSession[]
+  /** Networks of this host worth announcing. */
+  suggestions?: { prefix: string; kind: 'network' | 'floating'; name: string }[]
   error?: string
 }
 

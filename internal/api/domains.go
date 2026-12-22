@@ -201,7 +201,7 @@ func (s *Server) createDomain(w http.ResponseWriter, r *http.Request) {
 	var addr physnet.Allocation
 	if spec.IP != nil {
 		var ok bool
-		if addr, ok = s.fixedAddress(w, &spec.CreateSpec, *spec.IP); !ok {
+		if addr, ok = s.fixedAddress(r.Context(), w, &spec.CreateSpec, *spec.IP); !ok {
 			return
 		}
 	}

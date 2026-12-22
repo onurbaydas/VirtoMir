@@ -119,6 +119,12 @@
     const c = bgp.config
     bgpForm = { ...c, localAs: c.localAs || 65000, neighbors: c.neighbors.map((n) => ({ ...n })), announceText: c.announce.join(', ') }
   }
+  const announced = (text: string) => text.split(/[\s,]+/).filter(Boolean)
+  function togglePrefix(p: string) {
+    if (!bgpForm) return
+    const have = announced(bgpForm.announceText)
+    bgpForm.announceText = (have.includes(p) ? have.filter((x) => x !== p) : [...have, p]).join(', ')
+  }
   async function saveBGP() {
     if (!bgpForm) return
     const { announceText, ...c } = bgpForm
@@ -391,8 +397,15 @@
       {/each}
       <button type="button" class="ui-btn sm" onclick={() => bgpForm!.neighbors.push({ address: '', remoteAs: 65000, description: '', password: '', bfd: false })}><Plus size={13} /> {t('Neighbor')}</button>
       <label class="ui-field"><span class="label">{t('Announce these networks')}</span><input class="ui-input mono" bind:value={bgpForm.announceText} placeholder="10.20.0.0/24, fd00:20::/64" /></label>
+      {#if bgp?.suggestions?.length}
+        <div class="picks">
+          {#each bgp.suggestions as s (s.kind + s.prefix)}
+            <label><input type="checkbox" checked={announced(bgpForm.announceText).includes(s.prefix)} onchange={() => togglePrefix(s.prefix)} /> <span class="mono">{s.prefix}</span> <span class="hint">{s.kind === 'floating' ? t('floating IP {name}', { name: s.name }) : t('network {name}', { name: s.name })}</span></label>
+          {/each}
+        </div>
+      {/if}
       <label class="ui-switch"><input type="checkbox" bind:checked={bgpForm.evpn} /> {t('EVPN: announce this host’s VXLAN overlays (advertise-all-vni)')}</label>
-      <p class="hint">{t('Saving replaces VirtoMir’s router bgp section in the running FRR and saves it; sessions reconnect.')}</p>
+      <p class="hint">{t('Saving replaces VirtoMir’s router bgp section in the running FRR and saves it; sessions reconnect. FRR checks it first, and gets the previous settings back if it does not take them.')}</p>
     </form>
   {/if}
   {#snippet footer()}
@@ -427,3 +440,10 @@
     <button class="ui-btn primary" form="vfnet">{t('Create')}</button>
   {/snippet}
 </Dialog>
+
+<style>
+  .picks {
+    display: grid;
+    gap: 4px;
+  }
+</style>

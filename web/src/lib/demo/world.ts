@@ -1699,6 +1699,10 @@ export const bgpView: BGPView = {
     enabled: true, localAs: 65011, routerId: '10.0.0.11', evpn: true, appliedAs: 65011, announce: ['10.20.0.0/24'],
     neighbors: [{ address: '10.0.0.1', remoteAs: 65000, description: 'leaf1 eth49', bfd: true }, { address: '10.0.0.2', remoteAs: 65000, description: 'leaf2 eth49', bfd: true }],
   },
+  suggestions: [
+    { prefix: '192.168.122.0/24', kind: 'network', name: 'default' },
+    { prefix: '203.0.113.21/32', kind: 'floating', name: 'shop' },
+  ],
   frr: { installed: true, version: '10.2.1', bgpd: true },
   sessions: [
     { address: '10.0.0.1', remoteAs: 65000, description: 'leaf1 eth49', state: 'Established', uptime: '6d02h11m', prefixesReceived: 14, prefixesSent: 3, families: ['ipv4Unicast', 'l2VpnEvpn'] },

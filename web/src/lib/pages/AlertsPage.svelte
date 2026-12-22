@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { physnet } from '../physnet'
   import { allFailed } from '../reply'
   import { t } from '../i18n.svelte'
   import BellRing from '@lucide/svelte/icons/bell-ring'
@@ -124,18 +125,21 @@
     'libvirt.down': { label: t('libvirt unreachable') },
     'vm.anomaly': { label: t('Machine behaves unusually (CPU, disk or network far from its usual)'), target: 'vm' },
     'ceph.health': { label: t('Ceph cluster not healthy (critical on HEALTH_ERR)') },
+    'bgp.session': { label: t('BGP neighbor not connected') },
     'backup.failed': { label: t('Automatic backup failed (cleared by its next success)') },
   }
   const machines = $derived(live.snapshot?.domains ?? [])
   let pools = $state<string[]>([])
   // The Ceph health rule only means something on a host that manages a Ceph cluster.
   let cephManaged = $state(false)
+  let bgpOn = $state(false)
   $effect(() => {
     if (view !== 'rules') return
     void api.pools().then((p) => (pools = p.map((x) => x.name))).catch(() => {})
+    void physnet.bgp().then((b) => (bgpOn = b.config.enabled)).catch(() => (bgpOn = false))
     void cephOn().status().then((s) => (cephManaged = s.managed)).catch(() => (cephManaged = false))
   })
-  const shown = (kind: string) => kind !== 'ceph.health' || cephManaged
+  const shown = (kind: string) => (kind !== 'ceph.health' || cephManaged) && (kind !== 'bgp.session' || bgpOn)
 
   function addRule(kind: AlertKind) {
     cfg?.rules.push({ id: '', kind, enabled: true, threshold: KINDS[kind].unit ? 90 : undefined, forSec: 300, severity: 'warning', target: '' })

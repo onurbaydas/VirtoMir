@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -93,6 +94,9 @@ func FRRConfig(c BGPConfig) (string, error) {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "router bgp %d\n bgp router-id %s\n no bgp ebgp-requires-policy\n no bgp default ipv4-unicast\n", c.LocalAS, c.RouterID)
+	if slices.ContainsFunc(c.Announce, single) {
+		b.WriteString(" no bgp network import-check\n") // a floating IP has no route of its own here
+	}
 	for _, n := range c.Neighbors {
 		fmt.Fprintf(&b, " neighbor %s remote-as %d\n", n.Address, n.RemoteAS)
 		if n.Description != "" {
@@ -140,6 +144,9 @@ func FRRConfig(c BGPConfig) (string, error) {
 	return b.String(), nil
 }
 
+// single is a network of one address: a floating IP.
+func single(p string) bool { pf := netip.MustParsePrefix(p); return pf.IsSingleIP() }
+
 func hasV6(ns []BGPNeighbor) bool {
 	for _, n := range ns {
 		if netip.MustParseAddr(n.Address).Is6() {
@@ -180,7 +187,8 @@ func DetectFRR(ctx context.Context, r Runner) FRRStatus {
 var FRRFile = "/etc/frr/virtomir-bgp.conf"
 
 // ApplyBGP replaces VirtoMir's BGP section in the running FRR and saves FRR's
-// configuration; it returns the config with AppliedAS set. Neighbors reconnect.
+// configuration; it returns the config with AppliedAS set. Neighbors reconnect. FRR checks
+// the section first (a dry run), and gets the previous one back when it does not take it.
 func ApplyBGP(ctx context.Context, r Runner, c BGPConfig) (BGPConfig, error) {
 	text := ""
 	if c.Enabled {
@@ -196,6 +204,16 @@ func ApplyBGP(ctx context.Context, r Runner, c BGPConfig) (BGPConfig, error) {
 			return c, fmt.Errorf("FRR runs without bgpd: set bgpd=yes in /etc/frr/daemons and restart frr")
 		}
 	}
+	before, previous := c.AppliedAS, FRRFile+".previous"
+	if c.Enabled {
+		if err := os.WriteFile(FRRFile+".new", []byte("! Written by VirtoMir; changes here are overwritten.\n"+text), 0o640); err != nil {
+			return c, err
+		}
+		defer os.Remove(FRRFile + ".new")
+		if out, err := r.Run(ctx, "vtysh", "--dryrun", "-f", FRRFile+".new"); err != nil {
+			return c, fmt.Errorf("FRR refuses these settings, nothing was changed: %w %s", err, strings.TrimSpace(string(out)))
+		}
+	}
 	if c.AppliedAS != 0 {
 		if _, err := r.Run(ctx, "vtysh", "-c", "configure terminal", "-c", fmt.Sprintf("no router bgp %d", c.AppliedAS)); err != nil {
 			return c, missing(err, "FRR (vtysh)")
@@ -203,11 +221,28 @@ func ApplyBGP(ctx context.Context, r Runner, c BGPConfig) (BGPConfig, error) {
 		c.AppliedAS = 0
 	}
 	if c.Enabled {
-		if err := os.WriteFile(FRRFile, []byte("! Written by VirtoMir; changes here are overwritten.\n"+text), 0o640); err != nil {
+		if before != 0 {
+			_ = os.Remove(previous)
+			if err := os.Rename(FRRFile, previous); err != nil && !os.IsNotExist(err) {
+				return c, err
+			}
+		}
+		if err := os.Rename(FRRFile+".new", FRRFile); err != nil {
 			return c, err
 		}
 		if _, err := r.Run(ctx, "vtysh", "-f", FRRFile); err != nil {
-			return c, err
+			_, _ = r.Run(ctx, "vtysh", "-c", "configure terminal", "-c", fmt.Sprintf("no router bgp %d", c.LocalAS))
+			if before == 0 {
+				return c, err
+			}
+			if e := os.Rename(previous, FRRFile); e != nil {
+				return c, fmt.Errorf("%w (and the previous settings are gone: %v)", err, e)
+			}
+			if _, e := r.Run(ctx, "vtysh", "-f", FRRFile); e != nil {
+				return c, fmt.Errorf("%w (and FRR did not take the previous settings back: %v)", err, e)
+			}
+			c.AppliedAS = before
+			return c, fmt.Errorf("%w; the previous settings are back", err)
 		}
 		c.AppliedAS = c.LocalAS
 	}

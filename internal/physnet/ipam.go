@@ -148,8 +148,9 @@ func (s *Store) Check(id, ip string) (string, error) {
 }
 
 // Allocate gives a machine an address of pool id: want if free, else the first free one.
-// A machine that holds an address of the pool keeps it.
-func (s *Store) Allocate(id string, a Allocation, want string) (Allocation, error) {
+// A machine that holds an address of the pool keeps it. busy says who else uses an address
+// ("" = nobody): somebody on the wire, a DHCP lease.
+func (s *Store) Allocate(id string, a Allocation, want string, busy ...func(netip.Addr) string) (Allocation, error) {
 	var got Allocation
 	err := s.change(func(st *state) error {
 		i := slices.IndexFunc(st.Pools, func(p IPPool) bool { return p.ID == id })
@@ -157,6 +158,22 @@ func (s *Store) Allocate(id string, a Allocation, want string) (Allocation, erro
 			return fmt.Errorf("%w: no IP pool %s", ErrNotFound, id)
 		}
 		p := &st.Pools[i]
+		used := func(ip netip.Addr) string {
+			if why := p.free(ip, a.VMUUID); why != "" {
+				return why
+			}
+			for _, o := range st.Pools { // another pool may hold it for a machine
+				if o.ID != p.ID && slices.ContainsFunc(o.Allocations, func(x Allocation) bool { return x.IP == ip.String() }) {
+					return fmt.Sprintf("%s is held in pool %s", ip, o.Name)
+				}
+			}
+			for _, f := range busy {
+				if why := f(ip); why != "" {
+					return why
+				}
+			}
+			return ""
+		}
 		if a.VMUUID != "" {
 			if j := slices.IndexFunc(p.Allocations, func(x Allocation) bool { return x.VMUUID == a.VMUUID }); j >= 0 && (want == "" || want == p.Allocations[j].IP) {
 				got = p.Allocations[j]
@@ -169,14 +186,14 @@ func (s *Store) Allocate(id string, a Allocation, want string) (Allocation, erro
 			if err != nil {
 				return invalidf("%q is not an IP address", want)
 			}
-			if why := p.free(w, a.VMUUID); why != "" {
+			if why := used(w); why != "" {
 				return fmt.Errorf("%w: %s", ErrConflict, why)
 			}
 			ip = w
 		} else {
 			end := netip.MustParseAddr(p.RangeEnd)
 			for c := netip.MustParseAddr(p.RangeStart); !end.Less(c); c = c.Next() {
-				if p.free(c, a.VMUUID) == "" {
+				if used(c) == "" {
 					ip = c
 					break
 				}

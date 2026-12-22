@@ -39,6 +39,7 @@ func (s *Server) physnetRoutes(mux *routeMux) {
 	mux.HandleFunc("PUT /api/v1/physnet/dns", s.setDNS)
 	mux.HandleFunc("POST /api/v1/physnet/dns/test", s.testDNS)
 	mux.HandleFunc("PUT /api/v1/cluster/peer/physnet", s.peerPhysnet)
+	mux.HandleFunc("GET /api/v1/cluster/peer/addresses", s.peerAddresses)
 }
 
 func (s *Server) noPhysnet(w http.ResponseWriter) bool {
@@ -103,6 +104,39 @@ type BGPView struct {
 	FRR      physnet.FRRStatus    `json:"frr"`
 	Sessions []physnet.BGPSession `json:"sessions"`
 	Error    string               `json:"error,omitempty"`
+	// Suggestions are networks of this host worth announcing.
+	Suggestions []BGPSuggestion `json:"suggestions"`
+}
+
+// BGPSuggestion is a prefix with where it comes from.
+type BGPSuggestion struct {
+	Prefix string `json:"prefix"`
+	Kind   string `json:"kind"` // network, floating
+	Name   string `json:"name"`
+}
+
+// bgpSuggestions are the routed and NAT networks of this host and its SDN floating IPs.
+func (s *Server) bgpSuggestions() []BGPSuggestion {
+	out := []BGPSuggestion{}
+	nets, _ := s.backend.ListNetworks()
+	for _, n := range nets {
+		if n.Mode != "route" && n.Mode != "open" && n.Mode != "nat" {
+			continue
+		}
+		for _, p := range []string{n.Subnet, n.Subnet6} {
+			if pf, err := netip.ParsePrefix(p); err == nil {
+				out = append(out, BGPSuggestion{Prefix: pf.Masked().String(), Kind: "network", Name: n.Name})
+			}
+		}
+	}
+	if s.sdn != nil {
+		for _, f := range s.sdn.ListFloatingIPs("", "") {
+			if a, err := netip.ParseAddr(f.ExternalIP); err == nil && f.InternalIP != "" {
+				out = append(out, BGPSuggestion{Prefix: netip.PrefixFrom(a, a.BitLen()).String(), Kind: "floating", Name: f.Description})
+			}
+		}
+	}
+	return out
 }
 
 func (s *Server) getBGP(w http.ResponseWriter, r *http.Request) {
@@ -111,7 +145,7 @@ func (s *Server) getBGP(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := physCtx(r)
 	defer cancel()
-	v := BGPView{Config: s.physnet.BGP(), FRR: physnet.DetectFRR(ctx, s.physRunner), Sessions: []physnet.BGPSession{}}
+	v := BGPView{Config: s.physnet.BGP(), FRR: physnet.DetectFRR(ctx, s.physRunner), Sessions: []physnet.BGPSession{}, Suggestions: s.bgpSuggestions()}
 	for i := range v.Config.Neighbors {
 		if v.Config.Neighbors[i].Password != "" {
 			v.Config.Neighbors[i].Password = "********"
@@ -164,7 +198,7 @@ func (s *Server) setBGP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		s.writeJSON(w, http.StatusBadGateway, map[string]string{"error": "saved, but FRR did not take it: " + err.Error()})
+		s.writeJSON(w, http.StatusBadGateway, map[string]string{"error": "FRR did not take it: " + err.Error()})
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -282,7 +316,107 @@ func (s *Server) checkIP(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, err)
 		return
 	}
+	if ip, perr := netip.ParseAddr(body.IP); why == "" && perr == nil {
+		ctx, cancel := physCtx(r)
+		defer cancel()
+		why = s.addressUsers(ctx, "")(ip.Unmap())
+	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"free": why == "", "reason": why})
+}
+
+// addressUsers says who uses an address already, on this host and the other members: DHCP
+// leases, the machines, and whoever answers on the wire (ARP and NDP tables, then a ping).
+// mac is the adapter the address is for, which may well have it.
+func (s *Server) addressUsers(ctx context.Context, mac string) func(netip.Addr) string {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	used := s.usedAddresses(ctx)
+	if s.cluster != nil && s.cluster.Clustered() {
+		members, _ := s.cluster.Members()
+		var mu sync.Mutex
+		var wg sync.WaitGroup
+		for _, n := range members {
+			if n.ID == s.cluster.SelfID() {
+				continue
+			}
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				var v struct{ Addresses map[netip.Addr]UsedAddress }
+				if s.peer(n).Call(ctx, http.MethodGet, "/api/v1/cluster/peer/addresses", nil, &v) != nil {
+					return // a member that does not answer does not hold the machine up
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				for a, u := range v.Addresses {
+					if _, ok := used[a]; !ok {
+						used[a] = u
+					}
+				}
+			}()
+		}
+		wg.Wait()
+	}
+	return func(a netip.Addr) string {
+		if u, ok := used[a]; ok && (mac == "" || !strings.EqualFold(u.MAC, mac)) {
+			return fmt.Sprintf("%s is in use by %s", a, u.Who)
+		}
+		c, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if _, ok := used[a]; !ok && physnet.Answers(c, s.physRunner, a) {
+			return fmt.Sprintf("something answers at %s already", a)
+		}
+		return ""
+	}
+}
+
+// UsedAddress is who holds an address.
+type UsedAddress struct {
+	MAC string `json:"mac,omitempty"`
+	Who string `json:"who"`
+}
+
+func (s *Server) usedAddresses(ctx context.Context) map[netip.Addr]UsedAddress {
+	used := map[netip.Addr]UsedAddress{}
+	for a, mac := range physnet.Taken(ctx, s.physRunner) {
+		used[a] = UsedAddress{MAC: mac, Who: "the device " + mac}
+	}
+	nets, _ := s.backend.ListNetworks()
+	for _, n := range nets {
+		if !n.Active {
+			continue
+		}
+		leases, _ := s.backend.NetworkLeases(n.Name)
+		for _, l := range leases {
+			if a, err := netip.ParseAddr(l.IP); err == nil {
+				who := l.Hostname
+				if who == "" {
+					who = l.MAC
+				}
+				used[a.Unmap()] = UsedAddress{MAC: l.MAC, Who: who + " (DHCP lease of network " + n.Name + ")"}
+			}
+		}
+	}
+	if m, ok := s.backend.(interface {
+		MachineAddresses(ctx context.Context) ([]virt.MachineAddresses, error)
+	}); ok {
+		list, _ := m.MachineAddresses(ctx)
+		for _, d := range list {
+			for _, nic := range d.NICs {
+				for _, a := range nic.Addresses {
+					used[a.Unmap()] = UsedAddress{MAC: nic.MAC, Who: "machine " + d.Name}
+				}
+			}
+		}
+	}
+	return used
+}
+
+func (s *Server) peerAddresses(w http.ResponseWriter, r *http.Request) {
+	if s.notPeer(w, r) || s.noPhysnet(w) {
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"addresses": s.usedAddresses(r.Context())})
 }
 
 // reserveIP holds an address for something outside VirtoMir (a printer, a VIP).
@@ -301,7 +435,7 @@ func (s *Server) reserveIP(w http.ResponseWriter, r *http.Request) {
 		s.writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "say what the address is for"})
 		return
 	}
-	a, err := s.physnet.Allocate(r.PathValue("id"), physnet.Allocation{VMName: body.Name, Host: s.hostName}, body.IP)
+	a, err := s.physnet.Allocate(r.PathValue("id"), physnet.Allocation{VMName: body.Name, Host: s.hostName}, body.IP, s.addressUsers(r.Context(), ""))
 	if err != nil {
 		s.writeError(w, err)
 		return
@@ -429,7 +563,7 @@ type IPRequest struct {
 
 // fixedAddress takes an address of the pool for a new machine and writes it into its
 // cloud-init; it returns the allocation (to claim or release) or answers the error.
-func (s *Server) fixedAddress(w http.ResponseWriter, spec *virt.CreateSpec, req IPRequest) (physnet.Allocation, bool) {
+func (s *Server) fixedAddress(ctx context.Context, w http.ResponseWriter, spec *virt.CreateSpec, req IPRequest) (physnet.Allocation, bool) {
 	if s.noPhysnet(w) {
 		return physnet.Allocation{}, false
 	}
@@ -453,7 +587,7 @@ func (s *Server) fixedAddress(w http.ResponseWriter, spec *virt.CreateSpec, req 
 	if host == "" {
 		host = strings.ToLower(strings.NewReplacer(".", "-", "_", "-", "+", "-").Replace(spec.Name))
 	}
-	a, err := s.physnet.Allocate(pool.ID, physnet.Allocation{MAC: spec.Network.MAC, VMName: spec.Name, Hostname: host, Host: s.hostName}, req.IP)
+	a, err := s.physnet.Allocate(pool.ID, physnet.Allocation{MAC: spec.Network.MAC, VMName: spec.Name, Hostname: host, Host: s.hostName}, req.IP, s.addressUsers(ctx, spec.Network.MAC))
 	if err != nil {
 		s.writeError(w, err)
 		return physnet.Allocation{}, false
