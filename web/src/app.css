@@ -77,6 +77,7 @@
   --metal-hover: var(--surface-hover);
   --metal-pressed: var(--bg-elev);
   --metal-head: #000;
+  --on-metal-head: #f4f1e8; /* text on it, in both themes */
   --metal-accent: var(--primary);
   --bevel: inset 1px 1px 0 var(--hi), inset -1px -1px 0 var(--lo);
   --bevel-in: inset 1px 1px 0 var(--lo), inset -1px -1px 0 var(--hi);
@@ -124,6 +125,7 @@
   --metal-hover: var(--surface-hover);
   --metal-pressed: var(--surface-2);
   --metal-head: #111;
+  --on-metal-head: #f4f1e8;
   --metal-accent: var(--primary);
   --bevel: inset 1px 1px 0 var(--hi), inset -1px -1px 0 var(--lo);
   --bevel-in: inset 1px 1px 0 var(--lo), inset -1px -1px 0 var(--hi);

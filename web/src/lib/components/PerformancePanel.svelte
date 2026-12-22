@@ -194,6 +194,7 @@
     padding: 6px 10px 6px 18px;
     border-bottom: var(--frame) solid var(--border-strong);
     background: var(--metal-head);
+    color: var(--on-metal-head);
   }
   h2 {
     display: flex;

@@ -922,6 +922,7 @@
     padding: 8px 18px;
     border-bottom: var(--frame) solid var(--border-strong);
     background: var(--metal-head);
+    color: var(--on-metal-head);
     font-size: 14px;
     font-weight: 700;
   }

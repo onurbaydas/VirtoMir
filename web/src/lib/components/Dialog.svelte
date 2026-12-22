@@ -79,6 +79,7 @@
     padding: 10px 10px 10px 18px;
     border-bottom: var(--frame) solid var(--border-strong);
     background: var(--brushed), var(--metal-head);
+    color: var(--on-metal-head);
     box-shadow: inset 0 3px 0 var(--accent);
   }
   h2 {
@@ -89,7 +90,7 @@
   }
   header p {
     margin: 2px 0 0;
-    color: var(--text-2);
+    color: color-mix(in srgb, var(--on-metal-head) 78%, transparent);
     font-size: 13px;
   }
   .x {
@@ -123,6 +124,9 @@
     padding: 12px 18px;
     border-top: var(--frame) solid var(--border-strong);
     background: var(--metal-head);
+  }
+  footer :global(.ui-btn.ghost:not(:hover)) {
+    color: var(--on-metal-head);
   }
   @keyframes pop {
     from {
