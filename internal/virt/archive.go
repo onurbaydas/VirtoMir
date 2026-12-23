@@ -560,7 +560,10 @@ func putTPM(uuid string, files map[string][]byte) (err error) {
 		}
 	}()
 	for name, b := range files {
-		p := filepath.Join(dir, path.Clean("/"+name))
+		if !tpmFileRE.MatchString(name) {
+			return fmt.Errorf("%q is no file of a TPM", name)
+		}
+		p := filepath.Join(dir, name)
 		if err := os.MkdirAll(filepath.Dir(p), 0o711); err != nil {
 			return err
 		}

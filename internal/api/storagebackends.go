@@ -41,6 +41,11 @@ type BlockPooler interface {
 	CreateBlockPool(name string) error
 }
 
+// PoolChecker is the part of the backend that knows where a pool may be.
+type PoolChecker interface {
+	CheckPool(name, path string) (string, error)
+}
+
 func (s *Server) storageBackends(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
@@ -137,9 +142,13 @@ func (s *Server) createPoolHere(ctx context.Context, spec *virt.PoolSpec) error 
 // createBtrfsPool puts a pool into a subvolume of its own, so that it can be snapshotted,
 // limited and sent by itself; images in it are copied by sharing blocks.
 func (s *Server) createBtrfsPool(ctx context.Context, spec virt.PoolSpec) error {
-	path := filepath.Clean(spec.Path)
-	if !filepath.IsAbs(path) || path != spec.Path && path+"/" != spec.Path {
-		return fmt.Errorf("%w: the subvolume's path starts with /", storconn.ErrInvalid)
+	b, ok := s.backend.(PoolChecker)
+	if !ok {
+		return errors.New("btrfs pools are not available on this host")
+	}
+	path, err := b.CheckPool(spec.Name, spec.Path) // before a folder is made
+	if err != nil {
+		return err
 	}
 	if _, err := os.Lstat(path); err == nil {
 		return fmt.Errorf("%w: %s already exists", storconn.ErrInvalid, path)

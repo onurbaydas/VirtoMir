@@ -607,8 +607,10 @@ func (v *vmxFolder) readUTM(dir string) (Machine, error) {
 			m.MemoryMiB = uint64(n)
 		}
 	}
-	m.VCPUs = int(max(1, num(x, "System", "CPUCount")))
-	if num(x, "System", "CPUCount") == 0 {
+	m.VCPUs = 1
+	if n := num(x, "System", "CPUCount"); n > 0 && n <= 512 {
+		m.VCPUs = int(n)
+	} else if n == 0 {
 		m.VCPUs = 2 // it took all the Mac has
 		m.Notes = append(m.Notes, "It used all processors of the Mac; here it gets 2.")
 	}

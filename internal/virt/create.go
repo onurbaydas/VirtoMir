@@ -511,7 +511,7 @@ func copyVolumeInto(l *libvirt.Libvirt, src, pool, name, format string, minBytes
 		return libvirt.StorageVol{}, "", refusedf("Pool %s already has a volume named %s.", pool, name)
 	}
 	if poolKeepsFiles(l, pool) && poolKeepsFiles(l, srcVol.Pool) {
-		if vol, path, ok := reflinkInto(l, p, srcVol, src, name, format); ok {
+		if vol, path, ok := reflinkInto(l, p, srcVol, name, format); ok {
 			if minBytes > srcCap {
 				if err := resizeVol(l, vol, minBytes); err != nil {
 					dropVolume(slog.Default(), l, vol)
@@ -550,7 +550,7 @@ func copyVolumeInto(l *libvirt.Libvirt, src, pool, name, format string, minBytes
 
 // reflinkInto copies an image of the same format at once when both directories are on one
 // btrfs or XFS file system.
-func reflinkInto(l *libvirt.Libvirt, p libvirt.StoragePool, srcVol libvirt.StorageVol, src, name, format string) (libvirt.StorageVol, string, bool) {
+func reflinkInto(l *libvirt.Libvirt, p libvirt.StoragePool, srcVol libvirt.StorageVol, name, format string) (libvirt.StorageVol, string, bool) {
 	var none libvirt.StorageVol
 	raw, err := l.StoragePoolGetXMLDesc(p, 0)
 	if err != nil {
@@ -558,6 +558,14 @@ func reflinkInto(l *libvirt.Libvirt, p libvirt.StoragePool, srcVol libvirt.Stora
 	}
 	var px libvirtxml.StoragePool
 	if px.Unmarshal(raw) != nil || px.Target == nil || px.Target.Path == "" {
+		return none, "", false
+	}
+	if !filepath.IsLocal(name) || filepath.Base(name) != name {
+		return none, "", false
+	}
+	// Where libvirt says the image is, not what the request called it.
+	src, err := l.StorageVolGetPath(srcVol)
+	if err != nil {
 		return none, "", false
 	}
 	info, err := volumeInfo(l, srcVol)

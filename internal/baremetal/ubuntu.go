@@ -188,11 +188,11 @@ func unpackNetboot(archive, out string) error {
 		if err != nil {
 			return err
 		}
-		name := strings.TrimPrefix(h.Name, "./")
-		if h.Typeflag != tar.TypeReg || (name != "amd64/linux" && name != "amd64/initrd") {
+		name := map[string]string{"amd64/linux": "linux", "amd64/initrd": "initrd"}[strings.TrimPrefix(h.Name, "./")]
+		if h.Typeflag != tar.TypeReg || name == "" {
 			continue
 		}
-		to := filepath.Join(out, strings.TrimPrefix(name, "amd64/"))
+		to := filepath.Join(out, name)
 		w, err := os.Create(to + ".part")
 		if err != nil {
 			return err

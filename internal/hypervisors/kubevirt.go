@@ -23,6 +23,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/onurbaydas/virtomir/internal/engines"
+	"github.com/onurbaydas/virtomir/internal/webaddr"
 )
 
 // KubeVirt: virtual machines that are objects of a Kubernetes cluster. VirtoMir talks to the
@@ -68,9 +69,9 @@ func (e kubeError) Is(target error) bool {
 	return false
 }
 
-// parseKubeconfig reads the current context. files: whether it may name files, which only one
-// that lies on this host may; one that came through the API could read any file as root.
-func parseKubeconfig(raw []byte, files bool) (*kubeClient, error) {
+// parseKubeconfig reads the current context. read opens the files it names, which only one that
+// lies on this host may do; one that came through the API could read any file as root: nil.
+func parseKubeconfig(raw []byte, read func(string) ([]byte, error)) (*kubeClient, error) {
 	var k struct {
 		Current  string `yaml:"current-context"`
 		Contexts []struct {
@@ -115,18 +116,19 @@ func parseKubeconfig(raw []byte, files bool) (*kubeClient, error) {
 		if file == "" {
 			return nil, nil
 		}
-		if !files {
+		if read == nil {
 			return nil, invalidf("the kubeconfig names files (%s): use one with the certificates inside (kubectl config view --raw --flatten)", file)
 		}
-		return os.ReadFile(file)
+		return read(file)
 	}
+	server := ""
 	c := &kubeClient{}
 	conf := &tls.Config{MinVersion: tls.VersionTLS12}
 	for _, cl := range k.Clusters {
 		if cl.Name != cluster {
 			continue
 		}
-		c.server = strings.TrimRight(cl.Cluster.Server, "/")
+		server = strings.TrimRight(cl.Cluster.Server, "/")
 		conf.InsecureSkipVerify, conf.ServerName = cl.Cluster.Insecure, cl.Cluster.TLSName //nolint:gosec // what the kubeconfig says
 		ca, err := data(cl.Cluster.CAData, cl.Cluster.CA)
 		if err != nil {
@@ -139,10 +141,11 @@ func parseKubeconfig(raw []byte, files bool) (*kubeClient, error) {
 			}
 		}
 	}
-	u, err := url.Parse(c.server)
-	if err != nil || u.Scheme != "https" || u.Host == "" {
+	u, err := url.Parse(server)
+	if err != nil || u.Scheme != "https" || webaddr.Base(server) != nil {
 		return nil, invalidf("the kubeconfig has no current cluster with an https address")
 	}
+	c.server = server
 	for _, us := range k.Users {
 		if us.Name != user {
 			continue
@@ -179,7 +182,7 @@ func (h *kubeVirt) client() (*kubeClient, error) {
 	defer h.mu.Unlock()
 	if h.pasted != "" {
 		if h.c == nil {
-			c, err := parseKubeconfig([]byte(h.pasted), false)
+			c, err := parseKubeconfig([]byte(h.pasted), nil)
 			if err != nil {
 				return nil, err
 			}
@@ -199,7 +202,7 @@ func (h *kubeVirt) client() (*kubeClient, error) {
 		if err != nil {
 			return nil, err
 		}
-		c, err := parseKubeconfig(raw, true)
+		c, err := parseKubeconfig(raw, os.ReadFile)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", p, err)
 		}

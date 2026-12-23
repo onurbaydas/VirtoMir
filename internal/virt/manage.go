@@ -461,7 +461,7 @@ func copyVolume(l *libvirt.Libvirt, src, newName string) (libvirt.StorageVol, st
 		return convertVolume(l, src, srcVol.Pool, newName, sv.Capacity.Value)
 	}
 	if format := nvFormat(nv); format != "" {
-		if vol, path, ok := reflinkInto(l, pool, srcVol, src, newName, format); ok {
+		if vol, path, ok := reflinkInto(l, pool, srcVol, newName, format); ok {
 			return vol, path, nil
 		}
 	}

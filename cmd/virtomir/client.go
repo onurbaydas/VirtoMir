@@ -122,13 +122,14 @@ func fingerprintOf(c *x509.Certificate) string {
 // tlsConfig trusts exactly the pinned certificate, or what this computer trusts.
 func (r Remote) tlsConfig() *tls.Config {
 	want := normalFingerprint(r.Fingerprint)
-	if want == "" {
-		return &tls.Config{MinVersion: tls.VersionTLS12}
-	}
+	pinned := want != ""
 	return &tls.Config{
 		MinVersion:         tls.VersionTLS12,
-		InsecureSkipVerify: true, //nolint:gosec // VerifyConnection compares the pinned fingerprint instead
+		InsecureSkipVerify: pinned, // VerifyConnection compares the fingerprint instead
 		VerifyConnection: func(s tls.ConnectionState) error {
+			if !pinned {
+				return nil // checked already
+			}
 			if got := fingerprintOf(s.PeerCertificates[0]); got != want {
 				return fmt.Errorf("the certificate changed: its fingerprint is %s, not the %s saved for this remote; if you replaced it, add the remote again", got, want)
 			}

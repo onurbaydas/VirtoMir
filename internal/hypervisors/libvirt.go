@@ -50,8 +50,11 @@ type libvirtDriver struct {
 	err   error
 }
 
+// systemURIs are the drivers' addresses; the one of another host is part of a command there.
+var systemURIs = map[string]libvirt.ConnectURI{CloudHypervisor: "ch:///system", Xen: "xen:///system", Bhyve: "bhyve:///system", "qemu": "qemu:///system"}
+
 func newLibvirt(id, kind, address string, sys system, log *slog.Logger) *libvirtDriver {
-	return &libvirtDriver{id: id, kind: kind, address: address, uri: libvirt.ConnectURI(kind + ":///system"), sys: sys, log: log}
+	return &libvirtDriver{id: id, kind: kind, address: address, uri: systemURIs[kind], sys: sys, log: log}
 }
 
 func (h *libvirtDriver) close() {

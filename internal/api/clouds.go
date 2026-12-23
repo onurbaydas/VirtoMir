@@ -286,8 +286,8 @@ func (s *Server) sweepBundles(then time.Time) {
 // useBundle keeps an upload from being swept while its machine is copied. done(true) deletes
 // it when that was its only machine.
 func (s *Server) useBundle(ctx context.Context, c imports.Connection) (done func(ok bool)) {
-	dir := filepath.Clean(c.Address)
-	if !strings.HasPrefix(filepath.Base(dir), bundlePrefix) || !s.inPool(dir) {
+	dir := s.bundleDir(c.Address)
+	if dir == "" {
 		return func(bool) {}
 	}
 	now := time.Now()
@@ -300,15 +300,20 @@ func (s *Server) useBundle(ctx context.Context, c imports.Connection) (done func
 	}
 }
 
-func (s *Server) inPool(dir string) bool {
+// bundleDir is the folder of an upload in one of this host's pools; "" for any other folder.
+func (s *Server) bundleDir(address string) string {
+	parent, name := filepath.Split(filepath.Clean(address))
+	if !strings.HasPrefix(name, bundlePrefix) || !filepath.IsLocal(name) {
+		return ""
+	}
 	pools, err := s.backend.ListPools()
 	if err != nil {
-		return false
+		return ""
 	}
 	for _, p := range pools {
-		if p.Path != "" && filepath.Dir(dir) == filepath.Clean(p.Path) {
-			return true
+		if p.Path != "" && filepath.Clean(parent) == filepath.Clean(p.Path) {
+			return filepath.Join(p.Path, name)
 		}
 	}
-	return false
+	return ""
 }

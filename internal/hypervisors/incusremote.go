@@ -21,12 +21,13 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 )
 
 func newRemoteIncus(r Remote, cert, key string) *incus {
-	conf := &tls.Config{MinVersion: tls.VersionTLS13, InsecureSkipVerify: true, //nolint:gosec // the certificate is compared with the token's fingerprint
+	conf := &tls.Config{MinVersion: tls.VersionTLS13, InsecureSkipVerify: r.Fingerprint != "", // it is compared with the token's fingerprint instead
 		VerifyConnection: func(s tls.ConnectionState) error {
 			sum := sha256.Sum256(s.PeerCertificates[0].Raw)
 			if !strings.EqualFold(hex.EncodeToString(sum[:]), r.Fingerprint) {
@@ -66,6 +67,8 @@ func clientCertificate() (cert, key string, err error) {
 	}
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: raw})), nil
 }
+
+var incusAddressRE = regexp.MustCompile(`^([A-Za-z0-9_]([A-Za-z0-9_.-]{0,252})|\[[0-9a-fA-F:.]+(%[A-Za-z0-9._-]+)?\]):[0-9]{1,5}$`)
 
 type incusToken struct {
 	Fingerprint string    `json:"fingerprint"`
@@ -122,7 +125,11 @@ func (m *Manager) addIncus(ctx context.Context, r Remote) (Info, error) {
 	r.Fingerprint = strings.ToLower(t.Fingerprint)
 	var last error
 	for _, a := range t.Addresses {
-		r.Address = a
+		if !incusAddressRE.MatchString(a) { // the token says so, and it came from somebody else
+			last = invalidf("%q is not an address", a)
+			continue
+		}
+		r := Remote{Kind: Incus, Name: r.Name, Address: a, Token: r.Token, Fingerprint: r.Fingerprint}
 		h := newRemoteIncus(r, cert, key)
 		try, cancel := context.WithTimeout(ctx, 8*time.Second)
 		if _, last = h.call(try, http.MethodGet, "/1.0", nil, nil); last == nil {

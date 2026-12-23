@@ -655,6 +655,19 @@ func checkPoolPath(p string, protected []string) (string, error) {
 	return p, nil
 }
 
+// CheckPool says whether a directory pool of this name may be made at path, before anything is
+// written there, and returns the path cleaned.
+func (c *Client) CheckPool(name, path string) (string, error) {
+	if err := checkName("Pool", name); err != nil {
+		return "", err
+	}
+	var protected []string
+	if c.ProtectedDirs != nil {
+		protected = c.ProtectedDirs()
+	}
+	return checkPoolPath(path, protected)
+}
+
 // poolXML builds the libvirt definition for a pool spec. protected: see checkPoolPath.
 func poolXML(spec PoolSpec, protected ...string) (libvirtxml.StoragePool, error) {
 	if err := checkName("Pool", spec.Name); err != nil {

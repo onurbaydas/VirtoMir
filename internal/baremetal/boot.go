@@ -315,9 +315,11 @@ func (b *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "files/"):
 		system, name, _ := strings.Cut(strings.TrimPrefix(path, "files/"), "/")
-		if (system == OSDebian && slices.Contains(installerFiles, name)) || (system == OSUbuntu && slices.Contains(ubuntuFiles, name)) {
-			http.ServeFile(w, r, filepath.Join(b.Dir, system, name))
-			return
+		for sys, files := range map[string][]string{OSDebian: installerFiles, OSUbuntu: ubuntuFiles} {
+			if i := slices.Index(files, name); sys == system && i >= 0 {
+				http.ServeFile(w, r, filepath.Join(b.Dir, sys, files[i]))
+				return
+			}
 		}
 		text(http.StatusNotFound, "no such boot file\n")
 		return

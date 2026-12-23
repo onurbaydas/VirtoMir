@@ -341,6 +341,9 @@ func (m *Manager) Create(pool, name string, bytes uint64) error {
 	if !ok {
 		return invalidf("%s is no LINSTOR pool", pool)
 	}
+	if !nameRE.MatchString(pool) || !volumeRE.MatchString(name) { // Sync would never link it
+		return invalidf("a volume's name is made of letters, digits, '.', '_', '+' and '-'")
+	}
 	ctx, cancel := ctxOp()
 	defer cancel()
 	res := ResourceName(pool, name)

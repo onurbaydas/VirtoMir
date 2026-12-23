@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/onurbaydas/virtomir/internal/atomicfile"
+	"github.com/onurbaydas/virtomir/internal/webaddr"
 )
 
 // Is this host able to do its work? GET /readyz answers it for uptime checks and load
@@ -180,6 +181,9 @@ var pingClient = &http.Client{Timeout: 10 * time.Second}
 
 // ping asks the address once. Its errors leave the address out: the path is the check's key.
 func ping(ctx context.Context, target string) error {
+	if err := webaddr.Full(target); err != nil {
+		return err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return errors.New("not a usable address")

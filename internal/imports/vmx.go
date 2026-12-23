@@ -32,7 +32,7 @@ type vmxFolder struct {
 func (v *vmxFolder) close() {}
 
 func openVMX(dir string) (source, error) {
-	if !filepath.IsAbs(dir) {
+	if !strings.HasPrefix(dir, "/") {
 		return nil, invalidf("Give the full path of the folder on this host, like /srv/vmware.")
 	}
 	root, err := filepath.EvalSymlinks(filepath.Clean(dir))

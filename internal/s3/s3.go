@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/onurbaydas/virtomir/internal/webaddr"
 )
 
 // Client talks to one S3 endpoint.
@@ -143,8 +145,12 @@ func Is(err error, codes ...string) bool {
 // Do sends one request; path-style addresses work with every S3 server. body may be nil;
 // the caller closes the answer.
 func (c *Client) Do(ctx context.Context, method, bucket, key string, q url.Values, header http.Header, body io.Reader, size int64) (*http.Response, error) {
-	u, err := url.Parse(strings.TrimRight(c.Endpoint, "/"))
-	if err != nil || u.Host == "" {
+	base := strings.TrimRight(c.Endpoint, "/")
+	if webaddr.Base(base) != nil {
+		return nil, fmt.Errorf("%q is not a storage address", c.Endpoint)
+	}
+	u, err := url.Parse(base)
+	if err != nil {
 		return nil, fmt.Errorf("%q is not a storage address", c.Endpoint)
 	}
 	u.Path = "/" + bucket

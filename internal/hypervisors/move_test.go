@@ -324,3 +324,23 @@ func srvCert(*http.Request) []byte { return testCert }
 func testTLS() *tls.Config {
 	return &tls.Config{ClientAuth: tls.RequestClientCert, MinVersion: tls.VersionTLS13}
 }
+
+// The token comes from somebody else: an address in it is only ever a host and a port.
+func TestIncusTokenAddresses(t *testing.T) {
+	m, err := open(t.TempDir(), testSystem(t), quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []string{"127.0.0.1:1/x?", "a@127.0.0.1:1", "127.0.0.1", "", "h:1#"} {
+		b, _ := json.Marshal(map[string]any{"fingerprint": strings.Repeat("0", 64), "addresses": []string{a}, "secret": "s"})
+		_, err := m.AddRemote(t.Context(), Remote{Kind: Incus, Name: "lab", Token: base64.StdEncoding.EncodeToString(b)})
+		if err == nil || !strings.Contains(err.Error(), "is not an address") {
+			t.Errorf("%q: %v", a, err)
+		}
+	}
+	for _, a := range []string{"127.0.0.1:8443", "[fd00::1]:8443", "incus-01.example.com:8443"} {
+		if !incusAddressRE.MatchString(a) {
+			t.Errorf("%s was refused", a)
+		}
+	}
+}

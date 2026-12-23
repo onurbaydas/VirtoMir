@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/onurbaydas/virtomir/internal/webaddr"
 )
 
 // Where the activity log can be forwarded to (SIEMConfig.Format).
@@ -209,7 +211,11 @@ func newHTTPTarget(cfg SIEMConfig) *httpTarget {
 }
 
 func (t *httpTarget) do(cfg SIEMConfig, method, path, contentType string, body []byte) ([]byte, error) {
-	req, err := http.NewRequest(method, strings.TrimRight(cfg.Target, "/")+path, bytes.NewReader(body))
+	base := strings.TrimRight(cfg.Target, "/")
+	if err := webaddr.Base(base); err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequest(method, base+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}

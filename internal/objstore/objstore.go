@@ -27,6 +27,7 @@ import (
 
 	"github.com/onurbaydas/virtomir/internal/s3"
 	"github.com/onurbaydas/virtomir/internal/sharedstore"
+	"github.com/onurbaydas/virtomir/internal/webaddr"
 )
 
 // ErrInvalid is a request that cannot work.
@@ -109,7 +110,7 @@ func (e Endpoint) Check(ctx context.Context) error {
 			err = fmt.Errorf("this key cannot manage users (radosgw-admin caps add --uid=… --caps=\"users=*;buckets=*\"): %w", err)
 		}
 	case MinIO:
-		err = e.minio(ctx, http.MethodGet, "list-users", nil, nil, false)
+		err = e.minio(ctx, http.MethodGet, "list-users", nil, nil)
 		if err != nil {
 			err = fmt.Errorf("this key cannot manage users; use MinIO's root key or one with the consoleAdmin policy: %w", err)
 		}
@@ -278,7 +279,7 @@ func (e Endpoint) quota(ctx context.Context, b Bucket) error {
 			return nil // a new bucket has none
 		}
 		body, _ := json.Marshal(map[string]any{"quota": b.QuotaGiB << 30, "quotatype": "hard"})
-		return e.minio(ctx, http.MethodPut, "set-bucket-quota", url.Values{"bucket": {b.Name}}, body, false)
+		return e.minio(ctx, http.MethodPut, "set-bucket-quota", url.Values{"bucket": {b.Name}}, body)
 	}
 	return nil
 }
@@ -290,7 +291,11 @@ func (e Endpoint) rgw(ctx context.Context, method, what string, q url.Values, ou
 }
 
 func (e Endpoint) admin(ctx context.Context, method, path string, q url.Values, body []byte, out any) error {
-	u, err := url.Parse(strings.TrimRight(e.URL, "/") + path)
+	base := strings.TrimRight(e.URL, "/")
+	if err := webaddr.Base(base); err != nil {
+		return err
+	}
+	u, err := url.Parse(base + path)
 	if err != nil {
 		return err
 	}
@@ -325,38 +330,41 @@ func (e Endpoint) admin(ctx context.Context, method, path string, q url.Values, 
 	return json.Unmarshal(raw, out)
 }
 
-func (e Endpoint) minio(ctx context.Context, method, what string, q url.Values, body []byte, secret bool) error {
-	if secret {
-		var err error
-		if body, err = sealMinio(e.SecretKey, body); err != nil {
-			return err
-		}
+// minioSealed encrypts the body, for the calls that take secrets.
+func (e Endpoint) minioSealed(ctx context.Context, method, what string, q url.Values, body []byte) error {
+	sealed, err := sealMinio(e.SecretKey, body)
+	if err != nil {
+		return err
 	}
+	return e.minio(ctx, method, what, q, sealed)
+}
+
+func (e Endpoint) minio(ctx context.Context, method, what string, q url.Values, body []byte) error {
 	return e.admin(ctx, method, "/minio/admin/v3/"+what, q, body, nil)
 }
 
 func (e Endpoint) minioUser(ctx context.Context, b Bucket) error {
 	user, _ := json.Marshal(map[string]string{"secretKey": b.SecretKey, "status": "enabled"})
-	if err := e.minio(ctx, http.MethodPut, "add-user", url.Values{"accessKey": {b.User}}, user, true); err != nil {
+	if err := e.minioSealed(ctx, http.MethodPut, "add-user", url.Values{"accessKey": {b.User}}, user); err != nil {
 		return fmt.Errorf("make the bucket's user: %w", err)
 	}
 	policy, _ := json.Marshal(map[string]any{"Version": "2012-10-17", "Statement": []map[string]any{
 		{"Effect": "Allow", "Action": []string{"s3:*"}, "Resource": []string{"arn:aws:s3:::" + b.Name, "arn:aws:s3:::" + b.Name + "/*"}},
 		{"Effect": "Deny", "Action": []string{"s3:DeleteBucket", "s3:ForceDeleteBucket"}, "Resource": []string{"arn:aws:s3:::" + b.Name}},
 	}})
-	if err := e.minio(ctx, http.MethodPut, "add-canned-policy", url.Values{"name": {"virtomir-" + b.Name}}, policy, false); err != nil {
+	if err := e.minio(ctx, http.MethodPut, "add-canned-policy", url.Values{"name": {"virtomir-" + b.Name}}, policy); err != nil {
 		return fmt.Errorf("make the bucket's policy: %w", err)
 	}
 	attach, _ := json.Marshal(map[string]any{"policies": []string{"virtomir-" + b.Name}, "user": b.User})
-	if err := e.minio(ctx, http.MethodPost, "idp/builtin/policy/attach", nil, attach, true); err != nil {
+	if err := e.minioSealed(ctx, http.MethodPost, "idp/builtin/policy/attach", nil, attach); err != nil {
 		return fmt.Errorf("give the user its bucket: %w", err)
 	}
 	return nil
 }
 
 func (e Endpoint) dropMinioUser(ctx context.Context, b Bucket) {
-	_ = e.minio(ctx, http.MethodDelete, "remove-user", url.Values{"accessKey": {b.User}}, nil, false)
-	_ = e.minio(ctx, http.MethodDelete, "remove-canned-policy", url.Values{"name": {"virtomir-" + b.Name}}, nil, false)
+	_ = e.minio(ctx, http.MethodDelete, "remove-user", url.Values{"accessKey": {b.User}}, nil)
+	_ = e.minio(ctx, http.MethodDelete, "remove-canned-policy", url.Values{"name": {"virtomir-" + b.Name}}, nil)
 }
 
 // sealMinio encrypts a request body as MinIO's admin API takes secrets: a key made from the

@@ -281,6 +281,9 @@ func (h *microVM) Create(ctx context.Context, s Spec, report func(string)) (stri
 	if err != nil {
 		return "", err
 	}
+	if !filepath.IsLocal(s.Image) || !filepath.IsLocal(s.Kernel) {
+		return "", invalidf("choose the image and the kernel from the list")
+	}
 	src := filepath.Join(h.images(), s.Image)
 	fi, err := os.Stat(src)
 	if err != nil {

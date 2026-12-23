@@ -473,7 +473,7 @@ func (m *Manager) RemoveRemote(id string) error {
 func (m *Manager) SetKubeconfig(ctx context.Context, kc string) (Info, error) {
 	kv := newKubeVirt(kc, m.sys)
 	if kc != "" {
-		if _, err := parseKubeconfig([]byte(kc), false); err != nil {
+		if _, err := parseKubeconfig([]byte(kc), nil); err != nil {
 			return Info{}, err
 		}
 	}

@@ -127,7 +127,11 @@ func (c *Client) ImportMachine(ctx context.Context, s ImportSpec, report func(st
 			return fail(invalidf("Unsupported bus %q.", d.Bus))
 		}
 		label := fmt.Sprintf("disk %d of %d", i+1, len(s.Disks))
-		dst := filepath.Join(dir, fmt.Sprintf("%s-disk%d.qcow2", s.Name, i))
+		file := fmt.Sprintf("%s-disk%d.qcow2", s.Name, i)
+		if !filepath.IsLocal(file) || filepath.Base(file) != file {
+			return fail(invalidf("%q cannot be the name of a disk.", file))
+		}
+		dst := filepath.Join(dir, file)
 		if _, err := os.Lstat(dst); err == nil {
 			return fail(refusedf("%s already exists in pool %s.", filepath.Base(dst), s.Pool))
 		}

@@ -310,7 +310,7 @@ var ProcNet = "/proc/net"
 // Listening returns a port of [from, to] that a program of the host itself listens on
 // (0 = none): a forward would take it away from the outside.
 func Listening(protocol string, from, to int) int {
-	for _, name := range []string{protocol, protocol + "6"} {
+	for _, name := range map[string][]string{"tcp": {"tcp", "tcp6"}, "udp": {"udp", "udp6"}}[protocol] {
 		f, err := os.Open(filepath.Join(ProcNet, name))
 		if err != nil {
 			continue
