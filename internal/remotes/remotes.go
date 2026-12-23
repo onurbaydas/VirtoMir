@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/onurbaydas/virtomir/internal/atomicfile"
+	"github.com/onurbaydas/virtomir/internal/webaddr"
 )
 
 // Secret is what the API shows instead of a stored token; sending it back keeps the token.
@@ -169,25 +170,19 @@ func (s *Store) save(next []Remote) error {
 
 func hexOf(s string) string { return strings.ToLower(strings.NewReplacer(":", "", " ", "").Replace(s)) }
 
+func fingerprintOf(c *x509.Certificate) string { return fmt.Sprintf("%x", sha256.Sum256(c.Raw)) }
+
 func (r Remote) client() *http.Client {
-	conf := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true} // VerifyConnection does it
-	conf.VerifyConnection = func(cs tls.ConnectionState) error {
-		leaf := cs.PeerCertificates[0]
-		got := fmt.Sprintf("%x", sha256.Sum256(leaf.Raw))
-		if r.Fingerprint != "" {
-			if hexOf(r.Fingerprint) == got {
-				return nil
+	// Go checks the certificate, unless one is pinned: then it has to be exactly that one.
+	pinned := r.Fingerprint != ""
+	conf := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: pinned}
+	if pinned {
+		conf.VerifyConnection = func(cs tls.ConnectionState) error {
+			if got := fingerprintOf(cs.PeerCertificates[0]); got != hexOf(r.Fingerprint) {
+				return &Untrusted{got}
 			}
-			return &Untrusted{got}
+			return nil
 		}
-		opts := x509.VerifyOptions{DNSName: cs.ServerName, Intermediates: x509.NewCertPool()}
-		for _, c := range cs.PeerCertificates[1:] {
-			opts.Intermediates.AddCert(c)
-		}
-		if _, err := leaf.Verify(opts); err != nil {
-			return &Untrusted{got}
-		}
-		return nil
 	}
 	return &http.Client{
 		Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, TLSClientConfig: conf, TLSHandshakeTimeout: 10 * time.Second},
@@ -199,7 +194,11 @@ func (r Remote) client() *http.Client {
 // Do calls the other installation's API and decodes its answer into out (nil: ignored). body
 // may be a long stream.
 func (r Remote) Do(ctx context.Context, method, path, contentType string, body io.Reader, out any) error {
-	req, err := http.NewRequestWithContext(ctx, method, r.URL+path, body)
+	base := r.URL
+	if err := webaddr.Base(base); err != nil {
+		return fmt.Errorf("%s: %w", r.Name, err)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, base+path, body)
 	if err != nil {
 		return err
 	}
@@ -215,6 +214,10 @@ func (r Remote) Do(ctx context.Context, method, path, contentType string, body i
 		var u *Untrusted
 		if errors.As(err, &u) {
 			return u
+		}
+		var cv *tls.CertificateVerificationError
+		if errors.As(err, &cv) && len(cv.UnverifiedCertificates) > 0 {
+			return &Untrusted{fingerprintOf(cv.UnverifiedCertificates[0])}
 		}
 		var ue *url.Error
 		if errors.As(err, &ue) {

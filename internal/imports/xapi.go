@@ -46,13 +46,17 @@ func bareHex(s string) string {
 
 // pinned trusts a certificate an authority signed for the host, or the one with the fingerprint.
 func pinned(fingerprint string) *http.Client {
-	conf := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true} // VerifyConnection does it
-	conf.VerifyConnection = func(cs tls.ConnectionState) error {
+	// Without a fingerprint Go checks the certificate (cleanHTTP makes an UntrustedCert of its refusal).
+	conf := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: fingerprint != ""}
+	verify := func(cs tls.ConnectionState) error {
 		leaf := cs.PeerCertificates[0]
 		for _, f := range strings.Split(fingerprint, ",") { // OpenStack's services may have one each
 			if f != "" && bareHex(f) == bareHex(fingerprintOf(leaf)) {
 				return nil
 			}
+		}
+		if cs.ServerName == "" { // reached by IP address: nothing here says which, so only the fingerprint counts
+			return &UntrustedCert{fingerprintOf(leaf)}
 		}
 		opts := x509.VerifyOptions{DNSName: cs.ServerName, Intermediates: x509.NewCertPool()}
 		for _, c := range cs.PeerCertificates[1:] {
@@ -62,6 +66,9 @@ func pinned(fingerprint string) *http.Client {
 			return &UntrustedCert{fingerprintOf(leaf)}
 		}
 		return nil
+	}
+	if conf.InsecureSkipVerify {
+		conf.VerifyConnection = verify
 	}
 	return &http.Client{
 		Transport: &http.Transport{TLSClientConfig: conf, TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: time.Minute},

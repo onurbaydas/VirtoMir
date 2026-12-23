@@ -3,6 +3,7 @@ package imports
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -157,6 +158,10 @@ func cleanHTTP(err error, host string) error {
 	var cert *UntrustedCert
 	if errors.As(err, &cert) {
 		return cert
+	}
+	var cv *tls.CertificateVerificationError
+	if errors.As(err, &cv) && len(cv.UnverifiedCertificates) > 0 {
+		return &UntrustedCert{fingerprintOf(cv.UnverifiedCertificates[0])}
 	}
 	var known *kindError
 	if errors.As(err, &known) {

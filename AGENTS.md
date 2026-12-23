@@ -81,6 +81,7 @@ internal/oci/        ← containers from registry images without Docker: pull, c
 internal/sharedstore/ ← a list every cluster member keeps the same copy of; used by profile/ (settings many machines share), perm/ (rights on single
                        objects), netfwd/ (port forwards), netacl/ (shared firewall rules), objstore/ (S3 endpoint and buckets), dnszone/ (DNS server)
 internal/s3/         ← a small signed S3 client; internal/linstor/ and virt/blockpool.go: pools on LINSTOR devices; ceph/ makes CephFS and RGW users
+internal/webaddr/    ← what an address an admin entered must look like, checked right before a request goes there
 internal/overlay/    ← VXLAN overlays; secure.go: WireGuard between the hosts. internal/zfsrep/failover.go: machines that start from their ZFS replica
 internal/snmp/       ← AgentX sub-agent of snmpd, the MIB (contrib/snmp) and traps
 internal/baremetal/  ← hosts installed over the network: Debian preseed, ubuntu.go autoinstall
