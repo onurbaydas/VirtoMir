@@ -1,0 +1,1 @@
+import{Qt as e}from"./api-0EfluZSF.js";var t=`https://tally.so/r/db904z`;function n(e,n){let r=new URLSearchParams({source:n}),i=[e.version&&`VirtoMir ${e.version.replace(/^v/,``)}`,e.os,e.libvirt&&`libvirt ${e.libvirt}`,e.qemu&&`QEMU ${e.qemu}`].filter(Boolean).join(` · `);return i&&r.set(`setup`,i),`${t}?${r}`}e();export{n as t};
