@@ -12,11 +12,9 @@ import (
 
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	v1 "github.com/onurbaydas/virtomir/integrations/virtomir-operator/api/v1alpha1"
 	"github.com/onurbaydas/virtomir/integrations/virtomir-operator/internal/virtomir"
@@ -127,12 +125,7 @@ func (f *fakeVirtoMir) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func setup(t *testing.T, objs ...client.Object) (client.Client, *fakeVirtoMir, *virtomir.Client) {
 	t.Helper()
-	s := runtime.NewScheme()
-	if err := v1.AddToScheme(s); err != nil {
-		t.Fatal(err)
-	}
-	c := fake.NewClientBuilder().WithScheme(s).WithObjects(objs...).
-		WithStatusSubresource(&v1.VirtoMirMachine{}, &v1.VirtoMirProject{}).Build()
+	c := newKube(t, objs...)
 	f := newFake()
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
