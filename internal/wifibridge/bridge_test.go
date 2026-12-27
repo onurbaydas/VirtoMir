@@ -1,8 +1,10 @@
 package wifibridge
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/netip"
 	"slices"
 	"strings"
@@ -36,6 +38,55 @@ func TestTheHostIsNeverAMachine(t *testing.T) {
 	}
 	if fromHost(eth(bcast, vm, etherARP, nil), []MAC{bridgeMAC}) {
 		t.Error("a machine's frame taken for the host's")
+	}
+}
+
+// setupRunner records the commands; the ones starting with fail do not work.
+type setupRunner struct {
+	ran  []string
+	fail string
+}
+
+func (s *setupRunner) Run(_ context.Context, name string, args ...string) ([]byte, error) {
+	cmd := strings.Join(append([]string{name}, args...), " ")
+	s.ran = append(s.ran, cmd)
+	if s.fail != "" && strings.HasPrefix(cmd, s.fail) {
+		return nil, errors.New("not today")
+	}
+	return nil, nil
+}
+
+// Machines with a virtio card once had an address but no DNS or web: their checksums, left to
+// the host, were never filled in before the relay read the frames.
+func TestSetupHasTheKernelCompleteChecksums(t *testing.T) {
+	c := Config{Network: "lan", Bridge: "wbr0", Uplink: "wlan0"}
+	var out bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&out, nil))
+	r := &setupRunner{}
+	if err := Setup(context.Background(), r, c, log); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(r.ran, func(s string) bool {
+		return strings.HasPrefix(s, "ethtool -K wbr0-p ") && strings.Contains(s, " tx off")
+	}) {
+		t.Errorf("tx checksum offload stays on for the bridge's port: %q", r.ran)
+	}
+	if out.Len() != 0 {
+		t.Errorf("logged %s", out.String())
+	}
+
+	// Without ethtool the bridge still comes up, and the log says what is wrong.
+	r = &setupRunner{fail: "ethtool"}
+	if err := Setup(context.Background(), r, c, log); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"level=WARN", "ethtool installed", "interface=wbr0-p", "interface=wbr0-r", "interface=wlan0", "not today"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("the log does not say %q: %s", want, out.String())
+		}
+	}
+	if !strings.HasPrefix(r.ran[len(r.ran)-1], "nft add rule") {
+		t.Errorf("setup stopped at %q", r.ran[len(r.ran)-1])
 	}
 }
 

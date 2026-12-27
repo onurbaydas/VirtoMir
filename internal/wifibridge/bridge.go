@@ -39,7 +39,8 @@ func (c Config) relay() string { return c.Bridge + "-r" } // the relay's end
 const nftTable = "virtomir_wifi"
 
 // Setup makes the bridge, the veth and the firewall set (idempotent: also after a reboot).
-func Setup(ctx context.Context, r Runner, c Config) error {
+// What the bridge comes up without but may not work without is logged as a warning.
+func Setup(ctx context.Context, r Runner, c Config, log *slog.Logger) error {
 	try := func(args ...string) { _, _ = r.Run(ctx, args[0], args[1:]...) }
 	must := func(args ...string) error {
 		if _, err := r.Run(ctx, args[0], args[1:]...); err != nil {
@@ -61,9 +62,21 @@ func Setup(ctx context.Context, r Runner, c Config) error {
 	}
 	// Frames are relayed one by one: no merged super-frames larger than the Wi-Fi MTU, from
 	// the machines (the bridge segments for the port) or from the card.
-	try("ethtool", "-K", c.port(), "tso", "off", "gso", "off", "gro", "off")
-	try("ethtool", "-K", c.relay(), "tso", "off", "gso", "off", "gro", "off")
-	try("ethtool", "-K", c.Uplink, "gro", "off", "lro", "off")
+	// And with complete checksums: a virtio card leaves them to the host, which fills them in
+	// on the way out of the port only if the port does not claim to do it (tx off). The relay
+	// copies bytes, so the LAN would drop the machines' TCP and UDP.
+	for _, o := range []struct {
+		dev, without string
+		features     []string
+	}{
+		{c.port(), "machines with a virtio card may get an address but no DNS or web", []string{"tx", "off", "tso", "off", "gso", "off", "gro", "off"}},
+		{c.relay(), "large transfers may stall", []string{"tx", "off", "tso", "off", "gso", "off", "gro", "off"}},
+		{c.Uplink, "large transfers may stall", []string{"gro", "off", "lro", "off"}},
+	} {
+		if _, err := r.Run(ctx, "ethtool", append([]string{"-K", o.dev}, o.features...)...); err != nil {
+			log.Warn("wifi bridge: could not turn off offloads (is ethtool installed?)", "bridge", c.Bridge, "interface", o.dev, "effect", o.without, "err", err)
+		}
+	}
 	// Frames for the machines also reach the host's IP stack on the card: dropped there, so
 	// the host does not route them a second time.
 	set, chain := "vms_"+c.Bridge, "pre_"+c.Bridge
@@ -478,7 +491,7 @@ func (m *Manager) Add(ctx context.Context, c Config) error {
 }
 
 func (m *Manager) start(ctx context.Context, c Config) error {
-	if err := Setup(ctx, m.Runner, c); err != nil {
+	if err := Setup(ctx, m.Runner, c, m.Log); err != nil {
 		return err
 	}
 	m.mu.Lock()

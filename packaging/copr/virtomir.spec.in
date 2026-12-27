@@ -16,7 +16,7 @@ Source0:        virtomir-%{version}.tar.gz
 BuildRequires:  gcc, pam-devel, gzip, systemd-rpm-macros
 Requires:       pam, libvirt-daemon-config-network, qemu-img, systemd
 Requires(post): policycoreutils
-Recommends:     swtpm, tcpdump, virtiofsd, restic
+Recommends:     swtpm, ethtool, tcpdump, virtiofsd, restic
 %if 0%{?suse_version}
 BuildRequires:  go, nodejs-default, npm-default
 Requires:       libvirt-daemon-qemu

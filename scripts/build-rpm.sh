@@ -61,7 +61,7 @@ License:        AGPL-3.0-or-later
 URL:            https://github.com/onurbaydas/VirtoMir
 Requires:       pam, libvirt-daemon-kvm, libvirt-daemon-config-network, qemu-kvm, qemu-img, systemd
 Requires(post): policycoreutils
-Recommends:     edk2-ovmf, swtpm, swtpm-tools, tcpdump, virtiofsd, restic
+Recommends:     edk2-ovmf, swtpm, swtpm-tools, ethtool, tcpdump, virtiofsd, restic
 %global debug_package %{nil}
 %global __strip /bin/true
 

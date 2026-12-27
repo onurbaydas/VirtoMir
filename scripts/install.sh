@@ -101,6 +101,7 @@ if [ "$SKIP_CHECKS" = 0 ]; then
 		libvirt_up || die "libvirt does not start (systemctl status libvirtd virtqemud.socket)"
 	fi
 	command -v qemu-img >/dev/null || warn "qemu-img is missing: backups and disk copies need it (package qemu-utils or qemu-img)."
+	command -v ethtool >/dev/null || warn "ethtool is missing: machines bridged to Wi-Fi may get an address but no DNS or web (package ethtool)."
 	[ -e /dev/kvm ] || warn "/dev/kvm is missing: virtual machines will run without hardware acceleration (slow)."
 fi
 

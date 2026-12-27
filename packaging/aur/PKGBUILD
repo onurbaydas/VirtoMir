@@ -8,6 +8,7 @@ url="https://github.com/onurbaydas/VirtoMir"
 license=('AGPL-3.0-or-later')
 depends=('libvirt' 'qemu-base' 'pam')
 optdepends=(
+    'ethtool: for bridging machines to Wi-Fi'
     'ipmitool: for IPMI BMC host fencing'
     'restic: for encrypted off-site backups'
     'zfs-utils: for ZFS pools and ZFS replication'

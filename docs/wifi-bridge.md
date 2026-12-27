@@ -65,6 +65,16 @@ card's networks) are never learned, whoever claims them.
 - `journalctl -u virtomird` shows `wifi bridge: machine on the LAN` with the address as each
   machine is learned.
 
+**A machine has an address and answers ping, but DNS and web pages time out.**
+- VirtoMir 1.3.1 and earlier passed on frames from machines with a **virtio** network card with
+  unfinished checksums, and the LAN dropped them. Update VirtoMir; saved bridges are corrected
+  when virtomird starts.
+- The correction needs `ethtool` on the host. If it is missing or fails, `journalctl -u virtomird`
+  shows `wifi bridge: could not turn off offloads`. Install the `ethtool` package, then run
+  `sudo systemctl restart virtomird`.
+- Until you can update, run `sudo ethtool -K wbr0-p tx off` on the host (with your bridge's name
+  in place of `wbr0`). It lasts until the host reboots.
+
 **The bridge disappeared.** The safety net took it down because the host stopped reaching its
 gateway (look for the message above in `journalctl -u virtomird`). Fix the Wi-Fi connection,
 then create the network again.
