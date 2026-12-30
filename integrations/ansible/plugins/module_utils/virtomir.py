@@ -138,6 +138,38 @@ class Client(object):
             s['memoryMiB'] = s['currentMemoryMiB'] = memory_mib
         self.call('PUT', '/api/v1/domains/%s/settings' % quote(uuid, safe=''), s)
 
+    # ---- machines of added servers and other hypervisors --------------------------------
+    def platform_machines(self):
+        return (self.call('GET', '/api/v1/hypervisors/machines') or {}).get('machines') or []
+
+    def platform_machine(self, name, platform=None):
+        """The machine by name or ID; several of one name on different servers are refused."""
+        hits = [m for m in self.platform_machines()
+                if name in (m.get('name'), m.get('id')) and platform in (None, '', m.get('hypervisor'))]
+        if len(hits) > 1:
+            raise APIError(409, 'several machines are named %s: set platform (%s) or use the ID'
+                           % (name, ', '.join(sorted(set(m['hypervisor'] for m in hits)))))
+        return hits[0] if hits else None
+
+    def _platform_path(self, m):
+        return '/api/v1/hypervisors/%s/machines/%s' % (quote(m['hypervisor'], safe=''), quote(m['id'], safe=''))
+
+    def platform_action(self, m, action):
+        self.call('POST', self._platform_path(m) + '/actions/' + action)
+
+    def wait_platform_state(self, m, state, timeout):
+        deadline = time.time() + timeout
+        while True:
+            now = self.platform_machine(m['id'], m['hypervisor'])
+            if now is None or now.get('state') == state:
+                return now
+            if time.time() > deadline:
+                raise APIError(504, '%s is still %s' % (m.get('name'), now.get('state')))
+            time.sleep(self.poll)
+
+    def delete_platform_machine(self, m):
+        self.call('DELETE', self._platform_path(m))
+
     # ---- networks --------------------------------------------------------------------
     def networks(self):
         return (self.call('GET', '/api/v1/networks') or {}).get('networks', [])

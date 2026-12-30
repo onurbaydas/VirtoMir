@@ -11,10 +11,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -258,11 +260,18 @@ type Machine struct {
 	Autostart bool   `json:"autostart" yaml:"autostart"`
 	Kind      string `json:"kind,omitempty" yaml:"kind,omitempty"`
 	Template  bool   `json:"template,omitempty" yaml:"template,omitempty"`
+	// Platform is the added server or hypervisor the machine is on, like proxmox@pve-01; empty:
+	// a KVM machine of VirtoMir's own hosts. Its UUID is then PLATFORM:ID.
+	Platform string `json:"platform,omitempty" yaml:"platform,omitempty"`
 
 	member Member
+	id     string // on its platform
 }
 
 func (m Machine) path(p string) string {
+	if m.Platform != "" {
+		return m.member.path("/hypervisors/" + url.PathEscape(m.Platform) + "/machines/" + url.PathEscape(m.id) + p)
+	}
 	return m.member.path("/domains/" + url.PathEscape(m.UUID) + p)
 }
 
@@ -291,8 +300,51 @@ func (c *Client) machines(ctx context.Context) (all []Machine, missing []string,
 			d.Host, d.member = m.Name, m
 			all = append(all, d)
 		}
+		others, silent := c.platformMachines(ctx, m)
+		all, missing = append(all, others...), append(missing, silent...)
 	}
 	return all, missing, nil
+}
+
+// platformMachines are those of the servers and hypervisors added on m. An older VirtoMir has
+// no such list, and not everyone may read it: neither is an error.
+func (c *Client) platformMachines(ctx context.Context, m Member) (all []Machine, silent []string) {
+	var a struct {
+		Machines []struct {
+			Hypervisor string `json:"hypervisor"`
+			ID         string `json:"id"`
+			Name       string `json:"name"`
+			State      string `json:"state"`
+			VCPUs      int    `json:"vcpus"`
+			MemoryMiB  uint64 `json:"memoryMiB"`
+			Autostart  bool   `json:"autostart"`
+			Node       string `json:"node"`
+			Template   bool   `json:"template"`
+		} `json:"machines"`
+		Errors map[string]string `json:"errors"`
+	}
+	if c.call(ctx, http.MethodGet, m.path("/hypervisors/machines"), nil, &a) != nil {
+		return nil, nil
+	}
+	for _, x := range a.Machines {
+		host := x.Node
+		if host == "" {
+			if _, host, _ = strings.Cut(x.Hypervisor, "@"); host == "" {
+				host = m.Name
+			}
+		}
+		all = append(all, Machine{Host: host, UUID: x.Hypervisor + ":" + x.ID, Name: x.Name, State: x.State, VCPUs: x.VCPUs, MemoryKiB: x.MemoryMiB << 10,
+			Autostart: x.Autostart, Template: x.Template, Platform: x.Hypervisor, member: m, id: x.ID})
+	}
+	return all, slices.Sorted(maps.Keys(a.Errors))
+}
+
+// here refuses what only machines of VirtoMir's own hosts can do.
+func (m Machine) here(what string) error {
+	if m.Platform == "" {
+		return nil
+	}
+	return usagef("%s is on %s: %s", m.Name, m.Platform, what)
 }
 
 // find looks a machine up by name, HOST/NAME or UUID.
@@ -313,7 +365,11 @@ func (c *Client) find(ctx context.Context, name string) (Machine, error) {
 	case len(hits) > 1:
 		var where []string
 		for _, h := range hits {
-			where = append(where, h.Host+"/"+h.Name)
+			at := h.Host + "/" + h.Name
+			if slices.Contains(where, at) || h.Host == "" {
+				at = h.UUID
+			}
+			where = append(where, at)
 		}
 		return Machine{}, usagef("There are several machines named %s: use one of %s", name, strings.Join(where, ", "))
 	case len(missing) > 0:

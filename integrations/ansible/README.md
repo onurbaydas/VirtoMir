@@ -303,6 +303,28 @@ Manage virtual machine snapshots with instant tree navigation, live memory state
 
 ---
 
+### 7. `virtomir_platform_machine` (alias `platform_machine`)
+
+Starts, stops, deletes or just reports a machine of a server added to VirtoMir (Proxmox VE, VMware, Hyper-V and the others).
+
+| Parameter | Required | Default | Description |
+| --- | --- | --- | --- |
+| `name` | yes | | Name, or the ID on the platform |
+| `platform` | no | | The server, like `proxmox@pve-01`; needed when several have a machine of this name |
+| `state` | no | | `running`, `stopped` or `absent` (with its disks); empty: only report it |
+| `force` | no | `false` | Cut the power instead of a shutdown |
+| `timeout` | no | `180` | Seconds to wait for the state |
+
+```yaml
+- name: Shut a Proxmox VE machine down
+  onurbaydas.virtomir.virtomir_platform_machine:
+    name: web-1
+    platform: proxmox@pve-01
+    state: stopped
+```
+
+---
+
 ## Complete End-to-End Playbook Example
 
 ```yaml

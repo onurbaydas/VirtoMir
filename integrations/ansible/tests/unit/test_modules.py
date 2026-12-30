@@ -118,6 +118,8 @@ import virtomir_pool
 import virtomir_project
 import virtomir_placement_rule
 import virtomir_snapshot
+import platform_machine  # noqa: E402
+import virtomir_platform_machine  # noqa: E402
 import network
 import pool
 import project
@@ -733,6 +735,42 @@ class TestSnapshotModule(unittest.TestCase):
     @patch('snapshot.main')
     def test_snapshot_alias_module(self, mock_main):
         snapshot.main()
+        mock_main.assert_called_once()
+
+
+class TestPlatformMachineModule(unittest.TestCase):
+    @patch('virtomir_platform_machine.Client')
+    @patch('virtomir_platform_machine.AnsibleModule')
+    def test_states(self, mock_ansible, mock_client_cls):
+        mod = setup_mock_module(mock_ansible, {'name': 'web', 'platform': None, 'state': None, 'force': False, 'timeout': 5}, check_mode=True)
+        m = {'hypervisor': 'proxmox@pve', 'id': '100', 'name': 'web', 'state': 'running'}
+        c = mock_client_cls.return_value = MagicMock()
+        c.platform_machine.return_value = m
+
+        def run(state, force=False, fails=False):
+            mod.params.update(state=state, force=force)
+            with self.assertRaises(AnsibleFailJson if fails else AnsibleExitJson) as ctx:
+                virtomir_platform_machine.main()
+            return ctx.exception.kwargs.get('changed')
+
+        self.assertFalse(run(None))
+        self.assertFalse(run('running'))
+        self.assertTrue(run('stopped'))
+        c.platform_action.assert_not_called()  # check mode
+        mod.check_mode = False
+        self.assertTrue(run('stopped'))
+        c.platform_action.assert_called_once_with(m, 'shutdown')
+        run('absent', fails=True)
+        c.delete_platform_machine.assert_not_called()
+        self.assertTrue(run('absent', force=True))
+        c.platform_action.assert_called_with(m, 'poweroff')
+        c.delete_platform_machine.assert_called_once_with(m)
+        m['state'] = 'unknown'
+        run('running', fails=True)
+
+    @patch('platform_machine.main')
+    def test_alias_module(self, mock_main):
+        platform_machine.main()
         mock_main.assert_called_once()
 
 

@@ -29,6 +29,8 @@ func TestDataSources(t *testing.T) {
 			_, _ = w.Write([]byte(`{"uuid":"u1","devices":[{"group":"storage","kind":"disk"},{"group":"network","kind":"interface","addresses":["192.168.122.31/24","fe80::5054:ff:fe11:2233/64"]}]}`))
 		case "/api/v1/domains/t1":
 			_, _ = w.Write([]byte(`{"uuid":"t1","devices":[{"group":"network","kind":"interface"}]}`))
+		case "/api/v1/hypervisors/machines":
+			_, _ = w.Write([]byte(`{"machines":[{"hypervisor":"proxmox@pve","id":"100","name":"web","state":"running","vcpus":2,"memoryMiB":1024,"node":"pve-01","addresses":["10.0.0.5"]},{"hypervisor":"vmware@vc","id":"vm-1","name":"db","state":"stopped"}]}`))
 		case "/api/v1/networks":
 			_, _ = w.Write([]byte(`{"networks":[{"name":"default","mode":"nat","bridge":"virbr0","subnet":"192.168.122.1/24","active":true}]}`))
 		case "/api/v1/storage/pools":
@@ -84,6 +86,14 @@ func TestDataSources(t *testing.T) {
 	}
 	if _, err := readProject(ctx, c, "nope"); !errors.Is(err, client.ErrNotFound) {
 		t.Errorf("unknown project: %v", err)
+	}
+
+	pm, err := readPlatformMachines(ctx, c, "proxmox@pve", "")
+	if err != nil || len(pm) != 1 || pm[0].ID.ValueString() != "100" || pm[0].MemoryMB.ValueInt64() != 1024 || len(pm[0].Addresses.Elements()) != 1 {
+		t.Errorf("platform machines %+v %v", pm, err)
+	}
+	if pm, err = readPlatformMachines(ctx, c, "", "db"); err != nil || len(pm) != 1 || pm[0].Platform.ValueString() != "vmware@vc" {
+		t.Errorf("platform machines by name %+v %v", pm, err)
 	}
 
 	names := map[string]bool{}

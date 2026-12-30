@@ -43,13 +43,17 @@ func (a *app) list(ctx context.Context, c *Client, args []string) error {
 		if slices.ContainsFunc(all, func(m Machine) bool { return m.Host != "" }) {
 			host = func(s string) string { return "\t" + s }
 		}
-		fmt.Fprintln(w, "NAME\tSTATE\tCPUS\tMEMORY"+host("HOST"))
+		platform := func(string) string { return "" }
+		if slices.ContainsFunc(all, func(m Machine) bool { return m.Platform != "" }) {
+			platform = func(s string) string { return "\t" + s }
+		}
+		fmt.Fprintln(w, "NAME\tSTATE\tCPUS\tMEMORY"+host("HOST")+platform("PLATFORM"))
 		for _, m := range all {
 			state := m.State
 			if m.Template {
 				state = "template"
 			}
-			fmt.Fprintf(w, "%s\t%s\t%d\t%s%s\n", m.Name, state, m.VCPUs, size(m.MemoryKiB*1024), host(m.Host))
+			fmt.Fprintf(w, "%s\t%s\t%d\t%s%s%s\n", m.Name, state, m.VCPUs, size(m.MemoryKiB*1024), host(m.Host), platform(m.Platform))
 		}
 	})
 	if err == nil && len(missing) > 0 {
@@ -88,6 +92,10 @@ func (a *app) info(ctx context.Context, c *Client, args []string) error {
 		if m.Host != "" {
 			fmt.Fprintf(w, "Host\t%s\n", m.Host)
 		}
+		if m.Platform != "" {
+			fmt.Fprintf(w, "Platform\t%s\n", m.Platform)
+			return
+		}
 		var g struct {
 			Connected   bool   `json:"connected"`
 			OS          string `json:"os"`
@@ -115,7 +123,11 @@ func (a *app) power(ctx context.Context, c *Client, action string, args []string
 	for _, name := range args {
 		m, err := c.find(ctx, name)
 		if err == nil {
-			err = c.call(ctx, http.MethodPost, m.path("/actions/"+action), nil, nil)
+			do := action
+			if m.Platform != "" && do == "force-off" {
+				do = "poweroff"
+			}
+			err = c.call(ctx, http.MethodPost, m.path("/actions/"+do), nil, nil)
 		}
 		if err != nil {
 			if len(args) == 1 {
@@ -325,9 +337,15 @@ func (a *app) delete(ctx context.Context, c *Client, args []string) error {
 	if err != nil {
 		return err
 	}
+	if m.Platform != "" && !*disks {
+		return usagef("%s is on %s, where a machine goes together with its disks: add --disks", m.Name, m.Platform)
+	}
 	what, query := "Delete "+m.Name+" and keep its disks?", ""
 	if *disks {
 		what, query = "Delete "+m.Name+" and everything on its disks?", "?storage=remove"
+		if m.Platform != "" {
+			query = ""
+		}
 	}
 	if err := a.confirm(*yes, "%s", what); err != nil {
 		return err
@@ -351,6 +369,9 @@ func (a *app) exec(ctx context.Context, c *Client, args []string) error {
 	}
 	m, err := c.find(ctx, args[0])
 	if err != nil {
+		return err
+	}
+	if err := m.here("commands run through the guest agent only on VirtoMir's own hosts"); err != nil {
 		return err
 	}
 	var res struct {
@@ -398,6 +419,23 @@ func (a *app) snapshot(ctx context.Context, c *Client, args []string) error {
 				Current bool   `json:"current"`
 			} `json:"snapshots"`
 		}
+		if m.Platform != "" {
+			var d struct {
+				Snapshots []struct {
+					Name    string    `json:"name"`
+					Created time.Time `json:"created"`
+				} `json:"snapshots"`
+			}
+			if err := c.call(ctx, http.MethodGet, m.path(""), nil, &d); err != nil {
+				return err
+			}
+			return a.print(d.Snapshots, func(w io.Writer) {
+				fmt.Fprintln(w, "NAME\tTAKEN")
+				for _, s := range d.Snapshots {
+					fmt.Fprintf(w, "%s\t%s\n", s.Name, s.Created.Local().Format("2006-01-02 15:04"))
+				}
+			})
+		}
 		if err := c.call(ctx, http.MethodGet, m.path("/snapshots"), nil, &l); err != nil {
 			return err
 		}
@@ -408,6 +446,9 @@ func (a *app) snapshot(ctx context.Context, c *Client, args []string) error {
 			}
 		})
 	case args[0] == "create":
+		if name == "" && m.Platform != "" {
+			name = "snap-" + time.Now().Format("20060102-150405")
+		}
 		return c.call(ctx, http.MethodPost, m.path("/snapshots"), map[string]string{"name": name}, nil)
 	case args[0] == "restore" && name != "":
 		if err := a.confirm(*yes, "Take %s back to snapshot %s?", m.Name, name); err != nil {
@@ -463,6 +504,12 @@ func (a *app) migrate(ctx context.Context, c *Client, args []string) error {
 	m, err := c.find(ctx, rest[0])
 	if err != nil {
 		return err
+	}
+	if m.Platform != "" { // to another host of the same platform
+		if *pool != "" || *force {
+			return m.here("--pool and --force are for machines of VirtoMir's own hosts")
+		}
+		return a.follow(ctx, c, m, "/migrate", map[string]any{"node": rest[1]})
 	}
 	to, err := c.member(ctx, rest[1])
 	if err != nil {
@@ -528,9 +575,13 @@ func (a *app) console(ctx context.Context, c *Client, args []string) error {
 	if m.State != "running" {
 		return fmt.Errorf("%s is not running", m.Name)
 	}
+	console := "/console/serial"
+	if m.Platform != "" {
+		console = "/console"
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(c.remote.URL, "http")+"/api/v1"+m.path("/console/serial"), &websocket.DialOptions{
+	ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(c.remote.URL, "http")+"/api/v1"+m.path(console), &websocket.DialOptions{
 		HTTPClient: c.http,
 		HTTPHeader: http.Header{"Authorization": {"Bearer " + c.remote.Token}},
 	})

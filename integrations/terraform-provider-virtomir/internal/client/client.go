@@ -473,6 +473,27 @@ func (c *Client) Info(ctx context.Context) (HostInfo, error) {
 	return h, err
 }
 
+// PlatformMachine is a machine of an added server or another hypervisor.
+type PlatformMachine struct {
+	Platform  string   `json:"hypervisor"`
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	State     string   `json:"state"`
+	VCPUs     int64    `json:"vcpus"`
+	MemoryMiB int64    `json:"memoryMiB"`
+	Node      string   `json:"node"`
+	Addresses []string `json:"addresses"`
+}
+
+// PlatformMachines lists them; those of a server that does not answer are its last known ones.
+func (c *Client) PlatformMachines(ctx context.Context) ([]PlatformMachine, error) {
+	var out struct {
+		Machines []PlatformMachine `json:"machines"`
+	}
+	err := c.Do(ctx, http.MethodGet, "/api/v1/hypervisors/machines", nil, &out)
+	return out.Machines, err
+}
+
 // ---- projects ---------------------------------------------------------------------------
 
 type ProjectMember struct {

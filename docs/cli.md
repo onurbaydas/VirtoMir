@@ -45,6 +45,9 @@ virtomir delete web-1 --disks
 
 - One connection covers the whole cluster. When two hosts have a machine of the same name, write
   `HOST/NAME`.
+- Machines of servers added to VirtoMir (Proxmox VE, VMware …) are in the list too, with their platform. Power,
+  `console`, `snapshot`, `backup` and `delete --disks` work on them, and `migrate` takes the name of another host of
+  the same platform. When names repeat, use `HOST/NAME` or the ID, `proxmox@pve-01:100`.
 - `--image` takes a name of the [image catalogue](image-catalog.md) (`debian-13`, `ubuntu-24.04` …), which the
   host downloads by itself, or, like `--iso`, the name of a file in one of the storage pools.
 - Backups, migrations and new machines are followed to their end; Ctrl+C stops waiting, not the work.

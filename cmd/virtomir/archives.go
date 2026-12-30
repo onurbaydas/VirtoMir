@@ -60,6 +60,9 @@ func (a *app) export(ctx context.Context, c *Client, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := m.here("copy it to a VirtoMir host first"); err != nil {
+		return err
+	}
 	if *pool != "" {
 		return a.follow(ctx, c, m, "/export", map[string]string{"pool": *pool})
 	}

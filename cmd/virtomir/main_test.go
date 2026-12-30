@@ -17,6 +17,7 @@ import (
 
 // fake is a VirtoMir with two hosts; "a" answers the call, "b" is reached through it.
 type fake struct {
+	platforms bool
 	*httptest.Server
 	calls []string
 	body  map[string]any
@@ -66,6 +67,17 @@ func newFake(t *testing.T) *fake {
 			}})
 		case "GET /hosts/b/domains":
 			reply(w, 200, map[string]any{"domains": []any{map[string]any{"uuid": "u3", "name": "twin", "state": "shutoff"}}})
+		case "GET /hypervisors/machines":
+			if f.platforms {
+				reply(w, 200, map[string]any{"machines": []any{map[string]any{"hypervisor": "proxmox@pve", "id": "100", "name": "shop", "state": "running", "vcpus": 2, "memoryMiB": 1024, "node": "pve-01"}}})
+				return
+			}
+			reply(w, 404, map[string]string{"error": "not found"})
+		case "GET /hypervisors/proxmox@pve/machines/100":
+			reply(w, 200, map[string]any{"snapshots": []any{map[string]any{"name": "before", "created": "2026-12-01T10:00:00Z"}}})
+		case "POST /hypervisors/proxmox@pve/machines/100/backup", "POST /hypervisors/proxmox@pve/machines/100/migrate":
+			f.jobs = 0
+			reply(w, 202, running)
 		case "GET /storage/pools", "GET /hosts/b/storage/pools":
 			reply(w, 200, map[string]any{"pools": []any{map[string]any{"name": "default", "active": true}}})
 		case "GET /storage/pools/default/volumes":
@@ -206,6 +218,41 @@ func TestMachines(t *testing.T) {
 		}
 		if strings.HasPrefix(c.args, "exec") && len(f.body["argv"].([]any)) != 2 {
 			t.Errorf("exec argv: %v", f.body)
+		}
+	}
+}
+
+func TestPlatformMachines(t *testing.T) {
+	f := newFake(t)
+	f.platforms = true
+	f.add(t)
+	if out, e, code := runCLI(t, "", "list"); code != 0 || !strings.Contains(out, "PLATFORM") || !strings.Contains(out, "proxmox@pve") || !strings.Contains(out, "1 GiB") {
+		t.Fatalf("list: %d %s %s", code, out, e)
+	}
+	if out, _, code := runCLI(t, "", "snapshot", "list", "shop"); code != 0 || !strings.Contains(out, "before") {
+		t.Fatalf("snapshots: %d %s", code, out)
+	}
+	const at = " /hypervisors/proxmox@pve/machines/100"
+	for _, c := range []struct {
+		args string
+		code int
+		call string
+	}{
+		{"stop shop", 0, "POST" + at + "/actions/shutdown"},
+		{"force-off pve-01/shop", 0, "POST" + at + "/actions/poweroff"},
+		{"start proxmox@pve:100", 0, "POST" + at + "/actions/start"},
+		{"snapshot create shop", 0, "POST" + at + "/snapshots"},
+		{"snapshot restore shop before --yes", 0, "POST" + at + "/snapshots/before/revert"},
+		{"backup shop", 0, "POST" + at + "/backup"},
+		{"migrate shop pve-02", 0, "POST" + at + "/migrate"},
+		{"delete shop --yes", 2, ""},
+		{"delete shop --disks --yes", 0, "DELETE" + at},
+		{"exec shop -- ls", 2, ""},
+		{"export shop x", 2, ""},
+	} {
+		f.calls = nil
+		if _, e, code := runCLI(t, "", strings.Fields(c.args)...); code != c.code || strings.Join(f.calls, ";") != c.call {
+			t.Errorf("%s: code %d calls %v err %s", c.args, code, f.calls, e)
 		}
 	}
 }

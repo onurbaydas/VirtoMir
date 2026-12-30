@@ -36,7 +36,7 @@ Set up
   remote add NAME URL        connect to a VirtoMir (asks for an API token: Account, API tokens)
   remote list | use NAME | remove NAME
 
-Machines (NAME can be HOST/NAME in a cluster)
+Machines (NAME can be HOST/NAME; those of added servers and platforms count too)
   list                       every machine of every host
   info NAME                  everything about one machine
   start | stop | reboot | force-off | pause | resume NAME...
