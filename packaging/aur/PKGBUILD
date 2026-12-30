@@ -1,6 +1,6 @@
 # Maintainer: Onur Baydas <onurbaydas1@gmail.com>
 pkgname=virtomir-bin
-pkgver=1.3.1
+pkgver=1.4.0
 pkgrel=1
 pkgdesc="A Detailed Control Deck for Virtual Environments (KVM / QEMU / libvirt)"
 arch=('x86_64' 'aarch64')
@@ -19,8 +19,8 @@ backup=('etc/pam.d/virtomir')
 
 source_x86_64=("${pkgname}-${pkgver}-x86_64.tar.gz::https://github.com/onurbaydas/VirtoMir/releases/download/v${pkgver}/virtomir_v${pkgver}_linux_amd64.tar.gz")
 source_aarch64=("${pkgname}-${pkgver}-aarch64.tar.gz::https://github.com/onurbaydas/VirtoMir/releases/download/v${pkgver}/virtomir_v${pkgver}_linux_arm64.tar.gz")
-sha256sums_x86_64=('415923bf2d485606ea6e51be9fdd4c491f82550c840cabc415214c667766a58e')
-sha256sums_aarch64=('4e039151a4cc11f78370fc32bcb1e6c26dd71f11b470fb89f7638144823e5bb1')
+sha256sums_x86_64=('7b8b9d1d3c378ad03b6af2b9ba95b6f467bade39b458f0d98e55c7b0e3bbe08a')
+sha256sums_aarch64=('8d27ad628add53d6a3aa84b15c47b75c48998422e46a38306244eaf26c577eef')
 
 package() {
     local goarch=amd64
@@ -28,7 +28,7 @@ package() {
     cd "${srcdir}/virtomir_v${pkgver}_linux_${goarch}"
 
     install -Dm755 virtomird "${pkgdir}/usr/bin/virtomird"
-    # The command-line client (in tarballs after 1.3.1).
+    # The command-line client (in tarballs after 1.4.0).
     [ ! -f virtomir ] || install -Dm755 virtomir "${pkgdir}/usr/bin/virtomir"
     # The tarball's unit is for install.sh (/usr/local/bin); the package lives in /usr/bin.
     sed 's|/usr/local/bin/virtomird|/usr/bin/virtomird|' virtomird.service |
