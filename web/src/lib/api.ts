@@ -199,6 +199,10 @@ export interface Snapshot {
   /** false: virtomird is up but cannot reach libvirt. */
   connected: boolean
   error?: string
+  /** No libvirt here at all: this host only manages other servers. */
+  managerOnly?: boolean
+  /** Only while libvirt is not there. */
+  hostname?: string
   host: {
     cpuPercent: number
     memTotalKiB: number
@@ -377,7 +381,7 @@ export interface ApiToken {
 }
 
 export type Severity = 'warning' | 'critical'
-export type AlertKind = 'host.cpu' | 'host.mem' | 'vm.cpu' | 'vm.crashed' | 'vm.down' | 'pool.free' | 'libvirt.down' | 'vm.anomaly' | 'ceph.health' | 'bgp.session' | 'backup.failed'
+export type AlertKind = 'host.cpu' | 'host.mem' | 'vm.cpu' | 'vm.crashed' | 'vm.down' | 'pool.free' | 'libvirt.down' | 'vm.anomaly' | 'ceph.health' | 'bgp.session' | 'backup.failed' | 'hypervisor.down'
 
 export interface Alert {
   id: string
@@ -501,6 +505,8 @@ export interface BackupInfo {
   checkError?: string
   /** The folder the backup lives in. */
   location?: string
+  /** Of a machine on another platform: which one; domainUuid is not a machine of this host. */
+  foreign?: { hypervisor: string; host: string; machine: string; format: string }
 }
 
 export interface ScheduleInfo {

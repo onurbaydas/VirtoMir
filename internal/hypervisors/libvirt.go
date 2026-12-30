@@ -51,7 +51,7 @@ type libvirtDriver struct {
 }
 
 // systemURIs are the drivers' addresses; the one of another host is part of a command there.
-var systemURIs = map[string]libvirt.ConnectURI{CloudHypervisor: "ch:///system", Xen: "xen:///system", Bhyve: "bhyve:///system", "qemu": "qemu:///system"}
+var systemURIs = map[string]libvirt.ConnectURI{CloudHypervisor: "ch:///system", Xen: "xen:///system", Bhyve: "bhyve:///system", KVM: "qemu:///system", "qemu": "qemu:///system"}
 
 func newLibvirt(id, kind, address string, sys system, log *slog.Logger) *libvirtDriver {
 	return &libvirtDriver{id: id, kind: kind, address: address, uri: systemURIs[kind], sys: sys, log: log}
@@ -226,7 +226,7 @@ func (h *libvirtDriver) Machine(ctx context.Context, id string) (Detail, error) 
 	if err != nil {
 		return Detail{}, err
 	}
-	det := Detail{Machine: m, Disks: []Disk{}, NICs: []NIC{}, Snapshots: []Snapshot{}, Actions: actionsFor(m.State, true)}
+	det := Detail{Machine: m, Disks: []Disk{}, NICs: []NIC{}, Snapshots: []Snapshot{}, Actions: actionsFor(m.State, true), Can: []string{CanDelete}}
 	if det.Definition, err = l.DomainGetXMLDesc(d, 0); err != nil {
 		return Detail{}, err
 	}
@@ -327,6 +327,9 @@ func (h *libvirtDriver) Options(ctx context.Context) (Options, error) {
 	if err != nil {
 		return o, fmt.Errorf("list the storage pools: %w", err)
 	}
+	if h.kind == KVM {
+		o.Images = append(o.Images, Choice{Value: "none", Label: "Nothing: an empty disk"})
+	}
 	for _, p := range pools {
 		o.Storages = append(o.Storages, Choice{Value: p.Name, Label: p.Name})
 		vols, _, err := l.StoragePoolListAllVolumes(p, 1, 0)
@@ -336,6 +339,8 @@ func (h *libvirtDriver) Options(ctx context.Context) (Options, error) {
 		for _, v := range vols {
 			if slices.Contains([]string{".qcow2", ".img", ".raw"}, strings.ToLower(path.Ext(v.Name))) {
 				o.Images = append(o.Images, Choice{Value: p.Name + "/" + v.Name, Label: v.Name + " (" + p.Name + ")"})
+			} else if h.kind == KVM && strings.EqualFold(path.Ext(v.Name), ".iso") {
+				o.Images = append(o.Images, Choice{Value: isoPrefix + p.Name + "/" + v.Name, Label: v.Name + " (" + p.Name + ")"})
 			}
 		}
 	}
@@ -381,20 +386,33 @@ func (h *libvirtDriver) Create(ctx context.Context, s Spec, report func(string))
 		return "", refusedf("there is already a machine called %s", s.Name)
 	}
 
-	// The disk is a raw copy of the image: every one of these hypervisors reads raw.
-	report("Copying the image…")
-	srcPool, srcName, _ := strings.Cut(s.Image, "/")
-	sp, err := l.StoragePoolLookupByName(srcPool)
-	if err != nil {
-		return "", err
+	iso, isISO := strings.CutPrefix(s.Image, isoPrefix)
+	empty := h.kind == KVM && (isISO || s.Image == "none")
+	var src libvirt.StorageVol
+	var size uint64
+	if s.Image != "none" {
+		srcPool, srcName, _ := strings.Cut(iso, "/")
+		sp, err := l.StoragePoolLookupByName(srcPool)
+		if err != nil {
+			return "", err
+		}
+		if src, err = l.StorageVolLookupByName(sp, srcName); err != nil {
+			return "", err
+		}
+		if _, size, _, err = l.StorageVolGetInfo(src); err != nil {
+			return "", err
+		}
 	}
-	src, err := l.StorageVolLookupByName(sp, srcName)
-	if err != nil {
-		return "", err
+	cd := ""
+	if isISO {
+		if cd, err = l.StorageVolGetPath(src); err != nil {
+			return "", err
+		}
 	}
-	_, size, _, err := l.StorageVolGetInfo(src)
-	if err != nil {
-		return "", err
+	if empty {
+		if size = 0; s.DiskGiB == 0 {
+			return "", invalidf("choose how large the disk is")
+		}
 	}
 	want := uint64(s.DiskGiB) << 30
 	if want == 0 {
@@ -407,15 +425,25 @@ func (h *libvirtDriver) Create(ctx context.Context, s Spec, report func(string))
 	if err != nil {
 		return "", err
 	}
-	vx := libvirtxml.StorageVolume{Name: s.Name + ".raw", Capacity: &libvirtxml.StorageVolumeSize{Unit: "bytes", Value: want},
-		Target: &libvirtxml.StorageVolumeTarget{Format: &libvirtxml.StorageVolumeTargetFormat{Type: "raw"}}}
+	// The disk is a raw copy of the image: every one of these hypervisors reads raw. QEMU's is
+	// qcow2, which can have snapshots.
+	format := h.format()
+	vx := libvirtxml.StorageVolume{Name: s.Name + "." + format, Capacity: &libvirtxml.StorageVolumeSize{Unit: "bytes", Value: want},
+		Target: &libvirtxml.StorageVolumeTarget{Format: &libvirtxml.StorageVolumeTargetFormat{Type: format}}}
 	raw, err := vx.Marshal()
 	if err != nil {
 		return "", err
 	}
-	vol, err := l.StorageVolCreateXMLFrom(pool, raw, src, 0)
+	var vol libvirt.StorageVol
+	if empty {
+		report("Creating the disk…")
+		vol, err = l.StorageVolCreateXML(pool, raw, 0)
+	} else {
+		report("Copying the image…")
+		vol, err = l.StorageVolCreateXMLFrom(pool, raw, src, 0)
+	}
 	if err != nil {
-		return "", fmt.Errorf("copy the image: %w", err)
+		return "", fmt.Errorf("make the disk: %w", err)
 	}
 	created := false
 	defer func() {
@@ -437,7 +465,18 @@ func (h *libvirtDriver) Create(ctx context.Context, s Spec, report func(string))
 	}
 
 	report("Defining the machine…")
-	x, err := h.domain(s, file).Marshal()
+	def := h.domain(s, file)
+	if h.kind == KVM {
+		if model, _, _, _, _, _, _, _, err := l.NodeGetInfo(); err == nil { //nolint:dogsled // libvirt's reply
+			def.OS.Type.Arch = nodeArch(model)
+		}
+	}
+	if cd != "" {
+		def.OS.BootDevices = []libvirtxml.DomainBootDevice{{Dev: "hd"}, {Dev: "cdrom"}} // the empty disk is passed over once
+		def.Devices.Disks = append(def.Devices.Disks, libvirtxml.DomainDisk{Device: "cdrom", Driver: &libvirtxml.DomainDiskDriver{Name: "qemu", Type: "raw"},
+			Source: &libvirtxml.DomainDiskSource{File: &libvirtxml.DomainDiskSourceFile{File: cd}}, Target: &libvirtxml.DomainDiskTarget{Dev: "sda", Bus: "sata"}, ReadOnly: &libvirtxml.DomainDiskReadOnly{}})
+	}
+	x, err := def.Marshal()
 	if err != nil {
 		return "", err
 	}
@@ -460,12 +499,35 @@ func (h *libvirtDriver) Create(ctx context.Context, s Spec, report func(string))
 	return s.Name, nil
 }
 
+// isoPrefix marks an image that is an installation medium.
+const isoPrefix = "iso:"
+
+// format of the disks made here.
+func (h *libvirtDriver) format() string {
+	if h.kind == KVM {
+		return "qcow2"
+	}
+	return "raw"
+}
+
+// nodeArch is the architecture libvirt reports, a C string in a fixed field.
+func nodeArch(model [32]int8) string {
+	var b []byte
+	for _, c := range model {
+		if c == 0 {
+			break
+		}
+		b = append(b, byte(c))
+	}
+	return string(b)
+}
+
 // domain is the definition of a new machine in the dialect of the driver.
 func (h *libvirtDriver) domain(s Spec, disk string) *libvirtxml.Domain {
 	x := &libvirtxml.Domain{Name: s.Name, Memory: &libvirtxml.DomainMemory{Value: uint(s.MemoryMiB), Unit: "MiB"},
 		VCPU: &libvirtxml.DomainVCPU{Value: uint(s.VCPUs)}, OS: &libvirtxml.DomainOS{Type: &libvirtxml.DomainOSType{Type: "hvm"}},
 		OnPoweroff: "destroy", OnReboot: "restart", OnCrash: "destroy", Devices: &libvirtxml.DomainDeviceList{}}
-	dk := libvirtxml.DomainDisk{Device: "disk", Driver: &libvirtxml.DomainDiskDriver{Type: "raw"},
+	dk := libvirtxml.DomainDisk{Device: "disk", Driver: &libvirtxml.DomainDiskDriver{Type: h.format()},
 		Source: &libvirtxml.DomainDiskSource{File: &libvirtxml.DomainDiskSourceFile{File: disk}},
 		Target: &libvirtxml.DomainDiskTarget{Dev: "vda", Bus: "virtio"}}
 	nic := libvirtxml.DomainInterface{Source: &libvirtxml.DomainInterfaceSource{Network: &libvirtxml.DomainInterfaceSourceNetwork{Network: s.Network}}}
@@ -506,10 +568,20 @@ func (h *libvirtDriver) domain(s Spec, disk string) *libvirtxml.Domain {
 		// A null-modem pair per machine: the guest has A, the console opens B.
 		tty := "/dev/nmdm-" + s.Name + "."
 		x.Devices.Serials = []libvirtxml.DomainSerial{{Source: &libvirtxml.DomainChardevSource{NMDM: &libvirtxml.DomainChardevSourceNMDM{Master: tty + "A", Slave: tty + "B"}}, Target: &libvirtxml.DomainSerialTarget{Port: &port}}}
-	default: // QEMU, which only TestLive reaches this way
+	default: // QEMU
 		x.Type = h.kind
+		x.Devices.Graphics = []libvirtxml.DomainGraphic{{VNC: &libvirtxml.DomainGraphicVNC{AutoPort: "yes", Port: -1, Listen: "127.0.0.1"}}}
 		x.Devices.Serials = []libvirtxml.DomainSerial{{Source: &libvirtxml.DomainChardevSource{Pty: &libvirtxml.DomainChardevSourcePty{}}, Target: &libvirtxml.DomainSerialTarget{Port: &port}}}
 		x.OS.Type.Arch = map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[runtime.GOARCH]
+		if h.kind == KVM {
+			dk.Driver.Name = "qemu"
+			nic.Model = &libvirtxml.DomainInterfaceModel{Type: "virtio"}
+			x.CPU = &libvirtxml.DomainCPU{Mode: "host-passthrough"}
+			// Without ACPI a machine does not hear that it should shut down.
+			x.Features = &libvirtxml.DomainFeatureList{ACPI: &libvirtxml.DomainFeature{}, APIC: &libvirtxml.DomainFeatureAPIC{}}
+			x.Devices.Channels = []libvirtxml.DomainChannel{{Source: &libvirtxml.DomainChardevSource{UNIX: &libvirtxml.DomainChardevSourceUNIX{}},
+				Target: &libvirtxml.DomainChannelTarget{VirtIO: &libvirtxml.DomainChannelTargetVirtIO{Name: "org.qemu.guest_agent.0"}}}}
+		}
 	}
 	x.Devices.Disks = []libvirtxml.DomainDisk{dk}
 	x.Devices.Interfaces = []libvirtxml.DomainInterface{nic}
@@ -561,12 +633,16 @@ func (h *libvirtDriver) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if err := l.DomainUndefineFlags(d, 0); err != nil {
+	var flags libvirt.DomainUndefineFlagsValues
+	if h.kind == KVM {
+		flags = libvirt.DomainUndefineManagedSave | libvirt.DomainUndefineSnapshotsMetadata | libvirt.DomainUndefineNvram | libvirt.DomainUndefineCheckpointsMetadata
+	}
+	if err := l.DomainUndefineFlags(d, flags); err != nil {
 		return classify(err)
 	}
-	// Only the disk VirtoMir made for it: any other may belong to somebody else too.
+	// Only the disks VirtoMir made for it: any other may belong to somebody else too.
 	for _, dk := range det.Disks {
-		if path.Base(dk.Source) != id+".raw" {
+		if b := path.Base(dk.Source); b != id+"."+h.format() && (h.kind != KVM || b != id+"-"+dk.Name+".qcow2") {
 			continue
 		}
 		if v, err := l.StorageVolLookupByPath(dk.Source); err == nil {
@@ -629,7 +705,7 @@ func sshArgs(address, uri string) []string {
 	if h, p, err := net.SplitHostPort(address[strings.Index(address, "@")+1:]); err == nil {
 		host, port = address[:strings.Index(address, "@")+1]+h, p
 	}
-	args := []string{"-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"}
+	args := []string{"-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3"}
 	if port != "" {
 		args = append(args, "-p", port)
 	}
@@ -638,7 +714,12 @@ func sshArgs(address, uri string) []string {
 }
 
 func dialSSH(address, uri string) (*sshConn, error) {
-	c := &sshConn{cmd: exec.Command("ssh", sshArgs(address, uri)...), stderr: &tail{}}
+	return startSSH(append([]string{"ssh"}, sshArgs(address, uri)...))
+}
+
+// startSSH runs a command whose input and output are the connection.
+func startSSH(args []string) (*sshConn, error) {
+	c := &sshConn{cmd: exec.Command(args[0], args[1:]...), stderr: &tail{}}
 	c.cmd.Stderr = c.stderr
 	c.cmd.WaitDelay = 2 * time.Second
 	var err error

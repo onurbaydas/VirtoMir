@@ -47,9 +47,11 @@ const (
 	// BackupFailed: a scheduled backup failed (Target: one machine UUID or all). Not from
 	// observations: ScheduledBackup raises it, and the schedule's next success resolves it.
 	BackupFailed Kind = "backup.failed"
+	// HypervisorDown: a host of another platform that was added does not answer (ADR-0086).
+	HypervisorDown Kind = "hypervisor.down"
 )
 
-var kinds = []Kind{HostCPU, HostMem, VMCPU, VMCrashed, VMDown, PoolFree, LibvirtDown, VMAnomaly, CephHealth, BGPSession, BackupFailed}
+var kinds = []Kind{HostCPU, HostMem, VMCPU, VMCrashed, VMDown, PoolFree, LibvirtDown, VMAnomaly, CephHealth, BGPSession, BackupFailed, HypervisorDown}
 
 // eventKind: alerts of these kinds are raised and resolved by events, not by Observe.
 func eventKind(k Kind) bool { return k == BackupFailed }
@@ -105,6 +107,7 @@ func DefaultRules() []Rule {
 		{ID: "ceph-health", Kind: CephHealth, Enabled: true, ForSec: 60, Severity: Warning},
 		{ID: "bgp-session", Kind: BGPSession, Enabled: true, ForSec: 120, Severity: Critical},
 		{ID: "backup-failed", Kind: BackupFailed, Enabled: true, Severity: Warning},
+		{ID: "hypervisor-down", Kind: HypervisorDown, Enabled: true, ForSec: 120, Severity: Critical},
 	}
 }
 
@@ -141,6 +144,16 @@ type Observation struct {
 	Ceph *Ceph
 	// BGPDown are the neighbors FRR has no session with, by address, with what is wrong.
 	BGPDown map[string]string
+	// Hosts, OtherPools and HostsDown (name → why) are of the other platforms' hosts.
+	Hosts      []Host
+	OtherPools []Pool
+	HostsDown  map[string]string
+}
+
+// Host is a host of another platform.
+type Host struct {
+	Name     string
+	CPU, Mem float64 // %
 }
 
 // Ceph is Ceph's verdict (HEALTH_OK, HEALTH_WARN, HEALTH_ERR) and why.
@@ -599,7 +612,19 @@ func evaluate(r Rule, o Observation) []condition {
 			out = append(out, condition{key: key("host"), subject: "Host", value: o.HostCPU,
 				message: fmt.Sprintf("Host CPU at %.0f %% (threshold %.0f %%)", o.HostCPU, r.Threshold)})
 		}
+		for _, h := range o.Hosts {
+			if h.CPU > r.Threshold {
+				out = append(out, condition{key: key(h.Name), subject: h.Name, subjectID: h.Name, value: h.CPU,
+					message: fmt.Sprintf("%s CPU at %.0f %% (threshold %.0f %%)", h.Name, h.CPU, r.Threshold)})
+			}
+		}
 	case HostMem:
+		for _, h := range o.Hosts {
+			if h.Mem > r.Threshold {
+				out = append(out, condition{key: key(h.Name), subject: h.Name, subjectID: h.Name, value: h.Mem,
+					message: fmt.Sprintf("%s memory at %.0f %% (threshold %.0f %%)", h.Name, h.Mem, r.Threshold)})
+			}
+		}
 		if o.Connected && o.HostMem > r.Threshold {
 			out = append(out, condition{key: key("host"), subject: "Host", value: o.HostMem,
 				message: fmt.Sprintf("Host memory at %.0f %% (threshold %.0f %%)", o.HostMem, r.Threshold)})
@@ -623,7 +648,7 @@ func evaluate(r Rule, o Observation) []condition {
 			}
 		}
 	case PoolFree:
-		for _, p := range o.Pools {
+		for _, p := range slices.Concat(o.Pools, o.OtherPools) {
 			if !p.Active || p.TotalBytes == 0 || (r.Target != "" && r.Target != p.Name) {
 				continue
 			}
@@ -631,6 +656,10 @@ func evaluate(r Rule, o Observation) []condition {
 				out = append(out, condition{key: key(p.Name), subject: "Pool " + p.Name, subjectID: p.Name, value: p.FreePct,
 					message: fmt.Sprintf("Pool %s has %.0f %% free (%s left; threshold %.0f %%)", p.Name, p.FreePct, gib(p.FreeBytes), r.Threshold)})
 			}
+		}
+	case HypervisorDown:
+		for _, n := range slices.Sorted(maps.Keys(o.HostsDown)) {
+			out = append(out, condition{key: key(n), subject: n, subjectID: n, message: n + " does not answer: " + o.HostsDown[n]})
 		}
 	case BGPSession:
 		for _, a := range slices.Sorted(maps.Keys(o.BGPDown)) {

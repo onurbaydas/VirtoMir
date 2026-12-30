@@ -29,10 +29,12 @@
     password?: string
     /** Monitor to show (0 = the first); extra monitors have VNC servers of their own. */
     head?: number
+    /** WebSocket of the screen, for a machine that is not one of this host's libvirt. */
+    path?: string
     /** Full-window layout (pop-out page). */
     standalone?: boolean
   }
-  let { uuid, name, password, head = 0, standalone = false }: Props = $props()
+  let { uuid, name, password, head = 0, standalone = false, path }: Props = $props()
 
   type ConnState = 'connecting' | 'connected' | 'disconnected' | 'error'
   let conn = $state<ConnState>('connecting')
@@ -133,7 +135,7 @@
       return
     }
     if (destroyed) return
-    const url = wsURL(`/api/v1/domains/${encodeURIComponent(uuid)}/console/vnc${head ? `?head=${head}` : ''}`)
+    const url = wsURL(path ?? `/api/v1/domains/${encodeURIComponent(uuid)}/console/vnc${head ? `?head=${head}` : ''}`)
     const r = new RFB(screen, url, { shared: true, wsProtocols: ['binary'], credentials: password ? { password } : undefined })
     rfb = r
     r.background = 'var(--bg)'
@@ -369,7 +371,7 @@
     <button class="tb icon" class:recording onclick={toggleRecord} disabled={conn !== 'connected'} title={recording ? 'Stop and download WebM recording' : t('Record console to WebM')}>
       <Video size={15} />
     </button>
-    {#if !standalone}<button class="tb icon" onclick={popOut} title={t('Open in its own window')}><ExternalLink size={15} /></button>{/if}
+    {#if !standalone && !path}<button class="tb icon" onclick={popOut} title={t('Open in its own window')}><ExternalLink size={15} /></button>{/if}
     <button class="tb icon" onclick={fullscreen} title={t('Full screen (Esc leaves)')}><Maximize size={15} /></button>
   </div>
 

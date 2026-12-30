@@ -109,6 +109,10 @@
   let route = $derived(router.route)
 
   // First run (ADR-0045): an admin opening a fresh host lands on the setup page once.
+  // A host without libvirt has no overview of its own: its servers are the start page.
+  $effect(() => {
+    if (session.ready && live.snapshot?.managerOnly && !cluster.clustered && route.name === 'overview') router.navigate('/hypervisors', { replace: true })
+  })
   let setupAsked = false
   $effect(() => {
     if (!session.ready || setupAsked || !session.can('admin') || router.host) return

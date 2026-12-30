@@ -140,7 +140,7 @@ Sign-in with Linux accounts (PAM), LDAP/AD or OpenID Connect, two-step sign-in, 
 </tr>
 </table>
 
-Everything else, from alerts and reports to Kubernetes clusters and imports from VMware, Proxmox, Hyper-V, Xen, OpenStack and the public clouds, is in **[the full feature list](docs/features.md)**.
+Everything else, from managing Proxmox VE and other platforms' servers on the same page to alerts, reports, Kubernetes clusters and imports from VMware, Proxmox, Hyper-V, Xen, OpenStack and the public clouds, is in **[the full feature list](docs/features.md)**.
 
 <details>
 <summary><b>More screenshots</b></summary>

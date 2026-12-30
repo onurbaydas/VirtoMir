@@ -117,6 +117,7 @@ func (s *Server) clusterFacts(ctx context.Context) (reports.Facts, error) {
 		return reports.Facts{}, err
 	}
 	out := reports.Facts{Hosts: []reports.HostFacts{local}}
+	out.Hosts = append(out.Hosts, s.platformFacts()...)
 	if local.Compliance != nil {
 		out.Compliance = append(out.Compliance, *local.Compliance)
 	}

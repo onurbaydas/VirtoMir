@@ -3,13 +3,15 @@
   // The machine page's Backups tab: back up now, the machine's backups, its schedules.
   import Archive from '@lucide/svelte/icons/archive'
   import { api, errorText, type BackupInfo } from '../api'
+  import { hypervisors } from '../hypervisors'
   import { track } from '../jobs'
   import { session } from '../session.svelte'
   import { toasts } from '../toast.svelte'
   import BackupList from './BackupList.svelte'
   import SchedulesCard from './SchedulesCard.svelte'
 
-  let { uuid, name, active, container = false }: { uuid: string; name: string; active: boolean; container?: boolean } = $props()
+  /** platform: a machine on another platform (its uuid is hypervisor:id), which writes the backup itself. */
+  let { uuid, name, active, container = false, platform, snapshots = true }: { uuid: string; name: string; active: boolean; container?: boolean; platform?: { hypervisor: string; id: string }; snapshots?: boolean } = $props()
 
   let backups = $state<BackupInfo[] | null>(null)
   let dir = $state('')
@@ -35,7 +37,7 @@
     if (starting) return
     starting = true
     try {
-      const job = await api.backupNow(uuid, incremental)
+      const job = platform ? await hypervisors.backup(platform) : await api.backupNow(uuid, incremental)
       track(job, { success: t('{name} backed up', { name }), onSuccess: () => void load() })
     } catch (e) {
       toasts.push({ kind: 'error', title: t('Backup not started'), detail: errorText(e) })
@@ -45,7 +47,7 @@
   }
 </script>
 
-<SchedulesCard {uuid} />
+<SchedulesCard {uuid} platform={!!platform} {snapshots} />
 
 <section class="ui-panel card">
   <header class="head">
@@ -53,14 +55,14 @@
       <h2><Archive size={16} /> {t('Backups')}</h2>
       <p class="muted">
         {t('Stored in')} <span class="mono">{dir || '…'}</span>.
-        {container ? (active ? t('Its files are packed into one archive. The container is paused meanwhile, or only for a moment where its folder is on btrfs or ZFS.') : t('Its files are packed into one archive.')) : active ? 'Backing up a running machine does not stop it.' : t('The machine is off: its disks are copied as they are.')}
+        {platform ? t('The platform exports the whole machine. A restored backup becomes a KVM machine on this host.') : container ? (active ? t('Its files are packed into one archive. The container is paused meanwhile, or only for a moment where its folder is on btrfs or ZFS.') : t('Its files are packed into one archive.')) : active ? 'Backing up a running machine does not stop it.' : t('The machine is off: its disks are copied as they are.')}
       </p>
     </div>
     <div class="now">
       <button class="ui-btn primary" disabled={!session.can('operator') || starting} title={session.why('operator')} onclick={backupNow}>
         <Archive size={15} /> {t('Back up now')}
       </button>
-      {#if !container}
+      {#if !container && !platform}
       <label class="ui-switch" title={t('A running machine with qcow2 disks copies only what changed since its previous backup; otherwise the backup is full.')}>
         <input type="checkbox" bind:checked={incremental} /> {t('Only what changed')}
       </label>

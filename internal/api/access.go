@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -169,7 +170,7 @@ func requiredRole(method, path string) auth.Role {
 	case strings.HasPrefix(path, "/api/v1/containers/") && strings.HasSuffix(path, "/logs"),
 		strings.HasPrefix(path, "/api/v1/domains/") && strings.HasSuffix(path, "/container/log"):
 		return auth.Operator // applications write their users' data and tokens there
-	case strings.Contains(path, "/console/"), strings.HasPrefix(path, "/api/v1/hypervisors/") && strings.HasSuffix(path, "/console"):
+	case strings.Contains(path, "/console/"), hypervisorScreen(path):
 		return auth.Operator // a console is control over the machine
 	// Self-service catalog (ADR-0065): ordering a machine, approving it, extending its
 	// lease and cancelling an order is tenant work; the handlers decide who may do
@@ -177,7 +178,7 @@ func requiredRole(method, path string) auth.Role {
 	// edits stay admin-only through the default below.
 	case strings.HasPrefix(path, "/api/v1/catalog/requests") && method != http.MethodGet:
 		return auth.Viewer
-	case strings.HasPrefix(path, "/api/v1/domains/") && strings.HasSuffix(path, "/project"):
+	case (strings.HasPrefix(path, "/api/v1/domains/") || strings.HasPrefix(path, "/api/v1/hypervisors/")) && strings.HasSuffix(path, "/project"):
 		return auth.Operator // moving a machine into/out of a project: the handler checks both projects
 	case method == http.MethodGet || method == http.MethodHead:
 		return auth.Viewer
@@ -194,6 +195,12 @@ func contentDownloadPath(path string) bool {
 	return ok && strings.Contains(rest, "/versions/") && strings.HasSuffix(rest, "/download")
 }
 
+// hypervisorScreen: a console, a screen or the way to one.
+func hypervisorScreen(path string) bool {
+	_, rest, ok := keyOfPath(path)
+	return ok && strings.HasPrefix(path, "/api/v1/hypervisors/") && len(rest) == 1 && slices.Contains([]string{"console", "screen", "link"}, rest[0])
+}
+
 func operatorWrite(method, path string) bool {
 	if rest, ok := strings.CutPrefix(path, "/api/v1/containers/"); ok {
 		parts := strings.Split(rest, "/") // engine, id, actions, start
@@ -201,7 +208,7 @@ func operatorWrite(method, path string) bool {
 	}
 	if rest, ok := strings.CutPrefix(path, "/api/v1/hypervisors/"); ok && method == http.MethodPost {
 		parts := strings.Split(rest, "/") // incus, machines, id, …
-		return len(parts) > 3 && parts[1] == "machines" && (len(parts) == 5 && parts[3] == "actions" ||
+		return len(parts) > 3 && parts[1] == "machines" && (len(parts) == 5 && parts[3] == "actions" || len(parts) == 4 && parts[3] == "backup" ||
 			parts[3] == "snapshots" && (len(parts) == 4 || len(parts) == 6 && parts[5] == "revert"))
 	}
 	rest, ok := strings.CutPrefix(path, "/api/v1/domains/")

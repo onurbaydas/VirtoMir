@@ -205,7 +205,7 @@
         {:else if way === 'hypervisor'}
           <label class="ui-field"><span class="label">{t('Hypervisor')}</span>
             <select class="ui-input" bind:value={account} disabled={!others.length}>{#each others as h (h.id)}<option value={h.id}>{hvName(h)}</option>{/each}</select>
-            <span class="hint">{others.length ? t('Those that are connected here.') : t('None is connected yet.')} <a href={router.scoped('/hypervisors#hypervisors')} onclick={router.link}>{t('Other hypervisors')}</a></span></label>
+            <span class="hint">{others.length ? t('Those that are connected here.') : t('None is connected yet.')} <a href={router.scoped('/hypervisors#hypervisors')} onclick={router.link}>{t('Servers and platforms')}</a></span></label>
         {:else if way === 'files'}
           <label class="ui-field"><span class="label">{t('Folder on this host')}</span><input class="ui-input mono" bind:value={address} placeholder={ADDRESS[kind]} autocapitalize="off" spellcheck="false" />
             <span class="hint">{kind === 'vma' ? t('The folder with the vzdump files; mount the share or copy them there. Every backup is one line in the list.')

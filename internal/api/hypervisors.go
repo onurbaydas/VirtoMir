@@ -4,11 +4,13 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/onurbaydas/virtomir/internal/auth"
 	"github.com/onurbaydas/virtomir/internal/engines"
 	"github.com/onurbaydas/virtomir/internal/hypervisors"
+	"github.com/onurbaydas/virtomir/internal/imports"
 )
 
 // Machines of other hypervisors: Incus, Cloud Hypervisor, Firecracker, crosvm, KubeVirt, Xen
@@ -31,6 +33,7 @@ func (s *Server) hypervisorRoutes(mux *routeMux) {
 	mux.HandleFunc("POST /api/v1/hypervisors/{hv}/machines/{id}/snapshots/{name}/revert", s.revertHypervisorSnapshot)
 	mux.HandleFunc("DELETE /api/v1/hypervisors/{hv}/machines/{id}/snapshots/{name}", s.deleteHypervisorSnapshot)
 	mux.HandleFunc("GET /api/v1/hypervisors/{hv}/machines/{id}/console", s.hypervisorConsole)
+	s.platformRoutes(mux)
 }
 
 func (s *Server) hypervisorOf(w http.ResponseWriter, r *http.Request) (hypervisors.Hypervisor, bool) {
@@ -43,33 +46,33 @@ func (s *Server) hypervisorOf(w http.ResponseWriter, r *http.Request) (hyperviso
 }
 
 func (s *Server) listHypervisors(w http.ResponseWriter, r *http.Request) {
+	if !seesAll(identity(r)) {
+		s.writeJSON(w, http.StatusOK, map[string]any{"hypervisors": []hypervisors.Info{}})
+		return
+	}
 	s.writeJSON(w, http.StatusOK, map[string]any{"hypervisors": s.hypervisors.Infos(r.Context())})
 }
 
 func (s *Server) listHypervisorMachines(w http.ResponseWriter, r *http.Request) {
 	ms, errs := s.hypervisors.Machines(r.Context())
-	s.writeJSON(w, http.StatusOK, map[string]any{"machines": ms, "errors": errs})
-}
-
-func (s *Server) addRemoteHypervisor(w http.ResponseWriter, r *http.Request) {
-	var body hypervisors.Remote
-	if !s.decode(w, r, &body) {
-		return
+	if !seesAll(identity(r)) {
+		errs = map[string]string{}
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-	defer cancel()
-	info, err := s.hypervisors.AddRemote(ctx, body)
-	if err != nil {
-		s.writeError(w, err)
-		return
-	}
-	s.writeJSON(w, http.StatusCreated, info)
+	s.writeJSON(w, http.StatusOK, map[string]any{"machines": s.visibleMachines(identity(r), ms), "errors": errs})
 }
 
 func (s *Server) removeRemoteHypervisor(w http.ResponseWriter, r *http.Request) {
-	if err := s.hypervisors.RemoveRemote(r.PathValue("hv")); err != nil {
+	hv := r.PathValue("hv")
+	if err := s.hypervisors.RemoveRemote(hv); err != nil {
 		s.writeError(w, err)
 		return
+	}
+	if s.schedules != nil {
+		for _, sc := range s.schedules.List("") {
+			if strings.HasPrefix(sc.Domain, hv+":") {
+				_ = s.schedules.Delete(sc.ID)
+			}
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -136,8 +139,16 @@ func (s *Server) createHypervisorMachine(w http.ResponseWriter, r *http.Request)
 	if !s.decode(w, r, &spec) {
 		return
 	}
+	if !s.checkQuota(w, r, 1, max(1, spec.VCPUs), uint64(max(0, spec.MemoryMiB)), uint64(max(0, spec.DiskGiB))) {
+		return
+	}
+	hv, who := r.PathValue("hv"), identity(r).Name
 	job := s.jobs.Start("create", "Create machine "+spec.Name, func(ctx context.Context, report func(string)) (string, error) {
-		return h.Create(ctx, spec, report)
+		id, err := h.Create(ctx, spec, report)
+		if err == nil && id != "" {
+			s.tagOwner(hypervisors.Key(hv, id), who)
+		}
+		return id, err
 	})
 	s.writeJSON(w, http.StatusAccepted, job)
 }
@@ -156,6 +167,14 @@ func (s *Server) getHypervisorMachine(w http.ResponseWriter, r *http.Request) {
 	}
 	if identity(r).Role < auth.Admin {
 		d.Definition = "" // cloud-init data and environments hold passwords
+	}
+	tag := s.hypervisors.Tag(machineKey(r))
+	d.Project, d.Owner = tag.Project, tag.Owner
+	if d.Can == nil {
+		d.Can = []string{hypervisors.CanDelete}
+		if _, ok := h.(imports.Foreign); ok && d.Type == "vm" {
+			d.Can = append(d.Can, hypervisors.CanImport)
+		}
 	}
 	s.writeJSON(w, http.StatusOK, d)
 }
@@ -177,7 +196,17 @@ func (s *Server) hypervisorChange(w http.ResponseWriter, r *http.Request, change
 }
 
 func (s *Server) deleteHypervisorMachine(w http.ResponseWriter, r *http.Request) {
-	s.hypervisorChange(w, r, func(ctx context.Context, h hypervisors.Hypervisor, id string) error { return h.Delete(ctx, id) })
+	s.hypervisorChange(w, r, func(ctx context.Context, h hypervisors.Hypervisor, id string) error {
+		if err := h.Delete(ctx, id); err != nil {
+			return err
+		}
+		key := machineKey(r)
+		s.hypervisors.Forget(key)
+		if s.schedules != nil {
+			s.schedules.DeleteForDomain(key)
+		}
+		return nil
+	})
 }
 
 func (s *Server) hypervisorAction(w http.ResponseWriter, r *http.Request) {
@@ -203,7 +232,7 @@ func (s *Server) takeHypervisorSnapshot(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) revertHypervisorSnapshot(w http.ResponseWriter, r *http.Request) {
 	s.hypervisorChange(w, r, func(ctx context.Context, h hypervisors.Hypervisor, id string) error {
-		return h.Snapshot(ctx, id, "restore", r.PathValue("name"))
+		return hypervisors.Revert(ctx, h, id, r.PathValue("name"))
 	})
 }
 

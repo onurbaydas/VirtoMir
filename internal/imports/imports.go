@@ -156,6 +156,8 @@ func open(ctx context.Context, c Connection) (source, error) {
 		return openVMX(c.Address)
 	case KVM:
 		return openLibvirt(c.Address, run)
+	case KVMFolder:
+		return openKVMFolder(c.Address)
 	case OVirt:
 		return dialOVirt(ctx, c)
 	case Nutanix:

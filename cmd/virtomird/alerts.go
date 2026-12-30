@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"github.com/onurbaydas/virtomir/internal/alerts"
+	"github.com/onurbaydas/virtomir/internal/api"
 	"github.com/onurbaydas/virtomir/internal/ceph"
+	"github.com/onurbaydas/virtomir/internal/hypervisors"
 	"github.com/onurbaydas/virtomir/internal/insights"
 	"github.com/onurbaydas/virtomir/internal/live"
 	"github.com/onurbaydas/virtomir/internal/physnet"
@@ -22,7 +24,7 @@ const anomalyRecent = 15 * time.Minute
 // watchAlerts feeds every live snapshot into the alert engine. Pool usage comes from a
 // slower loop (once a minute) and metric anomalies from one every 5 minutes, so neither
 // ever delays the 1 s sampler.
-func watchAlerts(ctx context.Context, log *slog.Logger, hub *live.Hub, eng *alerts.Engine, client *virt.Client, ins *insights.Engine, cephStore *ceph.Store, phys *physnet.Store) {
+func watchAlerts(ctx context.Context, log *slog.Logger, hub *live.Hub, eng *alerts.Engine, client *virt.Client, ins *insights.Engine, cephStore *ceph.Store, phys *physnet.Store, other *hypervisors.Manager) {
 	var mu sync.Mutex
 	var pools []alerts.Pool
 	var bgpDown map[string]string
@@ -123,7 +125,8 @@ func watchAlerts(ctx context.Context, log *slog.Logger, hub *live.Hub, eng *aler
 	})
 
 	hub.AddObserver(func(s live.Snapshot) {
-		o := alerts.Observation{Time: s.Time, Connected: s.Connected, HostCPU: s.Host.CPUPercent}
+		// A host that only manages others has no libvirt to miss.
+		o := alerts.Observation{Time: s.Time, Connected: s.Connected || !virt.Installed(), HostCPU: s.Host.CPUPercent}
 		if s.Host.MemTotalKiB > 0 {
 			o.HostMem = float64(s.Host.MemUsedKiB) / float64(s.Host.MemTotalKiB) * 100
 		}
@@ -138,6 +141,9 @@ func watchAlerts(ctx context.Context, log *slog.Logger, hub *live.Hub, eng *aler
 		o.Ceph, cephHealth = cephHealth, nil
 		o.BGPDown = bgpDown
 		mu.Unlock()
+		if other != nil {
+			api.PlatformsForAlerts(other, &o)
+		}
 		eng.Observe(o)
 	})
 }

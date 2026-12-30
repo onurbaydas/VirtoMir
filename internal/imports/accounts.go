@@ -1,18 +1,12 @@
 package imports
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"encoding/json"
-	"errors"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
 
-	"github.com/onurbaydas/virtomir/internal/atomicfile"
+	"github.com/onurbaydas/virtomir/internal/sealed"
 )
 
 // SecretMask is what the API shows instead of a stored secret; sending it back keeps it.
@@ -22,53 +16,20 @@ const SecretMask = "••••••••"
 // lies next to it (both 0600): a copy of the file alone, in a backup or a ticket, gives
 // nothing away. Whoever is root on this host can read both.
 type Accounts struct {
-	path string
-	seal cipher.AEAD
+	file *sealed.File
 	mu   sync.Mutex
 	list []Cloud
 }
 
 // OpenAccounts reads path; a missing file is an empty list.
 func OpenAccounts(path string) (*Accounts, error) {
-	a := &Accounts{path: path}
-	key, err := os.ReadFile(path + ".key")
-	raw, ferr := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) && errors.Is(ferr, os.ErrNotExist) {
-		return a, nil // the key is made with the first account
-	}
-	if err != nil {
-		return a, err
-	}
-	if err := a.useKey(key); err != nil {
-		return a, err
-	}
-	if errors.Is(ferr, os.ErrNotExist) {
-		return a, nil
-	}
-	if ferr != nil {
-		return a, ferr
-	}
-	n := a.seal.NonceSize()
-	if len(raw) < n {
-		return a, atomicfile.Quarantine(path, errors.New("too short"))
-	}
-	text, err := a.seal.Open(nil, raw[:n], raw[n:], nil)
-	if err == nil {
-		err = json.Unmarshal(text, &a.list)
-	}
+	a := &Accounts{}
+	f, err := sealed.Open(path, &a.list)
 	if err != nil {
 		a.list = nil
-		return a, atomicfile.Quarantine(path, err)
 	}
-	return a, nil
-}
-
-func (a *Accounts) useKey(key []byte) error {
-	b, err := aes.NewCipher(key)
-	if err == nil {
-		a.seal, err = cipher.NewGCM(b)
-	}
-	return err
+	a.file = f
+	return a, err
 }
 
 // List returns the accounts without their secrets.
@@ -135,23 +96,7 @@ func (a *Accounts) Delete(name string) (bool, error) {
 }
 
 func (a *Accounts) save(next []Cloud) error {
-	if a.seal == nil {
-		key := make([]byte, 32)
-		_, _ = rand.Read(key)
-		if err := atomicfile.Write(a.path+".key", key, 0o600); err != nil {
-			return err
-		}
-		if err := a.useKey(key); err != nil {
-			return err
-		}
-	}
-	text, err := json.Marshal(next)
-	if err != nil {
-		return err
-	}
-	nonce := make([]byte, a.seal.NonceSize())
-	_, _ = rand.Read(nonce)
-	if err := atomicfile.Write(a.path, a.seal.Seal(nonce, nonce, text, nil), 0o600); err != nil {
+	if err := a.file.Save(next); err != nil {
 		return err
 	}
 	a.list = next

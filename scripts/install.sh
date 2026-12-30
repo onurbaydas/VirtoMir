@@ -5,6 +5,7 @@
 #   sudo ./install.sh --from virtomir_v0.1.0_linux_amd64.tar.gz
 #   sudo ./install.sh --download              # latest GitHub release (gh CLI for private repos)
 #   sudo ./install.sh --listen 127.0.0.1:8420 # only local access (behind a reverse proxy)
+#   sudo ./install.sh --manager-only          # no libvirt here: only manages other servers
 #   sudo ./install.sh --uninstall [--purge]   # remove (--purge also deletes /var/lib/virtomir)
 #
 # Re-running it upgrades in place and keeps settings, certificate and metric history.
@@ -23,6 +24,7 @@ DOWNLOAD=0
 UNINSTALL=0
 PURGE=0
 SKIP_CHECKS=0
+MANAGER_ONLY=0
 
 say() { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
@@ -36,7 +38,8 @@ while [ $# -gt 0 ]; do
 	--uninstall) UNINSTALL=1 ;;
 	--purge) PURGE=1 ;;
 	--skip-checks) SKIP_CHECKS=1 ;;
-	-h | --help) sed -n '2,12p' "$0"; exit 0 ;;
+	--manager-only) MANAGER_ONLY=1 ;;
+	-h | --help) sed -n '2,13p' "$0"; exit 0 ;;
 	*) die "unknown option $1 (see --help)" ;;
 	esac
 	shift
@@ -65,7 +68,7 @@ if [ "$UNINSTALL" = 1 ]; then
 fi
 
 # ---- Checks ---------------------------------------------------------------------------
-if [ "$SKIP_CHECKS" = 0 ]; then
+if [ "$SKIP_CHECKS" = 0 ] && [ "$MANAGER_ONLY" = 0 ]; then
 	libvirt_up() { [ -S /var/run/libvirt/libvirt-sock ] || [ -S /run/libvirt/libvirt-sock ]; }
 	start_libvirt() {
 		if systemctl cat virtqemud.socket >/dev/null 2>&1; then

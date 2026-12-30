@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/onurbaydas/virtomir/internal/hypervisors"
 	"github.com/onurbaydas/virtomir/internal/schedule"
 	"github.com/onurbaydas/virtomir/internal/virt"
 )
@@ -52,7 +53,11 @@ func (s *Server) listBackups(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	list, err := b.ListBackups(dir, r.URL.Query().Get("domain"))
+	machine := r.URL.Query().Get("domain")
+	if _, _, other := hypervisors.SplitKey(machine); other {
+		machine = hypervisors.UUID(machine)
+	}
+	list, err := b.ListBackups(dir, machine)
 	if err != nil {
 		s.writeError(w, err)
 		return
@@ -143,6 +148,9 @@ func (s *Server) restoreBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	job := s.jobs.Start("restore", "Restore as "+body.Name, func(ctx context.Context, report func(string)) (string, error) {
+		if uuid, ok, err := s.restoreForeign(ctx, r, dir, body.ID, body.Name, body.Pool, body.Force, report); ok || err != nil {
+			return uuid, err
+		}
 		uuid, err := b.RestoreBackup(ctx, dir, body.ID, body.Name, body.Pool, body.Force, report)
 		s.live.Refresh()
 		return uuid, err

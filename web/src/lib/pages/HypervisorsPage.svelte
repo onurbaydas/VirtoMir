@@ -1,25 +1,30 @@
 <script lang="ts">
-  // Machines that do not run on this host's QEMU (ADR-0084): Incus, Cloud Hypervisor,
-  // Firecracker, crosvm and KubeVirt next to it, Xen and bhyve on hosts of their own.
+  // Every machine in one list, whatever it runs on: this host's KVM machines, the other
+  // hypervisors next to them (ADR-0084) and the servers of other platforms (ADR-0086).
   import '../deck.css'
   import Plus from '@lucide/svelte/icons/plus'
   import Play from '@lucide/svelte/icons/play'
   import Square from '@lucide/svelte/icons/square'
   import Trash from '@lucide/svelte/icons/trash'
-  import { errorText } from '../api'
-  import { experimental, firstAction, hvHref, hvKey, hvName, hypervisors, KIND_NAMES, REMOTE_KINDS, type HvMachine, type HvAction, type Hypervisor, type HypervisorKind } from '../hypervisors'
-  import { formatBytes } from '../format'
+  import KeyRound from '@lucide/svelte/icons/key-round'
+  import { errorText, type Domain, type HistoryRange } from '../api'
+  import { experimental, firstAction, hvHref, hvKey, hvLines, hvName, hypervisors, KIND_NAMES, SSH_KINDS, type Confirm, type HvAction, type HvHost, type HvMachine, type Hypervisor, type HypervisorKind } from '../hypervisors'
+  import { ago, formatBytes, formatPercent } from '../format'
   import { t } from '../i18n.svelte'
-  import { router } from '../router.svelte'
+  import { live } from '../live.svelte'
+  import { machineHref, router } from '../router.svelte'
   import { session } from '../session.svelte'
   import { toasts } from '../toast.svelte'
+  import AddServer from '../components/AddServer.svelte'
   import ConfirmButton from '../components/ConfirmButton.svelte'
   import Dialog from '../components/Dialog.svelte'
+  import HistoryChart from '../components/HistoryChart.svelte'
   import HvState from '../components/HvState.svelte'
   import HypervisorForm from '../components/HypervisorForm.svelte'
+  import RangeTabs, { type Range } from '../components/RangeTabs.svelte'
 
   let { tab }: { tab: string } = $props()
-  const TABS = [{ id: '', label: t('Machines') }, { id: 'hypervisors', label: t('Hypervisors') }]
+  const TABS = [{ id: '', label: t('Machines') }, { id: 'hosts', label: t('Servers') }, { id: 'hypervisors', label: t('Hypervisors') }]
   let shown = $derived(TABS.some((x) => x.id === tab) ? tab : '')
   let admin = $derived(session.can('admin'))
   let operator = $derived(session.can('operator'))
@@ -27,18 +32,26 @@
   let all = $state<HvMachine[]>([])
   let errors = $state<Record<string, string>>({})
   let hvs = $state<Hypervisor[] | null>(null)
+  let hosts = $state<HvHost[]>([])
   let error = $state('')
   let busy = $state<Record<string, boolean>>({})
   let creating = $state(false)
+  // The top bar's New machine, on a host without machines of its own.
+  $effect(() => {
+    if (tab !== 'new' || !hvs) return
+    if (admin && ready.length) creating = true
+    router.navigate(location.pathname, { replace: true })
+  })
+  let adding = $state<{ kind: HypervisorKind | '' } | null>(null)
   let ready = $derived((hvs ?? []).filter((h) => h.state === 'running'))
-  let groups = $derived((hvs ?? []).map((h) => ({ h, items: all.filter((m) => m.hypervisor === h.id), error: errors[h.id] })).filter((g) => g.items.length || g.error || g.h.state === 'running'))
 
   async function load() {
     try {
-      const [l, m] = await Promise.all([hypervisors.list(), hypervisors.machines()])
+      const [l, m, h] = await Promise.all([hypervisors.list(), hypervisors.machines(), hypervisors.hosts()])
       hvs = l
       all = m.items
       errors = m.errors
+      hosts = h
       error = ''
     } catch (e) {
       error = errorText(e)
@@ -50,6 +63,54 @@
     const timer = setInterval(() => !document.hidden && void load(), 5000)
     return () => clearInterval(timer)
   })
+
+  // ---- the list ------------------------------------------------------------------------------
+  interface Row {
+    key: string
+    name: string
+    href: string
+    /** Hypervisor ID; empty for this host's own machines. */
+    on: string
+    where: string
+    kind: HypervisorKind
+    state: HvMachine['state']
+    vcpus: number
+    memoryMiB: number
+    cpu?: number
+    memory?: number
+    addresses: string[]
+    note?: string
+    tags: string[]
+    hv?: HvMachine
+  }
+  const STATES: Partial<Record<Domain['state'], HvMachine['state']>> = { running: 'running', paused: 'paused', shutoff: 'stopped', crashed: 'failed' }
+  let here = $derived(live.host?.hostname || t('This host'))
+  let rows = $derived<Row[]>([
+    ...(live.snapshot?.domains ?? []).map((d): Row => ({
+      key: d.uuid, name: d.name, href: machineHref(d.uuid), on: '', where: here, kind: 'kvm', state: STATES[d.state] ?? 'unknown', vcpus: d.vcpus, memoryMiB: Math.round(d.maxMemoryKiB / 1024),
+      cpu: d.state === 'running' ? d.cpuPercent : undefined, memory: d.guestMemUsedKiB && d.guestMemTotalKiB ? (100 * d.guestMemUsedKiB) / d.guestMemTotalKiB : undefined,
+      addresses: [], tags: [...(d.template ? [t('template')] : []), ...(d.kind === 'container' ? [t('container')] : [])],
+    })),
+    ...all.map((m): Row => {
+      const h = hvs?.find((x) => x.id === m.hypervisor)
+      return {
+        key: hvKey(m), name: m.name, href: router.scoped(hvHref(m)), on: m.hypervisor, where: [h?.name ?? m.hypervisor, m.node && m.node !== h?.name ? m.node : ''].filter(Boolean).join(' · '), kind: h?.kind ?? (m.hypervisor.split('@')[0] as HypervisorKind),
+        state: m.state, vcpus: m.vcpus, memoryMiB: m.memoryMiB, cpu: m.usage?.cpuPercent, memory: m.usage?.memoryUsedMiB && m.memoryMiB ? Math.min(100, (100 * m.usage.memoryUsedMiB) / m.memoryMiB) : undefined,
+        addresses: m.addresses, note: m.image, tags: [...(m.template ? [t('template')] : []), ...(m.type === 'container' ? [t('container')] : []), ...(m.group && m.group !== 'default' && m.group !== m.node ? [m.group] : [])], hv: m,
+      }
+    }),
+  ])
+  let search = $state('')
+  let only = $state('')
+  let kinds = $derived([...new Set(rows.map((r) => r.kind))].sort((a, b) => KIND_NAMES[a].localeCompare(KIND_NAMES[b])))
+  let list = $derived.by(() => {
+    const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
+    return rows
+      .filter((r) => (!only || r.kind === only) && words.every((w) => [r.name, r.where, r.note ?? '', KIND_NAMES[r.kind], ...r.addresses, ...r.tags].some((x) => x.toLowerCase().includes(w))))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+  })
+  let silent = $derived(Object.entries(errors).map(([id, e]) => ({ id, name: hvs?.find((h) => h.id === id)?.name ?? id, error: e, seen: hosts.find((h) => h.id === id)?.seen })))
+  const since = (at: string) => ago(Date.now() - Date.parse(at))
 
   async function act(m: HvMachine, a: HvAction) {
     busy[hvKey(m)] = true
@@ -63,28 +124,23 @@
     }
   }
 
-  // ---- settings: another host, or the cluster with KubeVirt -------------------------------
-  let form = $state<{ what: 'remote' | 'kubeconfig'; kind: HypervisorKind; name: string; address: string; token: string; kubeconfig: string } | null>(null)
+  // ---- servers -------------------------------------------------------------------------------
+  let charts = $state('')
+  let range = $state<HistoryRange>('1h')
+  // A new password, or a certificate that was renewed.
+  let signin = $state<{ host: Hypervisor; username: string; password: string; confirm: Confirm | null } | null>(null)
+  // The cluster with KubeVirt.
+  let kubeconfig = $state<string | null>(null)
   let saving = $state(false)
   let formError = $state('')
-  const openForm = (what: 'remote' | 'kubeconfig', kind: HypervisorKind = 'xen') => ((formError = ''), (form = { what, kind, name: '', address: '', token: '', kubeconfig: '' }))
-  // The name follows the address: root@xen-01.example.com is xen-01.
-  let remoteName = $derived(form?.name || (form?.kind === 'incus' ? form.address || 'incus' : (form?.address.split('@')[1] ?? '')).split(/[.:]/)[0].toLowerCase())
-  let formProblem = $derived(
-    !form ? ''
-    : form.what === 'kubeconfig' ? (form.kubeconfig.trim() ? '' : t('Paste the kubeconfig.'))
-    : form.kind === 'incus' && !form.token.trim() ? t('Paste the token.')
-    : form.kind !== 'incus' && !/^[^@\s]+@[^@\s]+$/.test(form.address.trim()) ? t('The address looks like root@xen-01.example.com.')
-    : !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(remoteName) ? t('The name takes small letters, digits and dashes.') : '',
-  )
-  async function submit() {
-    if (!form || formProblem || saving) return
+
+  async function save(fn: () => Promise<boolean>) {
+    if (saving) return
     saving = true
     formError = ''
     try {
-      if (form.what === 'remote') await hypervisors.addRemote({ kind: form.kind, name: remoteName, address: form.address.trim(), ...(form.kind === 'incus' ? { token: form.token.trim() } : {}) })
-      else await hypervisors.setKubeconfig(form.kubeconfig)
-      form = null
+      if (!(await fn())) return
+      signin = kubeconfig = null
       toasts.push({ kind: 'info', title: t('Connected') })
       await load()
     } catch (e) {
@@ -93,6 +149,16 @@
       saving = false
     }
   }
+  const saveSignin = () => save(async () => {
+    if (!signin) return false
+    const r = await hypervisors.update(signin.host.id, { username: signin.username.trim(), password: signin.password, fingerprint: signin.confirm?.fingerprint ?? '' })
+    if (r.confirm) signin.confirm = r.confirm
+    return !r.confirm
+  })
+  const saveKubeconfig = () => save(async () => {
+    await hypervisors.setKubeconfig(kubeconfig ?? '')
+    return true
+  })
   async function forget(h: Hypervisor) {
     try {
       await hypervisors.removeRemote(h.id)
@@ -103,17 +169,22 @@
   }
 </script>
 
-<svelte:head><title>{t('Other hypervisors')} · VirtoMir</title></svelte:head>
+<svelte:head><title>{t('Servers and platforms')} · VirtoMir</title></svelte:head>
+
+{#snippet share(v: number | undefined)}{#if v === undefined}<span class="muted">–</span>{:else}{formatPercent(v)} %{/if}{/snippet}
 
 <div class="deck">
   <header class="page-head">
     <div>
-      <h1>{t('Other hypervisors')}</h1>
-      <p class="lead">{t('Machines outside this host’s QEMU/KVM. They have power, console and, with Incus, snapshots; backups, hardware changes and live migration stay with QEMU/KVM machines.')}</p>
+      <h1>{t('Servers and platforms')}</h1>
+      <p class="lead">{t('All machines in one list, whatever they run on. Add a server with its address and password; VirtoMir finds out which platform it is.')}</p>
     </div>
-    {#if admin && ready.length}<button class="ui-btn primary" onclick={() => (creating = true)}><Plus size={15} /> {t('New machine')}</button>{/if}
+    <div class="right">
+      {#if admin}<button class="ui-btn" onclick={() => (adding = { kind: '' })}><Plus size={15} /> {t('Add a server')}</button>{/if}
+      {#if admin && ready.length}<button class="ui-btn primary" onclick={() => (creating = true)}><Plus size={15} /> {t('New machine')}</button>{/if}
+    </div>
   </header>
-  <nav class="tabs" aria-label={t('Other hypervisors')}>
+  <nav class="tabs" aria-label={t('Servers and platforms')}>
     {#each TABS as x (x.id)}
       <button class:on={shown === x.id} aria-current={shown === x.id ? 'page' : undefined} onclick={() => router.navigate(`${location.pathname}${x.id ? '#' + x.id : ''}`)}>{x.label}</button>
     {/each}
@@ -123,56 +194,116 @@
   {#if !hvs}
     {#if !error}<p class="muted">{t('Loading…')}</p>{/if}
   {:else if shown === ''}
-    {#each groups as g (g.h.id)}
+    {#each silent as s (s.id)}
+      <div class="ui-error-box silent"><strong>{t('{name} does not answer', { name: s.name })}</strong>{#if s.seen} · {t('its machines as they were {ago}', { ago: since(s.seen) })}{/if}<br />{s.error}</div>
+    {/each}
+    <div class="filters">
+      <input class="ui-input" type="search" bind:value={search} placeholder={t('Search by name, server or address')} aria-label={t('Search by name, server or address')} />
+      {#if kinds.length > 1}
+        <select class="ui-input" bind:value={only} aria-label={t('Platform')}><option value="">{t('All platforms')}</option>{#each kinds as k (k)}<option value={k}>{KIND_NAMES[k]}</option>{/each}</select>
+      {/if}
+      <span class="muted small">{t('{n} of {total}', { n: list.length, total: rows.length })}</span>
+    </div>
+    <section class="ui-panel card wide">
+      <table class="t">
+        <thead><tr><th>{t('Name')}</th><th>{t('Server')}</th><th>{t('State')}</th><th>{t('CPUs')}</th><th>{t('Memory')}</th><th>{t('CPU use')}</th><th>{t('Memory use')}</th><th>{t('Address')}</th><th></th></tr></thead>
+        <tbody>
+          {#each list as r (r.key)}
+            {@const first = r.hv && !r.hv.template ? firstAction(r.state) : null}
+            <tr class:disabled={!!errors[r.on]}>
+              <td><a href={r.href} onclick={router.link}><strong>{r.name}</strong></a>{#each r.tags as x (x)} <span class="tag">{x}</span>{/each}{#if r.note}<br /><span class="small muted">{r.note}</span>{/if}</td>
+              <td>{r.where}<br /><span class="small muted">{KIND_NAMES[r.kind] ?? r.kind}</span></td>
+              <td>{#if errors[r.on]}<span class="pill off">{t('unreachable')}</span>{:else}<HvState state={r.state} />{/if}</td>
+              <td class="mono small">{r.vcpus || t('no limit')}</td>
+              <td class="mono small">{r.memoryMiB ? formatBytes(r.memoryMiB * 1024 * 1024) : t('no limit')}</td>
+              <td class="mono small">{@render share(r.cpu)}</td>
+              <td class="mono small">{@render share(r.memory)}</td>
+              <td class="mono small">{#each r.addresses.slice(0, 2) as a (a)}<div>{a}</div>{:else}<span class="muted">–</span>{/each}</td>
+              <td class="right-cell">
+                {#if r.hv && operator && !errors[r.on]}
+                  {@const m = r.hv}
+                  {#if first === 'shutdown'}<ConfirmButton label={t('Shut down')} icon={Square} disabled={busy[r.key]} confirm={t('Shut down {name}', { name: m.name })} run={() => act(m, 'shutdown')} />
+                  {:else if first}<button class="ui-btn sm" disabled={busy[r.key]} onclick={() => act(m, first)}><Play size={13} /> {busy[r.key] ? t('Working…') : first === 'resume' ? t('Resume') : t('Start')}</button>{/if}
+                {/if}
+              </td>
+            </tr>
+          {:else}<tr><td colspan="9" class="muted">{rows.length ? t('Nothing matches.') : t('No machines yet.')}</td></tr>{/each}
+        </tbody>
+      </table>
+    </section>
+  {:else if shown === 'hosts'}
+    {#if hosts.length}<div class="bar"><p class="lead">{t('VirtoMir looks at them every half minute, so changes made with their own tools show up here too.')}</p><RangeTabs bind:value={() => range as Range, (v) => v !== 'live' && (range = v)} live={false} /></div>{/if}
+    {#each hosts as h (h.id)}
       <section class="ui-panel card">
-        <header class="card-head"><h3>{hvName(g.h)} {#if experimental(g.h.kind)}<span class="tag">{t('experimental')}</span>{/if}</h3></header>
-        {#if g.error}<div class="ui-error-box">{g.error}</div>{/if}
-        {#if g.items.length}
+        <header class="card-head">
+          <div>
+            <h3>{h.name} <span class="tag">{KIND_NAMES[h.kind]}</span>{#if experimental(h.kind)}<span class="tag">{t('experimental')}</span>{/if}</h3>
+            <span class="small muted"><span class="mono">{h.address}</span>{#if h.product || h.version} · {h.product ?? ''} {h.version ?? ''}{/if} · {t('{n} of {total} running', { n: h.running, total: h.machines })}</span>
+          </div>
+          {#if admin}<div class="right">
+            {#if h.kind !== 'incus' && !SSH_KINDS.includes(h.kind)}<button class="ui-btn sm" onclick={() => ((formError = ''), (signin = { host: h, username: '', password: '', confirm: null }))}><KeyRound size={13} /> {t('Sign-in')}</button>{/if}
+            <ConfirmButton label={t('Remove')} icon={Trash} confirm={t('Forget this host; its machines stay')} run={() => forget(h)} />
+          </div>{/if}
+        </header>
+        {#if h.error}<div class="ui-error-box">{h.error}{#if h.seen}<br />{t('Last seen {ago}.', { ago: since(h.seen) })}{/if}</div>{/if}
+        {#if h.nodes.length}
           <table class="t">
-            <thead><tr><th>{t('Name')}</th><th>{t('State')}</th><th>{t('CPUs')}</th><th>{t('Memory')}</th><th>{t('Address')}</th><th></th></tr></thead>
+            <thead><tr><th>{t('Host')}</th><th>{t('State')}</th><th>{t('CPUs')}</th><th>{t('Memory')}</th><th>{t('CPU use')}</th><th>{t('Memory use')}</th><th>{t('Machines')}</th><th></th></tr></thead>
             <tbody>
-              {#each g.items as m (m.id)}
-                {@const first = firstAction(m.state)}
+              {#each h.nodes as n (n.name)}
+                {@const key = `${h.id}/${n.name}`}
                 <tr>
-                  <td><a href={router.scoped(hvHref(m))} onclick={router.link}><strong>{m.name}</strong></a> {#if m.type === 'container'}<span class="tag">{t('container')}</span>{/if}{#if m.group && m.group !== 'default'}<span class="tag">{m.group}</span>{/if}{#if m.image}<br /><span class="small muted">{m.image}</span>{/if}</td>
-                  <td><HvState state={m.state} /></td>
-                  <td class="mono small">{m.vcpus || t('no limit')}</td>
-                  <td class="mono small">{m.memoryMiB ? formatBytes(m.memoryMiB * 1024 * 1024) : t('no limit')}</td>
-                  <td class="mono small">{#each m.addresses.slice(0, 2) as a (a)}<div>{a}</div>{:else}<span class="muted">–</span>{/each}</td>
-                  <td class="right-cell">
-                    {#if operator && first === 'shutdown'}<ConfirmButton label={t('Shut down')} icon={Square} disabled={busy[hvKey(m)]} confirm={t('Shut down {name}', { name: m.name })} run={() => act(m, 'shutdown')} />
-                    {:else if operator && first}<button class="ui-btn sm" disabled={busy[hvKey(m)]} onclick={() => act(m, first)}><Play size={13} /> {busy[hvKey(m)] ? t('Working…') : first === 'resume' ? t('Resume') : t('Start')}</button>{/if}
-                  </td>
+                  <td><strong>{n.name}</strong>{#if n.version}<br /><span class="small muted">{n.version}</span>{/if}</td>
+                  <td><span class="pill {n.state === 'online' ? '' : n.state === 'maintenance' ? 'warn' : 'drop'}">{n.state === 'online' ? t('online') : n.state === 'maintenance' ? t('maintenance') : t('offline')}</span></td>
+                  <td class="mono small">{n.cpus || '–'}</td>
+                  <td class="mono small">{n.memoryMiB ? formatBytes(n.memoryMiB * 1024 * 1024) : '–'}</td>
+                  <td class="mono small">{@render share(n.usage?.cpuPercent)}</td>
+                  <td class="mono small">{@render share(n.usage && n.memoryMiB ? (100 * n.usage.memoryUsedMiB) / n.memoryMiB : undefined)}</td>
+                  <td class="mono small">{n.machines}</td>
+                  <td class="right-cell"><button class="ui-btn sm" aria-expanded={charts === key} onclick={() => (charts = charts === key ? '' : key)}>{t('Charts')}</button></td>
                 </tr>
+                {#if charts === key}
+                  <tr><td colspan="8">
+                    <HistoryChart title={t('CPU and memory')} {range} unit="percent" lines={[{ key: 'cpu', label: t('CPU'), color: '--accent' }, { key: 'mem', label: t('Memory'), color: '--ok' }]}
+                      read={async (r) => hvLines(await hypervisors.nodeHistory(h.id, n.name, r), ['cpu', 'mem'], (v, k) => (k === 'mem' ? (100 * v) / (n.memoryMiB || 1) : v))} />
+                  </td></tr>
+                {/if}
               {/each}
             </tbody>
           </table>
-        {:else if !g.error}<p class="muted">{t('No machines yet.')}</p>{/if}
+        {/if}
+        {#if h.stores.length}
+          <h4>{t('Storage')}</h4>
+          <div class="stores">
+            {#each h.stores as s, i (i)}
+              {@const used = s.totalBytes ? (100 * s.usedBytes) / s.totalBytes : 0}
+              <div><span class="mono small">{s.name}</span> <span class="small muted">{[s.type, s.node].filter(Boolean).join(' · ')}</span>
+                <div class="meter" class:full={used > 90}><span style:width="{Math.min(100, used)}%"></span></div>
+                <span class="small muted">{t('{free} free of {total}', { free: formatBytes(Math.max(0, s.totalBytes - s.usedBytes)), total: formatBytes(s.totalBytes) })}</span></div>
+            {/each}
+          </div>
+        {/if}
       </section>
     {:else}
       <section class="ui-panel card">
-        <p>{t('None of them is on this host. The Hypervisors tab says what each one needs.')}</p>
-        <button class="ui-btn" onclick={() => router.navigate(`${location.pathname}#hypervisors`)}>{t('Hypervisors')}</button>
+        <p>{t('No other server yet. Proxmox VE, VMware, Hyper-V, XCP-ng, oVirt, Nutanix, OpenStack, Incus and plain KVM hosts can be added.')}</p>
+        {#if admin}<button class="ui-btn primary" onclick={() => (adding = { kind: '' })}><Plus size={14} /> {t('Add a server')}</button>{:else}<p class="muted">{session.why('admin')}</p>{/if}
       </section>
     {/each}
   {:else}
-    <div class="bar">
-      <p class="lead">{t('Those of this host are found by themselves. Xen and bhyve usually run on a host of their own, and Incus may.')}</p>
-      {#if admin}<button class="ui-btn" onclick={() => openForm('remote')}><Plus size={14} /> {t('Add another host')}</button>{/if}
-    </div>
+    <p class="lead below">{t('Other hypervisors of this host are found by themselves. Those of other servers are under Servers.')}</p>
     <section class="ui-panel card">
       <table class="t">
         <thead><tr><th>{t('Hypervisor')}</th><th>{t('State')}</th><th>{t('Version')}</th><th></th></tr></thead>
         <tbody>
-          {#each hvs as h (h.id)}
+          {#each hvs.filter((h) => !h.id.includes('@')) as h (h.id)}
             <tr>
-              <td><strong>{hvName(h)}</strong> {#if experimental(h.kind)}<span class="tag">{t('experimental')}</span>{/if}{#if h.address}<br /><span class="mono small muted">{h.address}</span>{/if}{#if h.message}<br /><span class="small muted message">{h.message}</span>{/if}</td>
+              <td><strong>{hvName(h)}</strong> {#if experimental(h.kind)}<span class="tag">{t('experimental')}</span>{/if}{#if h.message}<br /><span class="small muted message">{h.message}</span>{/if}</td>
               <td><span class="pill {h.state === 'running' ? '' : h.state === 'stopped' ? 'drop' : 'off'}">{h.state === 'running' ? t('ready') : h.state === 'stopped' ? t('does not answer') : t('not set up')}</span></td>
               <td class="mono small">{h.version ?? ''}</td>
               <td class="right-cell">
-                {#if admin && h.id.includes('@')}<ConfirmButton label={t('Remove')} icon={Trash} confirm={t('Forget this host; its machines stay')} run={() => forget(h)} />
-                {:else if admin && h.kind === 'kubevirt'}<button class="ui-btn sm" onclick={() => openForm('kubeconfig')}>{t('Choose the cluster')}</button>
-                {:else if admin && h.state === 'missing' && REMOTE_KINDS.includes(h.kind)}<button class="ui-btn sm" onclick={() => openForm('remote', h.kind)}>{t('Add a host')}</button>{/if}
+                {#if admin && h.kind === 'kubevirt'}<button class="ui-btn sm" onclick={() => ((formError = ''), (kubeconfig = ''))}>{t('Choose the cluster')}</button>
+                {:else if admin && h.state === 'missing' && ['incus', 'xen', 'bhyve', 'ch'].includes(h.kind)}<button class="ui-btn sm" onclick={() => (adding = { kind: h.kind })}>{t('Add a host')}</button>{/if}
               </td>
             </tr>
           {/each}
@@ -183,31 +314,40 @@
 </div>
 
 {#if creating}<HypervisorForm from={ready} {all} onclose={() => (creating = false)} oncreated={() => void load()} />{/if}
+{#if adding}<AddServer have={hvs ?? []} first={adding.kind} onclose={() => (adding = null)} onadded={() => void load()} />{/if}
 
-<Dialog open={!!form} title={form?.what === 'kubeconfig' ? t('Cluster with KubeVirt') : t('Add another host')} width={520} onclose={() => (form = null)}>
-  {#if form}
-    <form id="hv-host" class="deck-form" onsubmit={(e) => (e.preventDefault(), submit())}>
-      {#if form.what === 'kubeconfig'}
-        <label class="ui-field"><span class="label">kubeconfig</span>
-          <textarea class="ui-input mono" rows="10" bind:value={form.kubeconfig} spellcheck="false" placeholder="kubectl config view --raw --flatten --minify"></textarea>
-          <span class="hint">{t('With a token or a client certificate inside. VirtoMir keeps it on this host, readable by root only.')}</span></label>
+<Dialog open={!!signin} title={t('Sign-in of {name}', { name: signin?.host.name })} width={460} onclose={() => (signin = null)}>
+  {#if signin}
+    <form id="hv-signin" class="deck-form" onsubmit={(e) => (e.preventDefault(), void saveSignin())}>
+      {#if signin.confirm}
+        <p>{t('This server shows another certificate than before. If nobody renewed it, something else is answering.')}</p>
+        <code class="print">{signin.confirm.fingerprint}</code>
       {:else}
-        <label class="ui-field"><span class="label">{t('Hypervisor')}</span><select class="ui-input" bind:value={form.kind}>{#each REMOTE_KINDS as k (k)}<option value={k}>{KIND_NAMES[k]}</option>{/each}</select></label>
-        {#if form.kind === 'incus'}
-          <label class="ui-field"><span class="label">{t('Token')}</span><textarea class="ui-input mono" rows="4" bind:value={form.token} spellcheck="false"></textarea>
-            <span class="hint">{t('Run this on the other host and paste what it prints:')} <code>incus config trust add virtomir</code>. {t('It must listen on the network:')} <code>incus config set core.https_address :8443</code></span></label>
-          <label class="ui-field"><span class="label">{t('Address')} <span class="muted">{t('(optional)')}</span></span><input class="ui-input mono" bind:value={form.address} placeholder="incus-01.example.com:8443" autocapitalize="off" spellcheck="false" />
-            <span class="hint">{t('The token knows it. Fill it in only when this host reaches the other one at another address.')}</span></label>
-        {:else}<label class="ui-field"><span class="label">{t('Address')}</span><input class="ui-input mono" bind:value={form.address} placeholder="root@xen-01.example.com" autocapitalize="off" spellcheck="false" />
-          <span class="hint">{t('This host’s root signs in with its SSH key, so that key has to be in the other host’s authorized_keys, and the host has to be known (ssh-copy-id does both).')}</span></label>{/if}
-        <label class="ui-field"><span class="label">{t('Name')}</span><input class="ui-input mono" value={remoteName} oninput={(e) => form && (form.name = e.currentTarget.value)} autocapitalize="off" spellcheck="false" /></label>
+        <label class="ui-field"><span class="label">{t('User name')}</span><input class="ui-input mono" bind:value={signin.username} placeholder={t('as before')} autocomplete="off" autocapitalize="off" spellcheck="false" /></label>
+        <label class="ui-field"><span class="label">{t('Password')}</span><input class="ui-input" type="password" bind:value={signin.password} placeholder={t('as before')} autocomplete="new-password" /></label>
+        <p class="hint">{t('Leave both empty when only its certificate was renewed.')}</p>
       {/if}
       {#if formError}<div class="ui-error-box">{formError}</div>{/if}
     </form>
   {/if}
   {#snippet footer()}
-    <button class="ui-btn ghost" onclick={() => (form = null)}>{t('Cancel')}</button>
-    <button class="ui-btn primary" form="hv-host" disabled={!!formProblem || saving} title={formProblem}>{saving ? t('Connecting…') : t('Connect')}</button>
+    <button class="ui-btn ghost" onclick={() => (signin = null)}>{t('Cancel')}</button>
+    <button class="ui-btn primary" form="hv-signin" disabled={saving}>{saving ? t('Connecting…') : signin?.confirm ? t('Trust the new certificate') : t('Connect')}</button>
+  {/snippet}
+</Dialog>
+
+<Dialog open={kubeconfig !== null} title={t('Cluster with KubeVirt')} width={520} onclose={() => (kubeconfig = null)}>
+  {#if kubeconfig !== null}
+    <form id="hv-kube" class="deck-form" onsubmit={(e) => (e.preventDefault(), kubeconfig?.trim() && void saveKubeconfig())}>
+      <label class="ui-field"><span class="label">kubeconfig</span>
+        <textarea class="ui-input mono" rows="10" bind:value={kubeconfig} spellcheck="false" placeholder="kubectl config view --raw --flatten --minify"></textarea>
+        <span class="hint">{t('With a token or a client certificate inside. VirtoMir keeps it on this host, readable by root only.')}</span></label>
+      {#if formError}<div class="ui-error-box">{formError}</div>{/if}
+    </form>
+  {/if}
+  {#snippet footer()}
+    <button class="ui-btn ghost" onclick={() => (kubeconfig = null)}>{t('Cancel')}</button>
+    <button class="ui-btn primary" form="hv-kube" disabled={!kubeconfig?.trim() || saving} title={kubeconfig?.trim() ? '' : t('Paste the kubeconfig.')}>{saving ? t('Connecting…') : t('Connect')}</button>
   {/snippet}
 </Dialog>
 
@@ -215,5 +355,43 @@
   .message {
     display: inline-block;
     max-width: 70ch;
+  }
+  .below {
+    margin-bottom: 14px;
+  }
+  .silent {
+    margin-bottom: 10px;
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .filters input {
+    flex: 0 1 320px;
+  }
+  .filters select {
+    width: auto;
+  }
+  .wide {
+    overflow-x: auto;
+  }
+  h4 {
+    margin: 14px 0 6px;
+    font-size: 13px;
+  }
+  .stores {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+  }
+  .meter.full > span {
+    background: var(--danger);
+  }
+  .print {
+    overflow-wrap: anywhere;
+    font-size: 13px;
   }
 </style>

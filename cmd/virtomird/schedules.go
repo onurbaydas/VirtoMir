@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/onurbaydas/virtomir/internal/api"
+	"github.com/onurbaydas/virtomir/internal/hypervisors"
 	"github.com/onurbaydas/virtomir/internal/jobs"
 	"github.com/onurbaydas/virtomir/internal/offsite"
 	"github.com/onurbaydas/virtomir/internal/schedule"
@@ -19,14 +22,30 @@ import (
 type scheduleRunner struct {
 	c   *virt.Client
 	off *offsite.Store
+	hv  *hypervisors.Manager // machines on other platforms; may be nil
+	log *slog.Logger
+}
+
+// other reports whether key names a machine on another platform (ADR-0086).
+func (r scheduleRunner) other(key string) bool {
+	_, _, ok := hypervisors.SplitKey(key)
+	return ok && r.hv != nil
 }
 
 func (r scheduleRunner) Snapshot(uuid, name, desc string) error {
+	if r.other(uuid) {
+		return r.hv.SnapshotKey(uuid, "take", name)
+	}
 	_, err := r.c.CreateSnapshot(uuid, virt.SnapshotSpec{Name: name, Description: desc})
 	return err
 }
 
 func (r scheduleRunner) ListAutoSnapshots(uuid string) ([]string, error) {
+	if r.other(uuid) {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		return r.hv.AutoSnapshots(ctx, uuid)
+	}
 	snaps, err := r.c.ListSnapshots(uuid)
 	if err != nil {
 		return nil, err
@@ -42,11 +61,20 @@ func (r scheduleRunner) ListAutoSnapshots(uuid string) ([]string, error) {
 }
 
 func (r scheduleRunner) DeleteSnapshot(uuid, name string) error {
+	if r.other(uuid) {
+		return r.hv.SnapshotKey(uuid, "delete", name)
+	}
 	return r.c.DeleteSnapshot(uuid, name)
 }
 
 func (r scheduleRunner) Backup(ctx context.Context, dir, uuid string, fullEvery int, report func(string)) error {
-	b, err := r.c.BackupDomain(ctx, virt.BackupDir(dir), uuid, virt.BackupOptions{Automatic: true, FullEvery: fullEvery}, report)
+	var b virt.Backup
+	var err error
+	if r.other(uuid) {
+		b, err = r.hv.Backup(ctx, r.log, virt.BackupDir(dir), uuid, true, report)
+	} else {
+		b, err = r.c.BackupDomain(ctx, virt.BackupDir(dir), uuid, virt.BackupOptions{Automatic: true, FullEvery: fullEvery}, report)
+	}
 	if err != nil || r.off == nil || !r.off.AfterScheduled() {
 		return err
 	}
@@ -63,14 +91,25 @@ func (r scheduleRunner) Backup(ctx context.Context, dir, uuid string, fullEvery 
 }
 
 func (r scheduleRunner) PruneBackups(dir, uuid string, keep func([]time.Time) []bool) (int, error) {
+	if r.other(uuid) {
+		uuid = hypervisors.UUID(uuid)
+	}
 	return r.c.PruneBackups(virt.BackupDir(dir), uuid, keep)
 }
 
 func (r scheduleRunner) TestBackup(ctx context.Context, dir, uuid string, report func(string)) (string, error) {
+	if r.other(uuid) {
+		return "", errors.New("restore tests are for machines of this host")
+	}
 	return r.c.TestBackup(ctx, virt.BackupDir(dir), uuid, report)
 }
 
 func (r scheduleRunner) MachineExists(uuid string) (bool, error) {
+	if r.other(uuid) {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		return r.hv.Exists(ctx, uuid)
+	}
 	doms, err := r.c.ListDomains()
 	if err != nil {
 		return false, err

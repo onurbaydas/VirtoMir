@@ -10,6 +10,7 @@ import (
 
 	"github.com/onurbaydas/virtomir/internal/auth"
 	"github.com/onurbaydas/virtomir/internal/cluster"
+	"github.com/onurbaydas/virtomir/internal/hypervisors"
 	"github.com/onurbaydas/virtomir/internal/project"
 	"github.com/onurbaydas/virtomir/internal/virt"
 )
@@ -42,11 +43,21 @@ func (s *Server) projectUsage(projectID string) project.Usage {
 		}
 	}
 	u.DiskGiB = int64(s.diskGiB(mine))
+	for _, m := range s.hypervisors.Tagged() {
+		if m.Project == projectID {
+			u.Machines++
+			u.VCPUs += m.VCPUs
+			u.MemoryMiB += m.MemoryMiB
+		}
+	}
 	return u
 }
 
 // projectOf is the project a machine belongs to ("" when global).
 func (s *Server) projectOf(uuid string) string {
+	if _, _, other := hypervisors.SplitKey(uuid); other {
+		return s.hypervisors.Tag(uuid).Project
+	}
 	doms, err := s.backend.ListDomains()
 	if err != nil {
 		return ""
@@ -112,11 +123,10 @@ var projectRoleRank = map[string]int{"viewer": 1, "operator": 2, "admin": 3}
 // a project operator may run them, a project admin may also change and delete them. Paths
 // that are not about one machine, and machines without a project, keep the global role.
 func (s *Server) effectiveRole(id auth.Identity, path string) auth.Role {
-	rest, ok := strings.CutPrefix(path, "/api/v1/domains/")
+	uuid, _, ok := keyOfPath(path)
 	if !ok || s.projects == nil {
 		return id.Role
 	}
-	uuid, _, _ := strings.Cut(rest, "/")
 	pid := s.projectOf(uuid)
 	if pid == "" {
 		return id.Role

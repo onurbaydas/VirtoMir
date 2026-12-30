@@ -1,17 +1,28 @@
 // Machines of other hypervisors: Incus, Cloud Hypervisor, Firecracker, crosvm, KubeVirt, Xen and
-// bhyve (ADR-0084). Types and calls for /api/v1/hypervisors; mirrors internal/hypervisors.
+// bhyve (ADR-0084), and those of the platforms on other hosts (ADR-0086). Types and calls for
+// /api/v1/hypervisors; mirrors internal/hypervisors.
 
-import { api, type Job } from './api'
+import { api, type HistoryRange, type HistoryResult, type Job } from './api'
 import { list } from './reply'
 
 const enc = encodeURIComponent
 
-export type HypervisorKind = 'incus' | 'ch' | 'firecracker' | 'crosvm' | 'kubevirt' | 'xen' | 'bhyve'
-export const KIND_NAMES: Record<HypervisorKind, string> = { incus: 'Incus', ch: 'Cloud Hypervisor', firecracker: 'Firecracker', crosvm: 'crosvm', kubevirt: 'KubeVirt', xen: 'Xen', bhyve: 'bhyve' }
-/** Can also be reached on another host: libvirt drivers over SSH, Incus over HTTPS. */
-export const REMOTE_KINDS: HypervisorKind[] = ['incus', 'xen', 'bhyve', 'ch']
-/** Not tried on real hardware by the project yet. Incus containers have been. */
-export const experimental = (kind: HypervisorKind, type = '') => kind !== 'incus' || type === 'vm'
+export type PlatformKind = 'proxmox' | 'vmware' | 'hyperv' | 'xcpng' | 'kvm' | 'ovirt' | 'nutanix' | 'openstack'
+export type HypervisorKind = PlatformKind | 'incus' | 'ch' | 'firecracker' | 'crosvm' | 'kubevirt' | 'xen' | 'bhyve'
+export const KIND_NAMES: Record<HypervisorKind, string> = {
+  proxmox: 'Proxmox VE', vmware: 'VMware vSphere', hyperv: 'Hyper-V', xcpng: 'XCP-ng / XenServer', kvm: 'KVM (libvirt)', ovirt: 'oVirt', nutanix: 'Nutanix AHV', openstack: 'OpenStack',
+  incus: 'Incus', ch: 'Cloud Hypervisor', firecracker: 'Firecracker', crosvm: 'crosvm', kubevirt: 'KubeVirt', xen: 'Xen', bhyve: 'bhyve',
+}
+export const PLATFORM_KINDS: PlatformKind[] = ['proxmox', 'vmware', 'hyperv', 'xcpng', 'kvm', 'ovirt', 'nutanix', 'openstack']
+/** Can be added as another host. */
+export const REMOTE_KINDS: HypervisorKind[] = [...PLATFORM_KINDS, 'incus', 'xen', 'bhyve', 'ch']
+/** Reached with this host's SSH key; a password only puts the key there. */
+export const SSH_KINDS: HypervisorKind[] = ['hyperv', 'kvm', 'xen', 'bhyve', 'ch']
+/** Who signs in there, usually. */
+export const USUAL_USER: Partial<Record<HypervisorKind, string>> = { proxmox: 'root@pam', vmware: 'administrator@vsphere.local', hyperv: 'Administrator', xcpng: 'root', kvm: 'root', ovirt: 'admin@internal', nutanix: 'admin', openstack: 'admin', xen: 'root', bhyve: 'root', ch: 'root' }
+/** Tried by the project on the real thing. Of Incus only the containers were. */
+const TRIED: HypervisorKind[] = ['proxmox', 'xcpng', 'kvm', 'incus']
+export const experimental = (kind: HypervisorKind, type = '') => !TRIED.includes(kind) || (kind === 'incus' && type === 'vm')
 
 export interface Hypervisor {
   /** The kind, or kind@name for one on another host. */
@@ -22,7 +33,82 @@ export interface Hypervisor {
   state: 'running' | 'stopped' | 'missing'
   version?: string
   message?: string
+  /** What it calls itself, like VMware ESXi. */
+  product?: string
 }
+
+export interface HvUsage {
+  cpuPercent: number
+  memoryUsedMiB: number
+  diskRead: number
+  diskWrite: number
+  netIn: number
+  netOut: number
+}
+
+export interface HvNode {
+  name: string
+  state: 'online' | 'maintenance' | 'offline'
+  version?: string
+  cpus: number
+  memoryMiB: number
+  machines: number
+  usage?: HvUsage
+}
+export interface HvStore {
+  name: string
+  node?: string
+  type?: string
+  totalBytes: number
+  usedBytes: number
+}
+/** An added host as VirtoMir last saw it (every half minute). */
+export interface HvHost extends Hypervisor {
+  seen?: string
+  /** Why it does not answer now. */
+  error?: string
+  machines: number
+  running: number
+  nodes: HvNode[]
+  stores: HvStore[]
+}
+
+/** A host that answers like a platform. */
+export interface Found {
+  kind: HypervisorKind | 'virtomir'
+  address: string
+  name?: string
+  sure: boolean
+  added?: boolean
+}
+export interface NewRemote {
+  kind: HypervisorKind
+  name: string
+  address: string
+  username?: string
+  password?: string
+  region?: string
+  token?: string
+  fingerprint?: string
+  sshFingerprint?: string
+}
+/** What a person compares before anything is sent to a new host. */
+export interface Confirm {
+  fingerprint?: string
+  sshFingerprint?: string
+}
+export type HvCan = 'change' | 'clone' | 'migrate' | 'screen' | 'link' | 'backup' | 'import' | 'delete'
+export interface HvChange {
+  vcpus?: number
+  memoryMiB?: number
+  growDisk?: string
+  growToGiB?: number
+  addDiskGiB?: number
+  storage?: string
+  nic?: string
+  network?: string
+}
+export type HvHistory = Record<'cpu' | 'mem' | 'rd' | 'wr' | 'in' | 'out', HistoryResult>
 
 export interface HvMachine {
   hypervisor: string
@@ -38,6 +124,12 @@ export interface HvMachine {
   autostart: boolean
   group?: string
   created?: string
+  /** The node of the platform it is on. */
+  node?: string
+  template?: boolean
+  project?: string
+  owner?: string
+  usage?: HvUsage
 }
 
 export type HvAction = 'start' | 'shutdown' | 'reboot' | 'poweroff' | 'pause' | 'resume'
@@ -51,6 +143,9 @@ export interface HvDetail extends HvMachine {
   snapshots: { name: string; created?: string }[]
   /** The hypervisor's own XML, YAML or JSON; empty for everyone but admins. */
   definition: string
+  can: HvCan[]
+  /** Nodes it could move to. */
+  nodes?: string[]
 }
 
 export interface Choice {
@@ -95,7 +190,7 @@ export interface HvPlace {
   group: string
 }
 /** Take machines from QEMU/KVM, and give theirs. */
-export const MOVE_KINDS: HypervisorKind[] = ['incus', 'kubevirt']
+export const MOVE_KINDS: HypervisorKind[] = ['proxmox', 'xcpng', 'incus', 'kubevirt']
 
 type Ref = { hypervisor: string; id: string }
 const hv = (id: string) => `/api/v1/hypervisors/${enc(id)}`
@@ -115,8 +210,24 @@ export const hypervisors = {
   create: (id: string, s: HvSpec) => api.post<Job>(`${hv(id)}/machines`, s),
   get: async (m: Ref): Promise<HvDetail> => {
     const d = await api.get<HvDetail>(at(m))
-    return { ...d, addresses: list(d.addresses), disks: list(d.disks), nics: list(d.nics), actions: list(d.actions), snapshots: list(d.snapshots) }
+    return { ...d, addresses: list(d.addresses), disks: list(d.disks), nics: list(d.nics), actions: list(d.actions), snapshots: list(d.snapshots), can: list(d.can), nodes: list(d.nodes) }
   },
+  hosts: async () => list((await api.get<{ hosts: HvHost[] }>('/api/v1/hypervisors/hosts')).hosts).map((h) => ({ ...h, nodes: list(h.nodes), stores: list(h.stores) })),
+  detect: async (address: string) => list((await api.post<{ found: Found[] }>('/api/v1/hypervisors/detect', { address })).found),
+  scan: async () => list((await api.post<{ found: Found[] }>('/api/v1/hypervisors/scan', {})).found),
+  /** Puts VirtoMir itself on a KVM host, which joins the cluster. */
+  install: (r: Omit<NewRemote, 'kind'>) => api.post<Job & { confirm?: Confirm }>('/api/v1/hypervisors/install', r),
+  update: (id: string, r: { username?: string; password?: string; fingerprint?: string }) => api.put<Hypervisor & { confirm?: Confirm }>(`/api/v1/hypervisors/remotes/${enc(id)}`, r),
+  change: (m: Ref, c: HvChange) => api.put(`${at(m)}/hardware`, c),
+  clone: (m: Ref, name: string) => api.post<Job>(`${at(m)}/clone`, { name }),
+  migrate: (m: Ref, node: string) => api.post<Job>(`${at(m)}/migrate`, { node }),
+  backup: (m: Ref) => api.post<Job>(`${at(m)}/backup`, {}),
+  importHere: (m: Ref, r: { name: string; pool: string; network: string; os?: string }) => api.post<Job>(`${at(m)}/import`, r),
+  setProject: (m: Ref, project: string) => api.put(`${at(m)}/project`, { project }),
+  link: async (m: Ref) => (await api.get<{ url: string }>(`${at(m)}/link`)).url,
+  screenPath: (m: Ref) => `${at(m)}/screen`,
+  history: (m: Ref, range: HistoryRange) => api.get<HvHistory>(`${at(m)}/history?range=${HOURS[range]}`),
+  nodeHistory: (id: string, node: string, range: HistoryRange) => api.get<HvHistory>(`${hv(id)}/history?range=${HOURS[range]}&node=${enc(node)}`),
   remove: (m: Ref) => api.delete(at(m)),
   action: (m: Ref, a: HvAction) => api.post(`${at(m)}/actions/${a}`),
   snapshot: (m: Ref, name: string) => api.post(`${at(m)}/snapshots`, { name }),
@@ -125,11 +236,32 @@ export const hypervisors = {
   consolePath: (m: Ref) => `${at(m)}/console`,
   /** Copies a QEMU/KVM machine there, switched off. */
   copyTo: (uuid: string, hypervisor: string, to: HvPlace) => api.post<Job>(`/api/v1/domains/${enc(uuid)}/copy-to-hypervisor`, { hypervisor, ...to }),
-  addRemote: (r: { kind: string; name: string; address: string; token?: string }) => api.post<Hypervisor>('/api/v1/hypervisors/remotes', r),
+  addRemote: (r: NewRemote) => api.post<Hypervisor & { confirm?: Confirm }>('/api/v1/hypervisors/remotes', r),
   removeRemote: (id: string) => api.delete(`/api/v1/hypervisors/remotes/${enc(id)}`),
   setKubeconfig: (kubeconfig: string) => api.put<Hypervisor>('/api/v1/hypervisors/kubeconfig', { kubeconfig }),
 }
 
+const HOURS: Record<HistoryRange, string> = { '1h': '1h', '6h': '6h', '24h': '24h', '7d': '168h', '30d': '720h' }
+
+/** One chart's lines out of a history; scale turns a stored value into the chart's unit. */
+export function hvLines(h: HvHistory, keys: (keyof HvHistory)[], scale: (v: number, key: keyof HvHistory) => number = (v) => v): HistoryResult {
+  const series: HistoryResult['series'] = {}
+  for (const k of keys) series[k] = (Object.values(h[k]?.series ?? {})[0] ?? []).map((v) => (v === null ? null : scale(v, k)))
+  return { start: h[keys[0]]?.start ?? 0, step: h[keys[0]]?.step ?? 60, series }
+}
+
+/** What to suggest as the name of a host: pve-01.example.com is pve-01, an address keeps its numbers. */
+export function hostNameFor(address: string, kind: string, taken: string[]): string {
+  let host = address.trim().replace(/^\w+:\/\//, '').replace(/^[^@/]*@/, '').replace(/\/.*$/, '').replace(/:\d+$/, '').toLowerCase()
+  host = /^[\d.]+$/.test(host) ? `${kind}-${host.replaceAll('.', '-')}` : host.split('.')[0].replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  const base = host.slice(0, 40) || kind
+  let name = base
+  for (let n = 2; taken.includes(name); n++) name = `${base}-${n}`
+  return name
+}
+
+/** How permissions, schedules and backups name a machine of another hypervisor. */
+export const hvRef = (m: Ref) => `${m.hypervisor}:${m.id}`
 export const hvKey = (m: Ref) => `${m.hypervisor}/${m.id}`
 export const hvHref = (m: Ref, tab = '') => `/hypervisors/${enc(m.hypervisor)}/${enc(m.id)}${tab ? '#' + tab : ''}`
 export const hvName = (h: Hypervisor) => (h.address && h.kind !== 'kubevirt' ? `${KIND_NAMES[h.kind]} · ${h.name}` : h.name)

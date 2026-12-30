@@ -7,7 +7,8 @@
   import { session } from '../session.svelte'
   import { toasts } from '../toast.svelte'
 
-  let { uuid }: { uuid: string } = $props()
+  /** platform: the machine is on another platform, which has no incremental backups or restore tests. */
+  let { uuid, platform = false, snapshots = true }: { uuid: string; platform?: boolean; snapshots?: boolean } = $props()
 
   type Kind = 'snapshot' | 'backup' | 'restore-test'
   const KINDS: Kind[] = ['snapshot', 'backup', 'restore-test']
@@ -25,7 +26,7 @@
     if (kind === 'restore-test') return { id: '', kind, domain: uuid, enabled: false, every: 'weekly', at: '05:00', weekday: 0, hours: 6, keep: 1 }
     return kind === 'snapshot'
       ? { id: '', kind, domain: uuid, enabled: false, every: 'daily', at: '03:00', weekday: 0, hours: 6, keep: 7 }
-      : { id: '', kind, domain: uuid, enabled: false, every: 'daily', at: '02:00', weekday: 0, hours: 6, keep: 7, keepDaily: 7, keepWeekly: 4, keepMonthly: 12, keepYearly: 0, fullEvery: 7 }
+      : { id: '', kind, domain: uuid, enabled: false, every: 'daily', at: '02:00', weekday: 0, hours: 6, keep: 7, keepDaily: 7, keepWeekly: 4, keepMonthly: 12, keepYearly: 0, fullEvery: platform ? 0 : 7 }
   }
 
   async function load() {
@@ -122,7 +123,7 @@
     <p class="muted">{t('Loading…')}</p>
   {:else}
     <div class="grid">
-      {#each KINDS as k (k)}
+      {#each KINDS.filter((k) => (k !== 'restore-test' || !platform) && (k !== 'snapshot' || snapshots)) as k (k)}
         {@const d = drafts[k]}
         <div class="sched" class:on={d.enabled}>
           <div class="head">
@@ -173,11 +174,11 @@
               <label class="gfs-item">{t('Monthly')} <input class="ui-input gfs-num" type="number" min="0" max="120" bind:value={d.keepMonthly} placeholder="0" /></label>
               <label class="gfs-item">{t('Yearly')} <input class="ui-input gfs-num" type="number" min="0" max="10" bind:value={d.keepYearly} placeholder="0" /></label>
             </div>
-            <div class="gfs-row" inert={!session.can('admin')}>
+            {#if !platform}<div class="gfs-row" inert={!session.can('admin')}>
               <label class="gfs-item" title={t('Between full backups only what changed is copied (running machines with qcow2 disks). 0 = every backup is full.')}>
                 {t('Full backup every')} <input class="ui-input gfs-num" type="number" min="0" max="100" bind:value={d.fullEvery} placeholder="0" /> {t('backups')}
               </label>
-            </div>
+            </div>{/if}
           {/if}
           <div class="status">
             {#if d.lastError}

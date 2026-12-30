@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/onurbaydas/virtomir/internal/auth"
+	"github.com/onurbaydas/virtomir/internal/hypervisors"
 	"github.com/onurbaydas/virtomir/internal/quota"
 )
 
@@ -82,6 +83,13 @@ func (s *Server) usage(user string) quota.Usage {
 		}
 	}
 	u.DiskGiB = s.diskGiB(mine)
+	for _, m := range s.hypervisors.Tagged() {
+		if m.Owner == user {
+			u.Machines++
+			u.VCPUs += m.VCPUs
+			u.MemoryMiB += uint64(max(0, m.MemoryMiB))
+		}
+	}
 	return u
 }
 
@@ -104,6 +112,9 @@ func (s *Server) diskGiB(uuids []string) uint64 {
 
 // ownerOf is who created a machine through VirtoMir ("" when unknown).
 func (s *Server) ownerOf(uuid string) string {
+	if _, _, other := hypervisors.SplitKey(uuid); other {
+		return s.hypervisors.Tag(uuid).Owner
+	}
 	doms, err := s.backend.ListDomains()
 	if err != nil {
 		return ""
@@ -129,6 +140,17 @@ func (s *Server) selfService(id auth.Identity, method, path string) bool {
 	}
 	if method == http.MethodPost && path == "/api/v1/domains" {
 		return true
+	}
+	if hv, ok := strings.CutPrefix(path, "/api/v1/hypervisors/"); ok {
+		if hv, last, _ := strings.Cut(hv, "/"); method == http.MethodPost && hv != "" && last == "machines" {
+			return true // the handler checks the quota
+		}
+		key, rest, ok := keyOfPath(path)
+		if !ok || s.ownerOf(key) != id.Name {
+			return false
+		}
+		op := method + " " + strings.Join(rest, "/")
+		return op == "DELETE " || op == "PUT hardware" || method == http.MethodDelete && len(rest) == 2 && rest[0] == "snapshots"
 	}
 	rest, ok := strings.CutPrefix(path, "/api/v1/domains/")
 	if !ok {

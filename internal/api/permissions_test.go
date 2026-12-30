@@ -12,6 +12,7 @@ import (
 
 	"github.com/onurbaydas/virtomir/internal/activity"
 	"github.com/onurbaydas/virtomir/internal/auth"
+	"github.com/onurbaydas/virtomir/internal/hypervisors"
 	"github.com/onurbaydas/virtomir/internal/imports"
 	"github.com/onurbaydas/virtomir/internal/objstore"
 	"github.com/onurbaydas/virtomir/internal/perm"
@@ -65,6 +66,12 @@ func (p permAPI) want(who string, code int, method, path, body string, ck *http.
 
 func permServer(t *testing.T) (permAPI, *perm.Store) {
 	t.Helper()
+	p, perms, _ := permServerWith(t, nil)
+	return p, perms
+}
+
+func permServerWith(t *testing.T, hv *hypervisors.Manager) (permAPI, *perm.Store, *Server) {
+	t.Helper()
 	dir := t.TempDir()
 	perms, err := perm.Open(filepath.Join(dir, "permissions.json"))
 	if err != nil {
@@ -110,9 +117,9 @@ func permServer(t *testing.T) (permAPI, *perm.Store) {
 	roleOf := RoleOfWithProjects(func(u string) auth.Role { return map[string]auth.Role{"onur": auth.Admin, "view": auth.Viewer}[u] }, pj, perms, groups)
 	tokens, _ := auth.OpenTokens("")
 	log, _ := activity.Open("")
-	h := NewServer(Options{Backend: b, Live: &fakeLive{}, Auth: auth.New(authn, roleOf), Tokens: tokens, Activity: log, Projects: pj, Perms: perms, Clouds: clouds, Buckets: buckets,
-		GroupsOf: groups, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}).Handler()
-	return permAPI{t, h, b}, perms
+	srv := NewServer(Options{Backend: b, Live: &fakeLive{}, Hypervisors: hv, Auth: auth.New(authn, roleOf), Tokens: tokens, Activity: log, Projects: pj, Perms: perms, Clouds: clouds, Buckets: buckets,
+		GroupsOf: groups, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	return permAPI{t, srv.Handler(), b}, perms, srv
 }
 
 func names(t *testing.T, rec *httptest.ResponseRecorder) string {

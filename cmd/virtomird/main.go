@@ -253,7 +253,14 @@ func run(c config, log *slog.Logger) error {
 		log.Warn("physical network", "err", err)
 		physStore = nil
 	}
-	watchAlerts(ctx, log, hub, alertEngine, client, insightsEngine, cephStore, physStore)
+	hvs, err := hypervisors.Open(c.stateDir, log)
+	if err != nil {
+		log.Error("other hypervisors are off", "err", err)
+		hvs = nil
+	} else {
+		safeGo(ctx, log, "hypervisors", hvs.Run)
+	}
+	watchAlerts(ctx, log, hub, alertEngine, client, insightsEngine, cephStore, physStore, hvs)
 
 	jobManager := jobs.New(ctx)
 	jobManager.Log = log
@@ -264,7 +271,7 @@ func run(c config, log *slog.Logger) error {
 	offsiteStore, err := offsite.Open(filepath.Join(c.stateDir, "offsite.json"), filepath.Join(c.stateDir, "restic-cache"), hostName)
 	logStoreErr(log, "off-site copies", err)
 	scheduler, err := schedule.Open(filepath.Join(c.stateDir, "schedules.json"), filepath.Join(c.stateDir, "backups"),
-		scheduleRunner{client, offsiteStore}, jobStarter(jobManager), log)
+		scheduleRunner{client, offsiteStore, hvs, log}, jobStarter(jobManager), log)
 	logStoreErr(log, "schedules", err)
 	if alertEngine != nil {
 		scheduler.OnResult = func(sc schedule.Schedule, err error) {
@@ -272,7 +279,9 @@ func run(c config, log *slog.Logger) error {
 				return
 			}
 			name := sc.Domain
-			if d, derr := client.DomainDetail(sc.Domain); derr == nil {
+			if other := hvs.NameOfKey(sc.Domain); other != "" {
+				name = other
+			} else if d, derr := client.DomainDetail(sc.Domain); derr == nil {
 				name = d.Name
 			}
 			if sc.Kind == schedule.RestoreTests {
@@ -356,12 +365,7 @@ func run(c config, log *slog.Logger) error {
 	if c, ok := any(conv).(api.VMConverter); ok {
 		opts.VMwareConverter = c
 	}
-	if hv, err := hypervisors.Open(c.stateDir, log); err != nil {
-		log.Error("other hypervisors are off", "err", err)
-	} else {
-		opts.Hypervisors = hv
-		safeGo(ctx, log, "hypervisors", hv.Run)
-	}
+	opts.Hypervisors = hvs
 	opts.Updater = update.New(c.updateRepo, version, os.Getenv("VIRTOMIR_GITHUB_TOKEN"))
 	opts.Updater.Busy = func() bool { return jobManager.Running() > 0 } // a restart would kill them
 	opts.StateDir = c.stateDir

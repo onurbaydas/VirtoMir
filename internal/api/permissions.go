@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/onurbaydas/virtomir/internal/auth"
+	"github.com/onurbaydas/virtomir/internal/hypervisors"
 	"github.com/onurbaydas/virtomir/internal/live"
 	"github.com/onurbaydas/virtomir/internal/perm"
 	"github.com/onurbaydas/virtomir/internal/virt"
@@ -57,6 +58,8 @@ func need(method, path string) (o perm.Object, relation string, ok bool) {
 	switch {
 	case len(parts) >= 2 && parts[0] == "domains":
 		return pick(perm.Machine, parts[1], parts[2:], machineNeeds)
+	case len(parts) >= 4 && parts[0] == "hypervisors" && parts[2] == "machines" && parts[1] != "" && parts[3] != "":
+		return pick(perm.Machine, hypervisors.Key(parts[1], parts[3]), parts[4:], hypervisorNeeds)
 	case len(parts) >= 3 && parts[0] == "storage" && parts[1] == "pools":
 		return pick(perm.Pool, parts[2], parts[3:], poolNeeds)
 	case len(parts) >= 2 && parts[0] == "networks" && parts[1] != "wifi":
@@ -82,6 +85,12 @@ var (
 		"DELETE backup-sessions/*": perm.Backup, "GET backup-sessions/*/disks/*/extents": perm.Backup,
 		"GET backup-sessions/*/disks/*/data": perm.Backup, "HEAD backup-sessions/*/disks/*/data": perm.Backup,
 		"GET checkpoints": perm.Backup, "DELETE checkpoints/*": perm.Backup,
+	}
+	hypervisorNeeds = map[string]string{
+		"GET console": perm.Console, "GET screen": perm.Console, "GET link": perm.Console,
+		"POST actions/*": perm.Operate, "POST snapshots": perm.Operate, "POST snapshots/*/revert": perm.Operate, "POST backup": perm.Operate,
+		"PUT hardware": perm.Edit, "DELETE snapshots/*": perm.Edit,
+		"DELETE ": perm.Delete,
 	}
 	poolNeeds = map[string]string{
 		"POST volumes": perm.Edit, "POST volumes/*/resize": perm.Edit, "POST upload": perm.Edit,
@@ -129,7 +138,8 @@ func filteredList(method, path string) bool {
 		return false
 	}
 	switch path {
-	case "/api/v1/domains", "/api/v1/stream", "/api/v1/summary", "/api/v1/storage/pools", "/api/v1/networks", "/api/v1/account/access":
+	case "/api/v1/domains", "/api/v1/stream", "/api/v1/summary", "/api/v1/storage/pools", "/api/v1/networks", "/api/v1/account/access",
+		"/api/v1/hypervisors", "/api/v1/hypervisors/machines":
 		return true
 	}
 	job, ok := strings.CutPrefix(path, "/api/v1/jobs/") // its ID is a secret of who started it
@@ -392,14 +402,7 @@ func (s *Server) myAccess(w http.ResponseWriter, r *http.Request) {
 		for _, d := range doms {
 			rel := perm.On(out.Rules, perm.Object{Kind: perm.Machine, ID: d.UUID}, d.Project)
 			if id.Scope == nil && d.Project != "" {
-				switch s.effectiveRole(id, "/api/v1/domains/"+d.UUID) {
-				case auth.Admin:
-					rel = perm.Relations
-				case auth.Operator:
-					rel = append(rel, perm.View, perm.Operate, perm.Console)
-				case auth.Viewer:
-					rel = append(rel, perm.View)
-				}
+				rel = append(rel, roleRelations(s.effectiveRole(id, "/api/v1/domains/"+d.UUID))...)
 			}
 			if len(rel) > 0 {
 				slices.Sort(rel)
@@ -407,5 +410,19 @@ func (s *Server) myAccess(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	s.platformAccess(id, &out)
 	s.writeJSON(w, http.StatusOK, out)
+}
+
+// roleRelations is what a role in a project gives on its machines.
+func roleRelations(r auth.Role) []string {
+	switch r {
+	case auth.Admin:
+		return perm.Relations
+	case auth.Operator:
+		return []string{perm.View, perm.Operate, perm.Console}
+	case auth.Viewer:
+		return []string{perm.View}
+	}
+	return nil
 }

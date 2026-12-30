@@ -420,3 +420,13 @@ func (c *Client) DomainUUIDs() ([]string, error) {
 	}
 	return out, nil
 }
+
+// Installed reports whether this host has libvirt at all: one that only manages others may not.
+func Installed() bool {
+	for _, p := range []string{DefaultSocket, "/var/run/libvirt/virtqemud-sock", "/usr/sbin/libvirtd", "/usr/sbin/virtqemud", "/usr/bin/libvirtd", "/usr/bin/virtqemud"} {
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+	}
+	return false
+}

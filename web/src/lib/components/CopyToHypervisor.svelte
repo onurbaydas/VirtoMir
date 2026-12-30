@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Copies a QEMU/KVM machine to Incus or a cluster with KubeVirt.
+  // Copies a QEMU/KVM machine to another platform.
   import { errorText } from '../api'
   import { hvName, hvNameFor, hypervisors, MOVE_KINDS, type HvMachine, type HvOptions, type HvPlace, type Hypervisor } from '../hypervisors'
   import { t } from '../i18n.svelte'
@@ -45,7 +45,7 @@
 
   let problem = $derived.by(() => {
     if (!hvs) return t('Loading…')
-    if (!hvs.length) return t('No Incus or KubeVirt is connected.')
+    if (!hvs.length) return t('No platform that takes machines is connected: Proxmox VE, XCP-ng, Incus or KubeVirt.')
     if (!o) return error || t('Loading…')
     if (o.missing) return o.missing
     if (h?.kind === 'incus' && disks > 1) return t('Incus takes machines with one disk this way. This one has {n}: detach the others first.', { n: disks })
@@ -68,15 +68,15 @@
   }
 </script>
 
-<Dialog open title={t('Copy {name} to another hypervisor', { name })} subtitle={t('The machine here stays as it is')} width={520} {onclose}>
+<Dialog open title={t('Copy {name} to another platform', { name })} subtitle={t('The machine here stays as it is')} width={520} {onclose}>
   <form id="hv-copy" class="deck-form" onsubmit={(e) => (e.preventDefault(), void copy())}>
     {#if hvs && !hvs.length}
-      <p>{t('No Incus or KubeVirt is connected.')} <a href={router.scoped('/hypervisors#hypervisors')} onclick={router.link}>{t('Other hypervisors')}</a></p>
+      <p>{t('No platform that takes machines is connected: Proxmox VE, XCP-ng, Incus or KubeVirt.')} <a href={router.scoped('/hypervisors#hosts')} onclick={router.link}>{t('Servers and platforms')}</a></p>
     {:else if hvs}
       <label class="ui-field"><span class="label">{t('To')}</span><select class="ui-input" bind:value={id}>{#each hvs as x (x.id)}<option value={x.id}>{hvName(x)}</option>{/each}</select></label>
       {#if o}
         <label class="ui-field"><span class="label">{t('Name')}</span><input class="ui-input mono" bind:value={to.name} autocapitalize="off" spellcheck="false" /></label>
-        {#if o.groups.length > 1}<label class="ui-field"><span class="label">{h?.kind === 'incus' ? t('Project') : t('Namespace')}</span><select class="ui-input" bind:value={to.group}>{#each o.groups as c (c.value)}<option value={c.value}>{c.label}</option>{/each}</select></label>{/if}
+        {#if o.groups.length > 1}<label class="ui-field"><span class="label">{h?.kind === 'incus' ? t('Project') : h?.kind === 'kubevirt' ? t('Namespace') : t('Host')}</span><select class="ui-input" bind:value={to.group}>{#each o.groups as c (c.value)}<option value={c.value}>{c.label}</option>{/each}</select></label>{/if}
         {#if o.networks.length}<label class="ui-field"><span class="label">{t('Network')}</span><select class="ui-input" bind:value={to.network}>{#each o.networks as c (c.value)}<option value={c.value}>{c.label}</option>{/each}</select></label>{/if}
         {#if o.storages.length}<label class="ui-field"><span class="label">{t('Storage')}</span><select class="ui-input" bind:value={to.storage}>{#each o.storages as c (c.value)}<option value={c.value}>{c.label}</option>{/each}</select></label>{/if}
         <p class="hint">{active ? t('It keeps running: the disks are copied as they are at this moment, and the copy starts as after a power cut.') : t('The machine stays as it is; it cannot be started until the copy is made.')} {t('The copy is off and has one network adapter with a new address.')}</p>

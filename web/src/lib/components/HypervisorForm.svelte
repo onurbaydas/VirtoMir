@@ -2,7 +2,7 @@
   // New machine on another hypervisor. Everything comes from lists the hypervisor gave; the name
   // follows the image.
   import { errorText } from '../api'
-  import { hvName, hvNameFor, hvProblem, hypervisors, imagesFor, experimental, type HvMachine, type HvOptions, type HvSpec, type Hypervisor } from '../hypervisors'
+  import { hvName, hvNameFor, hvProblem, hypervisors, imagesFor, experimental, PLATFORM_KINDS, type HvMachine, type HvOptions, type HvSpec, type Hypervisor } from '../hypervisors'
   import { t } from '../i18n.svelte'
   import { track } from '../jobs'
   import { live } from '../live.svelte'
@@ -14,6 +14,7 @@
   // svelte-ignore state_referenced_locally
   let id = $state(from[0]?.id ?? '')
   let h = $derived(from.find((x) => x.id === id))
+  let platform = $derived(!!h && (PLATFORM_KINDS as string[]).includes(h.kind))
   let o = $state<HvOptions | null>(null)
   let error = $state('')
   let typedName = $state('')
@@ -41,7 +42,7 @@
   const TYPES: Record<string, string> = { vm: t('Virtual machine'), container: t('System container'), microvm: t('MicroVM (Linux only)'), hvm: t('HVM (any system)'), pv: t('PV (Linux that boots with pygrub)') }
 
   let taken = $derived(all.filter((m) => m.hypervisor === id).map((m) => m.name))
-  let name = $derived(typedName || hvNameFor(images.find((i) => i.value === s.image)?.label ?? '', taken))
+  let name = $derived(typedName || hvNameFor(s.image === 'none' ? '' : (images.find((i) => i.value === s.image)?.label ?? ''), taken))
   // The machine runs on this host unless the hypervisor is on another one.
   let host = $derived(h?.address ? { memoryMiB: 0, cpus: 0 } : { memoryMiB: Math.floor((live.host?.memoryKiB ?? 0) / 1024), cpus: live.host?.cpus ?? 0 })
   let spec = $derived<HvSpec>({ ...s, name, vcpus: Number(s.vcpus) || 0, memoryMiB: Number(s.memoryMiB) || 0, diskGiB: Number(s.diskGiB) || 0, sshKey: o?.sshKey ? s.sshKey.trim() : '', start: s.start || (h?.kind === 'kubevirt' && s.autostart) })
@@ -98,7 +99,7 @@
           {#if o.types.length > 1}
             <label class="ui-field"><span class="label">{t('Kind')}</span><select class="ui-input" bind:value={s.type}>{#each o.types as c (c.value)}<option value={c.value}>{TYPES[c.value] ?? c.label}{h?.kind === 'incus' && experimental('incus', c.value) ? ` (${t('experimental')})` : ''}</option>{/each}</select></label>
           {/if}
-          <label class="ui-field"><span class="label">{t('Image')}</span><select class="ui-input" bind:value={s.image}>{#each images as c (c.value)}<option value={c.value}>{c.label}</option>{/each}</select></label>
+          <label class="ui-field"><span class="label">{t('Image')}</span><select class="ui-input" bind:value={s.image}>{#each images as c (c.value)}<option value={c.value}>{c.value === 'none' ? t('none: an empty disk') : c.label}</option>{/each}</select></label>
           {#if o.kernels.length > 1}
             <label class="ui-field"><span class="label">{t('Kernel')}</span><select class="ui-input" bind:value={s.kernel}>{#each o.kernels as c (c.value)}<option value={c.value}>{c.label}</option>{/each}</select></label>
           {/if}
@@ -112,7 +113,7 @@
         <div class="row">
           {#if o.networks.length}<label class="ui-field"><span class="label">{t('Network')}</span><select class="ui-input" bind:value={s.network}>{#each o.networks as c (c.value)}<option value={c.value}>{c.label}</option>{/each}</select></label>{/if}
           {#if o.storages.length}<label class="ui-field"><span class="label">{t('Storage')}</span><select class="ui-input" bind:value={s.storage}>{#each o.storages as c (c.value)}<option value={c.value}>{c.label}</option>{/each}</select></label>{/if}
-          {#if o.groups.length}<label class="ui-field"><span class="label">{t('Namespace')}</span><select class="ui-input" bind:value={s.group}>{#each o.groups as c (c.value)}<option value={c.value}>{c.label}</option>{/each}</select></label>{/if}
+          {#if o.groups.length}<label class="ui-field"><span class="label">{platform ? t('Host') : t('Namespace')}</span><select class="ui-input" bind:value={s.group}>{#each o.groups as c (c.value)}<option value={c.value}>{c.label}</option>{/each}</select></label>{/if}
         </div>
         {#if o.sshKey}
           <label class="ui-field"><span class="label">{t('Public SSH key')} <span class="muted">{t('(optional)')}</span></span>

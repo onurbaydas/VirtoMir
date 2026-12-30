@@ -41,9 +41,8 @@ type Place struct {
 	Group   string `json:"group"`
 }
 
-// Receiver takes machines from QEMU/KVM; it is a source for the way back, too.
+// Receiver takes machines from QEMU/KVM.
 type Receiver interface {
-	imports.Foreign
 	Receive(ctx context.Context, m imports.Outgoing, to Place, report func(string)) (id string, err error)
 }
 

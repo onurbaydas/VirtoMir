@@ -14,12 +14,14 @@ URL:            https://github.com/onurbaydas/VirtoMir
 Source0:        virtomir-%{version}.tar.gz
 
 BuildRequires:  gcc, pam-devel, gzip, systemd-rpm-macros
-Requires:       pam, libvirt-daemon-config-network, qemu-img, systemd
+Requires:       pam, systemd, openssh-clients
 Requires(post): policycoreutils
+# Without libvirt and QEMU (dnf --setopt=install_weak_deps=False) it only manages other servers.
+Recommends:     libvirt-daemon-config-network, qemu-img
 Recommends:     swtpm, ethtool, tcpdump, virtiofsd, restic
 %if 0%{?suse_version}
 BuildRequires:  go, nodejs-default, npm-default
-Requires:       libvirt-daemon-qemu
+Recommends:     libvirt-daemon-qemu
 %ifarch x86_64
 Recommends:     qemu-ovmf-x86_64
 %else
@@ -28,7 +30,7 @@ Recommends:     qemu-uefi-aarch64
 %global pamstack common
 %else
 BuildRequires:  golang, nodejs, npm
-Requires:       libvirt-daemon-kvm, qemu-kvm
+Recommends:     libvirt-daemon-kvm, qemu-kvm
 Recommends:     edk2-ovmf, swtpm-tools
 %global pamstack system
 %endif

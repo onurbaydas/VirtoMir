@@ -2,10 +2,14 @@ package hostsetup
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
 	"errors"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +22,7 @@ import (
 type sshServer struct {
 	addr string
 	key  ssh.PublicKey
+	ec   ssh.PublicKey // servers have a key of every kind
 	mu   sync.Mutex
 	cmds []string
 }
@@ -36,12 +41,18 @@ func newSSHServer(t *testing.T) *sshServer {
 		return nil, errors.New("no")
 	}}
 	cfg.AddHostKey(signer)
+	ecPriv, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	ec, err := ssh.NewSignerFromKey(ecPriv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.AddHostKey(ec)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ln.Close() })
-	srv := &sshServer{addr: ln.Addr().String(), key: signer.PublicKey()}
+	srv := &sshServer{addr: ln.Addr().String(), key: signer.PublicKey(), ec: ec.PublicKey()}
 	go func() {
 		for {
 			nc, err := ln.Accept()
@@ -121,5 +132,46 @@ func TestCopyKeyRefusesAChangedHostKey(t *testing.T) {
 	write(t, s, "/root/.ssh/known_hosts", knownhosts.Line([]string{knownhosts.Normalize(srv.addr)}, srv.key)+"\n")
 	if err := s.CopyKey(context.Background(), srv.addr, "secret", testKey); err != nil {
 		t.Errorf("known host: %v", err)
+	}
+}
+
+// What a person confirmed is what the sign-in after it meets, whichever kind of key it is.
+func TestConfirmedHostKey(t *testing.T) {
+	srv := newSSHServer(t)
+	s, _ := newSetup(t)
+	ctx := context.Background()
+	fp, known, err := s.HostKey(ctx, srv.addr)
+	if err != nil || known || fp != ssh.FingerprintSHA256(srv.key) {
+		t.Fatalf("%s %v %v", fp, known, err)
+	}
+	if err := s.Trust(ctx, srv.addr, "SHA256:other"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("trusted another key: %v", err)
+	}
+	if err := s.Trust(ctx, srv.addr, fp); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CopyKeyAs(ctx, SSHTarget{User: "root", Host: srv.addr}, "secret", testKey); err != nil {
+		t.Fatal(err)
+	}
+
+	other := newSSHServer(t)
+	if err := s.Trust(ctx, other.addr, ssh.FingerprintSHA256(other.key)); err != nil {
+		t.Fatal(err)
+	}
+	// One that this host has long known by its ECDSA key only.
+	old := newSSHServer(t)
+	s2, _ := newSetup(t)
+	p := s2.path(knownHosts)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(knownhosts.Line([]string{knownhosts.Normalize(old.addr)}, old.ec)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if fp, known, err := s2.HostKey(ctx, old.addr); err != nil || !known || fp != ssh.FingerprintSHA256(old.ec) {
+		t.Fatalf("%s %v %v", fp, known, err)
+	}
+	if err := s2.CopyKeyAs(ctx, SSHTarget{User: "root", Host: old.addr}, "secret", testKey); err != nil {
+		t.Fatal(err)
 	}
 }

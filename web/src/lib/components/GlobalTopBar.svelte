@@ -54,7 +54,7 @@
   })
 
   const PAGE: Record<string, string> = {
-    overview: t('Overview'), machines: t('Machines'), containers: t('Containers'), container: t('Containers'), hypervisors: t('Other hypervisors'), 'hypervisor-machine': t('Other hypervisors'), new: t('New machine'), import: t('Import'), 'platform-import': t('Import'), 'vmware-import': t('Import'), storage: t('Storage'),
+    overview: t('Overview'), machines: t('Machines'), containers: t('Containers'), container: t('Containers'), hypervisors: t('Servers and platforms'), 'hypervisor-machine': t('Servers and platforms'), new: t('New machine'), import: t('Import'), 'platform-import': t('Import'), 'vmware-import': t('Import'), storage: t('Storage'),
     networks: t('Networks'), backups: t('Backups'), alerts: t('Alerts'), activity: t('Activity'), account: t('Account'),
     hardware: t('Hardware'), reports: t('Reports'), insights: t('Insights'), cluster: t('Cluster'), setup: t('Setup'),
   }
@@ -103,7 +103,7 @@
       {#if running}<span class="dot-count">{running}</span>{/if}
     </button>
     {#if session.canCreate}
-      <a class="ui-btn primary sm" href="/machines/new" onclick={router.link}><Plus size={14} /> {t('New machine')}</a>
+      <a class="ui-btn primary sm" href={live.snapshot?.managerOnly ? '/hypervisors#new' : '/machines/new'} onclick={router.link}><Plus size={14} /> {t('New machine')}</a>
     {/if}
   </div>
 </header>

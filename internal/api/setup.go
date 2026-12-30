@@ -80,7 +80,10 @@ func (s *Server) getSetup(w http.ResponseWriter, _ *http.Request) {
 
 	add := func(c SetupCheck) { out.Checks = append(out.Checks, c) }
 	h, err := s.backend.HostInfo()
-	if err != nil {
+	managerOnly := err != nil && !virt.Installed()
+	if managerOnly {
+		add(SetupCheck{ID: "libvirt", OK: true, Title: "libvirt", Detail: "Not installed: this host manages other servers and runs no machines itself. Install libvirt and QEMU/KVM to change that."})
+	} else if err != nil {
 		add(SetupCheck{ID: "libvirt", Needed: true, Title: "libvirt", Detail: "VirtoMir cannot reach libvirt: " + err.Error() + ". Is libvirtd (or virtqemud) running?"})
 	} else {
 		add(SetupCheck{ID: "libvirt", OK: true, Needed: true, Title: "libvirt", Detail: "libvirt " + h.LibvirtVersion + ", " + h.Hypervisor + " " + h.HypervisorVersion + " on " + h.Hostname})
@@ -91,6 +94,7 @@ func (s *Server) getSetup(w http.ResponseWriter, _ *http.Request) {
 	flags := string(cpu)
 	_, kvmErr := os.Stat("/dev/kvm")
 	switch {
+	case managerOnly:
 	case kvmErr == nil:
 		add(SetupCheck{ID: "kvm", OK: true, Needed: true, Title: "Hardware virtualization", Detail: "/dev/kvm is there: machines run at full speed."})
 	case strings.Contains(flags, " vmx") || strings.Contains(flags, " svm"):

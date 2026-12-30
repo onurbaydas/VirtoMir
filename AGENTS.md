@@ -64,7 +64,12 @@ internal/engines/    ← application containers (ADR-0083): Docker and Podman th
                        TestLive runs one container's whole life on this machine's real engines (see its comment)
 internal/hypervisors/ ← machines of other hypervisors (ADR-0084): libvirt.go (ch, Xen, bhyve; local or over SSH), incus.go (REST on its socket),
                        microvm.go (Firecracker, crosvm: kept in /var/lib/virtomir-microvm, one systemd unit each), kubevirt.go (kubeconfig),
-                       incusremote.go (Incus of another host, trust token), move.go (copies to and from Incus and KubeVirt).
+                       incusremote.go (Incus of another host, trust token), move.go (copies to and from other platforms).
+                       Servers of other platforms (ADR-0086): platform.go (what drivers may offer: Inventorier, Changer, Cloner, Saver, Receiver …),
+                       proxmox.go, vmware.go, hyperv.go (PowerShell over SSH), xcpng.go, kvm.go (libvirt over SSH), clouds.go (oVirt, Nutanix, OpenStack);
+                       remote.go adds, recognises and scans, watch.go looks every 30 s and keeps the last known state, tags.go: keys "hv:id", owner,
+                       project, backups; rfb.go signs in to screens. API: internal/api/platforms.go
+internal/sealed/     ← small secrets of other systems, encrypted in the state folder
                        API: internal/api/hypervisors.go; TestLive runs one machine's whole life on a real hypervisor (see its comment)
 internal/imports/    ← machines from other platforms (ADR-0085), one file each: proxmox.go (SSH + qemu-nbd), xapi.go (XCP-ng, XenServer), hyperv.go
                        (PowerShell + SFTP over SSH), libvirt.go, ovirt.go, nutanix.go, openstack.go, vmx.go and desktop.go (folders), backupfiles.go

@@ -56,7 +56,7 @@
   let fbHref = $derived(feedbackURL({ ...fbSetup, libvirt: live.host?.libvirtVersion, qemu: live.host?.hypervisorVersion }, 'app'))
 
   let status = $derived<Status>(
-    !live.streamOpen ? 'down' : live.snapshot?.connected === false ? 'degraded' : live.snapshot ? 'up' : 'pending',
+    !live.streamOpen ? 'down' : live.snapshot?.connected === false && !live.snapshot.managerOnly ? 'degraded' : live.snapshot ? 'up' : 'pending',
   )
   const STATUS_TEXT: Record<Status, string> = {
     up: t('Connected'),
@@ -78,6 +78,10 @@
     { name: 'alerts', href: '/alerts', label: t('Alerts'), icon: Bell, role: 'viewer' },
     { name: 'hardware', href: '/hardware', label: t('Hardware'), icon: CircuitBoard, role: 'viewer' },
   ]
+  const PLATFORMS: NavItem = { name: 'hypervisors', href: '/hypervisors', label: t('Servers and platforms'), icon: Layers, role: 'viewer', beta: true }
+  // Without libvirt there are no machines, pools and networks of this host to show.
+  let managerOnly = $derived(!!live.snapshot?.managerOnly)
+  let primary = $derived(managerOnly ? [PLATFORMS, ...PRIMARY.filter((n) => ['containers', 'backups', 'alerts', 'hardware'].includes(n.name))] : PRIMARY)
   type Group = { id: string; label: string; items: NavItem[] }
   let GROUPS = $derived<Group[]>(
     [
@@ -99,7 +103,7 @@
         items: [
           // Cluster: admins always (that is where hosts are added), others once there is one.
           ...(session.can('admin') || cluster.clustered ? [{ name: 'cluster', href: '/cluster', label: t('Cluster'), icon: Server, role: 'viewer' } as NavItem] : []),
-          { name: 'hypervisors', href: '/hypervisors', label: t('Other hypervisors'), icon: Layers, role: 'viewer', beta: true },
+          ...(managerOnly ? [] : [PLATFORMS]),
           { name: 'ceph', href: '/ceph', label: t('Ceph'), icon: Database, role: 'viewer', beta: true },
           { name: 'sdn', href: '/sdn', label: t('SDN'), icon: Waypoints, role: 'viewer', beta: true },
           { name: 'physnet', href: '/physnet', label: t('Physical network'), icon: RouterIcon, role: 'viewer' },
@@ -119,7 +123,7 @@
       .map((g) => ({ ...g, items: g.items.filter((n) => (session.role === 'member' ? n.name === 'catalog' : session.can(n.role))) }))
       .filter((g) => g.items.length > 0),
   )
-  let NAV = $derived(session.role === 'member' ? [{ name: 'machines', href: '/machines', label: t('My machines'), icon: Boxes, role: 'viewer' } as NavItem] : PRIMARY.filter((n) => session.can(n.role)))
+  let NAV = $derived(session.role === 'member' ? [{ name: 'machines', href: '/machines', label: t('My machines'), icon: Boxes, role: 'viewer' } as NavItem] : primary.filter((n) => session.can(n.role)))
 
   // Which groups are open: remembered per browser; a cluster opens Datacenter by default,
   // and the group of the page being shown is always open.
@@ -167,7 +171,7 @@
     {#each mobileNav as n (n.name)}
       <a class:active={router.route.name === n.name} href={router.scoped(n.href)} onclick={router.link}>{n.label}</a>
     {/each}
-    <a class:active={router.route.name === 'new'} href="/machines/new" onclick={router.link} aria-label={t('New machine')}><Plus size={16} /></a>
+    <a class:active={router.route.name === 'new'} href={managerOnly ? '/hypervisors#new' : '/machines/new'} onclick={router.link} aria-label={t('New machine')}><Plus size={16} /></a>
   </nav>
 </header>
 
@@ -180,7 +184,7 @@
   <div class="host">
     <span class="host-dot {status}" title={STATUS_TEXT[status]}></span>
     <div class="host-text">
-      <span class="host-name">{(cluster.clustered ? cluster.current?.name : null) ?? live.host?.hostname?.split('.')[0] ?? '…'}</span>
+      <span class="host-name">{(cluster.clustered ? cluster.current?.name : null) ?? (live.host?.hostname ?? live.snapshot?.hostname)?.split('.')[0] ?? '…'}</span>
       <span class="host-status">{status === 'up' ? (cluster.clustered ? t('{length} hosts in cluster', { length: cluster.members.length }) : t('Connected')) : STATUS_TEXT[status]}</span>
     </div>
   </div>

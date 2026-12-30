@@ -51,7 +51,8 @@
   let error = $state('')
   async function openRestore(b: BackupInfo) {
     restoring = b
-    name = `${b.domain}-restored`
+    // Other platforms allow names a machine here cannot have, like "Windows Server".
+    name = `${b.domain.replace(/[^A-Za-z0-9._+-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '') || 'machine'}-restored`
     error = ''
     try {
       pools = (await (host ? api.poolsOn(host) : api.pools())).filter((p) => p.active && RESTORE_POOLS.includes(p.type))

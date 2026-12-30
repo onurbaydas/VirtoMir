@@ -5,6 +5,7 @@
   import FolderCog from '@lucide/svelte/icons/folder-cog'
   import { api, errorText, type BackupInfo, type ScheduleInfo } from '../api'
   import { formatBytes } from '../format'
+  import { hvHref } from '../hypervisors'
   import { machineHref, router } from '../router.svelte'
   import { live } from '../live.svelte'
   import { session } from '../session.svelte'
@@ -69,6 +70,7 @@
       name: list[0].domain,
       hostId: list[0].hostId,
       hostName: list[0].hostName,
+      foreign: list[0].foreign,
       list,
       size: list.reduce((n, b) => n + b.sizeBytes, 0),
     }))
@@ -98,7 +100,10 @@
       : (live.snapshot?.domains ?? []).filter((d) => !d.template && !backupSchedules.some((s) => s.enabled && s.domain === d.uuid)),
   )
   let failing = $derived(backupSchedules.filter((s) => s.enabled && s.lastError))
-  const nameOf = (uuid: string) => live.snapshot?.domains.find((d) => d.uuid === uuid)?.name ?? uuid
+  const nameOf = (uuid: string) => live.snapshot?.domains.find((d) => d.uuid === uuid)?.name ?? backups?.find((b) => b.foreign && `${b.foreign.hypervisor}:${b.foreign.machine}` === uuid)?.domain ?? uuid
+  // Schedules of machines on other platforms name them hypervisor:id.
+  const isKey = (s: string) => /^[^:/]+:/.test(s)
+  const backupsOf = (s: string) => (isKey(s) ? router.scoped(hvHref({ hypervisor: s.slice(0, s.indexOf(':')), id: s.slice(s.indexOf(':') + 1) }, 'backups')) : machineHref(s, 'backups'))
   let protecting = $state<Record<string, boolean>>({})
   async function protect(uuid: string) {
     if (protecting[uuid]) return
@@ -198,7 +203,7 @@
     <h2>{t('Automatic backups that failed')}</h2>
     {#each failing as s (s.id)}
       <div class="row">
-        <a href={machineHref(s.domain, 'backups')} onclick={router.link}>{nameOf(s.domain)}</a>
+        <a href={backupsOf(s.domain)} onclick={router.link}>{nameOf(s.domain)}</a>
         <span class="hint">{s.lastError}</span>
       </div>
     {/each}
@@ -237,7 +242,9 @@
     {@const member = cluster.members.find((m) => m.id === g.hostId)}
     <section class="ui-panel card">
       <header class="g-head">
-        {#if member}
+        {#if g.foreign}
+          <span><span class="host-chip">{g.foreign.host}</span> <a href={router.scoped(hvHref({ hypervisor: g.foreign.hypervisor, id: g.foreign.machine }, 'backups'))} onclick={router.link}>{g.name}</a></span>
+        {:else if member}
           <span>
             <span class="host-chip">{member.name}</span>
             <a

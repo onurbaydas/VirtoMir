@@ -23,8 +23,10 @@
     range: HistoryRange
     unit: 'percent' | 'bps'
     height?: number
+    /** Reads the lines from somewhere else than this host's own history. */
+    read?: (range: HistoryRange) => Promise<HistoryResult>
   }
-  let { title, lines, range, unit, height = 150 }: Props = $props()
+  let { title, lines, range, unit, height = 150, read }: Props = $props()
 
   let el = $state<HTMLDivElement>()
   let data = $state.raw<HistoryResult | null>(null)
@@ -39,6 +41,11 @@
 
   async function load() {
     try {
+      if (read) {
+        data = await read(range)
+        error = ''
+        return
+      }
       // One request per host; their buckets are aligned to the first answer's time axis.
       const hosts = [...new Set(lines.map((l) => l.host))]
       const parts = await Promise.all(

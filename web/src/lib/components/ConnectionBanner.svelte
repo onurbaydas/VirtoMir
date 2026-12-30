@@ -27,7 +27,7 @@
         detail: t('Retrying automatically. Last update {lastUpdate}.', { lastUpdate: ago(now - live.lastUpdate) }),
       }
     }
-    if (live.snapshot && !live.snapshot.connected) {
+    if (live.snapshot && !live.snapshot.connected && !live.snapshot.managerOnly) {
       return {
         kind: 'degraded',
         title: t('VirtoMir cannot reach libvirt on this host'),

@@ -1778,7 +1778,7 @@ export function handle(method: string, url: URL, body: any): Reply {
     return a.job ? json(job('copy', a.job.title, a.job.ms, a.job.run), a.status) : json(a.json, a.status)
   }
   if (parts[0] === 'hypervisors') {
-    const a = hypervisorsDemo(hypervisorsOf(host.id, host.id === w.SELF.id), method, parts.slice(1), body, { memoryMiB: Math.floor((host.info.memoryKiB ?? 0) / 1024), cpus: host.info.cpus ?? 0 })
+    const a = hypervisorsDemo(hypervisorsOf(host.id, host.id === w.SELF.id), method, parts.slice(1), body, { memoryMiB: Math.floor((host.info.memoryKiB ?? 0) / 1024), cpus: host.info.cpus ?? 0 }, q)
     if (!a) return notFound()
     if (a.job) return json(job('create', a.job.title, a.job.ms, a.job.run), a.status)
     return a.json === undefined ? none() : json(a.json, a.status)

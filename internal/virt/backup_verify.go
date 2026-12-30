@@ -68,8 +68,11 @@ func verifyBackupFiles(ctx context.Context, folder string, b *Backup, record boo
 		p := filepath.Join(folder, bd.File)
 		report(fmt.Sprintf("Checking disk %s (%d of %d)…", bd.Target, i+1, len(b.Disks)))
 		check := qemuCheck
-		if b.Kind == containerKind {
+		switch b.Kind {
+		case containerKind:
 			check = tarCheck
+		case foreignKind:
+			check = readableCheck
 		}
 		if err := check(ctx, p); err != nil {
 			errs = append(errs, err)

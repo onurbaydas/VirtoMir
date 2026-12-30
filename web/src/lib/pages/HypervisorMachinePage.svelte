@@ -1,5 +1,6 @@
 <script lang="ts">
-  // One machine of another hypervisor: overview, console, snapshots and its own definition.
+  // One machine of another hypervisor or platform: overview with charts, screen, console,
+  // snapshots, backups, access and its own definition.
   import '../deck.css'
   import ArrowLeft from '@lucide/svelte/icons/arrow-left'
   import Play from '@lucide/svelte/icons/play'
@@ -9,33 +10,55 @@
   import Zap from '@lucide/svelte/icons/zap'
   import Trash from '@lucide/svelte/icons/trash'
   import Camera from '@lucide/svelte/icons/camera'
-  import { errorText } from '../api'
-  import { experimental, hypervisors, KIND_NAMES, type HvAction, type HvDetail, type HypervisorKind } from '../hypervisors'
+  import Copy from '@lucide/svelte/icons/copy'
+  import Download from '@lucide/svelte/icons/download'
+  import ExternalLink from '@lucide/svelte/icons/external-link'
+  import MoveRight from '@lucide/svelte/icons/move-right'
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal'
+  import { api, errorText, type HistoryRange, type Project } from '../api'
+  import { experimental, hvLines, hvRef, hypervisors, KIND_NAMES, PLATFORM_KINDS, type HvAction, type HvCan, type HvDetail, type HypervisorKind } from '../hypervisors'
   import { ago, formatBytes } from '../format'
   import { t } from '../i18n.svelte'
+  import { live } from '../live.svelte'
   import { router } from '../router.svelte'
   import { session } from '../session.svelte'
   import { toasts } from '../toast.svelte'
+  import BackupsPanel from '../components/BackupsPanel.svelte'
   import ConfirmButton from '../components/ConfirmButton.svelte'
   import ContainerShell from '../components/ContainerShell.svelte'
+  import HistoryChart from '../components/HistoryChart.svelte'
+  import HvDialog, { type HvTask } from '../components/HvDialog.svelte'
   import HvState from '../components/HvState.svelte'
+  import PermissionsPanel from '../components/PermissionsPanel.svelte'
+  import RangeTabs, { type Range } from '../components/RangeTabs.svelte'
+  import VncConsole from '../components/VncConsole.svelte'
 
   let { hypervisor, id, tab }: { hypervisor: string; id: string; tab: string } = $props()
   let ref = $derived({ hypervisor, id })
   let kind = $derived(hypervisor.split('@')[0] as HypervisorKind)
+  let m = $state<HvDetail | null>(null)
+  let key = $derived(hvRef(ref))
+  let platform = $derived((PLATFORM_KINDS as string[]).includes(kind))
   let admin = $derived(session.can('admin'))
-  let operator = $derived(session.can('operator'))
+  // The role, a right on this one machine, or being its owner.
+  let edit = $derived(session.canManage({ uuid: key, owner: m?.owner }))
+  let operator = $derived(session.can('operator') || edit || session.may(key, 'can_operate'))
+  let mayBackup = $derived(session.can('operator') || session.may(key, 'can_backup'))
+  let mayDelete = $derived(session.canDelete({ uuid: key, owner: m?.owner }))
+  const has = (c: HvCan) => !!m?.can.includes(c)
   const since = (at: string) => ago(Date.now() - Date.parse(at))
 
-  let m = $state<HvDetail | null>(null)
   let error = $state('')
   let busy = $state(false)
   // A container's console is a root shell without a sign-in.
   let mayConsole = $derived(admin || (operator && m?.type !== 'container'))
   let TABS = $derived([
     { id: '', label: t('Overview') },
-    ...(mayConsole ? [{ id: 'console', label: t('Console') }] : []),
+    ...(operator && has('screen') ? [{ id: 'screen', label: t('Screen') }] : []),
+    ...(mayConsole && (m?.console || !platform) ? [{ id: 'console', label: t('Console') }] : []),
     ...(m?.canSnapshot ? [{ id: 'snapshots', label: t('Snapshots') }] : []),
+    ...(has('backup') ? [{ id: 'backups', label: t('Backups') }] : []),
+    ...(admin ? [{ id: 'access', label: t('Access') }] : []),
     ...(admin ? [{ id: 'definition', label: t('Definition') }] : []),
   ])
   let shown = $derived(TABS.some((x) => x.id === tab) ? tab : '')
@@ -84,6 +107,28 @@
     }
   }
 
+  let task = $state<HvTask | null>(null)
+  let range = $state<HistoryRange>('1h')
+  let projects = $state<Project[]>([])
+  $effect(() => {
+    if (admin) api.projects().then((p) => (projects = p)).catch(() => (projects = []))
+  })
+  // The platform's own console page, for those whose screen cannot be shown here.
+  async function openLink() {
+    const w = window.open('', '_blank')
+    try {
+      const url = await hypervisors.link(ref)
+      if (!/^https?:\/\//.test(url)) throw new Error(t('The platform gave no address for its console.'))
+      if (w) {
+        w.opener = null
+        w.location.href = url
+      }
+    } catch (e) {
+      w?.close()
+      toasts.push({ kind: 'error', title: t('Not done'), detail: errorText(e) })
+    }
+  }
+
   let snapName = $state('')
   let nextSnap = $derived.by(() => {
     let n = (m?.snapshots.length ?? 0) + 1
@@ -99,7 +144,7 @@
 <svelte:head><title>{m?.name ?? t('Machine')} · VirtoMir</title></svelte:head>
 
 <div class="deck">
-  <a class="back" href={router.scoped('/hypervisors')} onclick={router.link}><ArrowLeft size={14} /> {t('Other hypervisors')}</a>
+  <a class="back" href={router.scoped('/hypervisors')} onclick={router.link}><ArrowLeft size={14} /> {t('Servers and platforms')}</a>
   {#if error}<div class="ui-error-box">{error}</div>{/if}
   {#if !m}
     {#if !error}<p class="muted">{t('Loading…')}</p>{/if}
@@ -120,7 +165,7 @@
           {#if can.includes('pause')}<button class="ui-btn ghost" disabled={busy} onclick={() => act('pause')}><Pause size={14} /> {t('Pause')}</button>{/if}
           {#if can.includes('poweroff')}<ConfirmButton size="md" label={t('Force off')} icon={Zap} disabled={busy} confirm={t('End it without letting it save')} run={() => act('poweroff')} />{/if}
         {/if}
-        {#if admin && (m.state === 'stopped' || m.state === 'failed')}<ConfirmButton size="md" label={t('Delete')} icon={Trash} disabled={busy} confirm={t('Delete {name} and its disk', { name })} run={remove} />{/if}
+        {#if mayDelete && has('delete') && (m.state === 'stopped' || m.state === 'failed')}<ConfirmButton size="md" label={t('Delete')} icon={Trash} disabled={busy} confirm={t('Delete {name} and its disk', { name })} run={remove} />{/if}
       </div>
     </header>
 
@@ -131,6 +176,13 @@
     </nav>
 
     {#if shown === ''}
+      <div class="more">
+        {#if operator && has('link')}<button class="ui-btn sm" onclick={openLink}><ExternalLink size={14} /> {t('Its console')}</button>{/if}
+        {#if edit && has('change')}<button class="ui-btn sm" disabled={busy} onclick={() => (task = 'change')}><SlidersHorizontal size={14} /> {t('Change')}</button>{/if}
+        {#if admin && has('clone')}<button class="ui-btn sm" disabled={busy} onclick={() => (task = 'clone')}><Copy size={14} /> {t('Clone')}</button>{/if}
+        {#if admin && has('migrate') && m.nodes?.length}<button class="ui-btn sm" disabled={busy} onclick={() => (task = 'migrate')}><MoveRight size={14} /> {t('Move')}</button>{/if}
+        {#if admin && has('import') && !live.snapshot?.managerOnly}<button class="ui-btn sm" disabled={busy} onclick={() => (task = 'import')}><Download size={14} /> {t('Copy here')}</button>{/if}
+      </div>
       <div class="grid">
         <section class="ui-panel card">
           <h3>{t('General')}</h3>
@@ -138,9 +190,17 @@
             <dt>{t('CPUs')}</dt><dd>{m.vcpus || t('no limit')}</dd>
             <dt>{t('Memory')}</dt><dd>{m.memoryMiB ? formatBytes(m.memoryMiB * 1024 * 1024) : t('no limit')}</dd>
             <dt>{t('Starts with the host')}</dt><dd>{m.autostart ? t('yes') : t('no')}</dd>
-            {#if m.group}<dt>{kind === 'incus' ? t('Project') : t('Namespace')}</dt><dd>{m.group}</dd>{/if}
+            {#if m.group}<dt>{kind === 'incus' ? t('Project') : platform ? t('Group') : t('Namespace')}</dt><dd>{m.group}</dd>{/if}
+            {#if m.node}<dt>{t('Host')}</dt><dd>{m.node}</dd>{/if}
+            {#if m.owner}<dt>{t('Owner')}</dt><dd>{m.owner}</dd>{/if}
             {#if m.created}<dt>{t('Created')}</dt><dd>{since(m.created)}</dd>{/if}
           </dl>
+          {#if admin && projects.length}
+            <label class="ui-field"><span class="label">{t('VirtoMir project')}</span>
+              <select class="ui-input" value={m.project ?? ''} disabled={busy} onchange={(e) => void change(() => hypervisors.setProject(ref, e.currentTarget.value), t('Project changed'))}>
+                <option value="">{t('none')}</option>{#each projects as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+              </select></label>
+          {/if}
         </section>
         <section class="ui-panel card">
           <h3>{t('Network')}</h3>
@@ -160,6 +220,23 @@
           </tbody>
         </table>
       </section>
+      {#if m.usage}
+        {@const memory = m.memoryMiB}
+        <div class="bar"><h3>{t('Charts')}</h3><RangeTabs bind:value={() => range as Range, (v) => v !== 'live' && (range = v)} live={false} /></div>
+        <div class="grid">
+          <section class="ui-panel card"><HistoryChart title={t('CPU and memory')} {range} unit="percent" lines={[{ key: 'cpu', label: t('CPU'), color: '--accent' }, { key: 'mem', label: t('Memory'), color: '--ok' }]}
+            read={async (r) => hvLines(await hypervisors.history(ref, r), ['cpu', 'mem'], (v, k) => (k === 'mem' ? Math.min(100, (100 * v) / (memory || 1)) : v))} /></section>
+          <section class="ui-panel card"><HistoryChart title={t('Disk')} {range} unit="bps" lines={[{ key: 'rd', label: t('Read'), color: '--accent' }, { key: 'wr', label: t('Write'), color: '--ok' }]} read={async (r) => hvLines(await hypervisors.history(ref, r), ['rd', 'wr'])} /></section>
+          <section class="ui-panel card"><HistoryChart title={t('Network')} {range} unit="bps" lines={[{ key: 'in', label: t('In'), color: '--accent' }, { key: 'out', label: t('Out'), color: '--ok' }]} read={async (r) => hvLines(await hypervisors.history(ref, r), ['in', 'out'])} /></section>
+        </div>
+      {/if}
+    {:else if shown === 'screen'}
+      {#if m.state === 'running' || m.state === 'paused'}<VncConsole uuid={key} name={m.name} path={hypervisors.screenPath(ref)} />
+      {:else}<section class="ui-panel card"><p class="muted">{t('The machine has to run for its screen.')}</p></section>{/if}
+    {:else if shown === 'backups'}
+      <div inert={!mayBackup}><BackupsPanel uuid={key} name={m.name} active={m.state === 'running'} platform={ref} snapshots={m.canSnapshot} /></div>
+    {:else if shown === 'access'}
+      <PermissionsPanel object={{ kind: 'machine', id: key, name: m.name }} />
     {:else if shown === 'console'}
       {#if m.console}<ContainerShell path={hypervisors.consolePath(ref)} console />
       {:else}<section class="ui-panel card"><p class="muted">{m.state === 'running' ? t('This machine has no serial console.') : t('The machine has to run for its console.')}</p></section>{/if}
@@ -194,6 +271,8 @@
   {/if}
 </div>
 
+{#if m && task}<HvDialog {task} {m} onclose={() => (task = null)} onchange={() => void load()} />{/if}
+
 <style>
   .back {
     display: inline-flex;
@@ -208,6 +287,15 @@
   }
   .grid {
     margin-bottom: 14px;
+  }
+  .more {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .more:empty {
+    display: none;
   }
   .wrap {
     overflow-wrap: anywhere;

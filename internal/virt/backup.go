@@ -51,6 +51,8 @@ type Backup struct {
 	CheckError string     `json:"checkError,omitempty"`
 	// Location is the earlier backup folder this backup is in ("" = the current one); not stored.
 	Location string `json:"location,omitempty"`
+	// Foreign is set for a machine of another platform (Kind "platform", backup_foreign.go).
+	Foreign *ForeignMachine `json:"foreign,omitempty"`
 }
 
 type BackupDisk struct {

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"os"
 	"sync"
 	"time"
 
@@ -46,11 +47,15 @@ type DomainLive struct {
 }
 
 type Snapshot struct {
-	Time      time.Time    `json:"time"`
-	Connected bool         `json:"connected"`
-	Error     string       `json:"error,omitempty"`
-	Host      HostLive     `json:"host"`
-	Domains   []DomainLive `json:"domains"`
+	Time      time.Time `json:"time"`
+	Connected bool      `json:"connected"`
+	Error     string    `json:"error,omitempty"`
+	// ManagerOnly: there is no libvirt on this host, which only manages other servers (ADR-0086).
+	ManagerOnly bool `json:"managerOnly,omitempty"`
+	// Hostname is told when libvirt, which knows it otherwise, is not there.
+	Hostname string       `json:"hostname,omitempty"`
+	Host     HostLive     `json:"host"`
+	Domains  []DomainLive `json:"domains"`
 }
 
 type cpuSample struct {
@@ -198,6 +203,8 @@ func (h *Hub) sample(now time.Time) {
 	}
 	if err != nil {
 		snap.Connected, snap.Error = false, err.Error()
+		snap.ManagerOnly = !virt.Installed()
+		snap.Hostname, _ = os.Hostname()
 		h.prevHostOK = false
 		clear(h.prevDom)
 		clear(h.prevStats)

@@ -919,7 +919,7 @@ describe('demo API', () => {
       expect(call('DELETE', at).status).toBe(409)
       expect(call('POST', `${at}/snapshots`, { name: 'a' }).status).toBe(204)
       expect(call('POST', `${at}/snapshots/a/revert`).status).toBe(204)
-      expect(call('POST', '/api/v1/hypervisors/xen%40xen-01/machines/legacy-erp/snapshots', { name: 'a' }).status).toBe(409)
+      expect(call('POST', '/api/v1/hypervisors/firecracker/machines/resize-images/snapshots', { name: 'a' }).status).toBe(409)
       expect(call('POST', '/api/v1/hypervisors/remotes', { kind: 'xen', name: 'b', address: 'root@b' }).status).toBe(422)
       const o = call('GET', '/api/v1/hypervisors/incus/options').json
       const spec = { name: 'new', type: 'container', image: o.images[0].value, vcpus: 1, memoryMiB: 512, diskGiB: 5, start: true }
@@ -927,6 +927,33 @@ describe('demo API', () => {
       vi.advanceTimersByTime(5000)
       expect(call('GET', '/api/v1/hypervisors/machines').json.machines.some((m: { name: string }) => m.name === 'new')).toBe(true)
       expect(call('GET', '/api/v1/hosts/b2c3d4e5f6071829/hypervisors/machines').json.machines).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('manages the machines of servers of other platforms', () => {
+    vi.useFakeTimers()
+    try {
+      const hosts = call('GET', '/api/v1/hypervisors/hosts').json.hosts
+      expect(hosts.map((h: { kind: string }) => h.kind)).toEqual(['proxmox', 'vmware'])
+      expect(hosts[0].nodes[0].usage.cpuPercent).toBeGreaterThan(0)
+      const hv = '/api/v1/hypervisors/proxmox%40pve-01'
+      const at = `${hv}/machines/101`
+      expect(call('GET', at).json.can).toContain('migrate')
+      expect(call('GET', `${at}/history?range=24h`).json.cpu.series.cpu).toHaveLength(720)
+      expect(call('GET', `${hv}/history?range=1h&node=pve-02`).json.mem.series.mem).toHaveLength(60)
+      expect(call('PUT', `${at}/hardware`, { growDisk: 'scsi0', growToGiB: 10 }).status).toBe(422)
+      expect(call('PUT', `${at}/hardware`, { vcpus: 6, growDisk: 'scsi0', growToGiB: 80 }).status).toBe(204)
+      expect(call('GET', at).json).toMatchObject({ vcpus: 6, disks: [{ sizeBytes: 80 * 1024 ** 3 }] })
+      expect(call('POST', `${at}/migrate`, { node: 'pve-02' }).status).toBe(202)
+      expect(call('POST', `${at}/clone`, { name: 'mail-02' }).status).toBe(202)
+      vi.advanceTimersByTime(5000)
+      const all = call('GET', '/api/v1/hypervisors/machines').json.machines as { id: string; name: string; node: string }[]
+      expect(all.find((m) => m.id === '101')?.node).toBe('pve-02')
+      expect(all.some((m) => m.name === 'mail-02')).toBe(true)
+      for (const what of ['backup', 'import']) expect(call('POST', `${at}/${what}`, {}).status).toBe(422)
+      for (const what of ['detect', 'scan', 'install']) expect(call('POST', `/api/v1/hypervisors/${what}`, {}).status).toBe(422)
     } finally {
       vi.useRealTimers()
     }

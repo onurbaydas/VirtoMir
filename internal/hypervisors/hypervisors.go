@@ -25,6 +25,7 @@ import (
 
 	"github.com/onurbaydas/virtomir/internal/atomicfile"
 	"github.com/onurbaydas/virtomir/internal/engines"
+	"github.com/onurbaydas/virtomir/internal/sealed"
 )
 
 // The errors are the container engines' own, so the API answers both alike.
@@ -35,12 +36,18 @@ var (
 )
 
 func invalidf(format string, a ...any) error {
-	return fmt.Errorf("%w: "+format, append([]any{ErrInvalid}, a...)...)
+	return &refusal{ErrInvalid, fmt.Errorf(format, a...)}
 }
 
 func refusedf(format string, a ...any) error {
-	return fmt.Errorf("%w: "+format, append([]any{ErrBusy}, a...)...)
+	return &refusal{ErrBusy, fmt.Errorf(format, a...)}
 }
+
+// refusal is of a kind the API gives a status to, and says only what a person can use.
+type refusal struct{ kind, why error }
+
+func (r *refusal) Error() string   { return r.why.Error() }
+func (r *refusal) Unwrap() []error { return []error{r.kind, r.why} }
 
 // The kinds of hypervisor. The names are the API's; a remote one is called kind@name.
 const (
@@ -57,10 +64,12 @@ const (
 var Kinds = []string{Incus, CloudHypervisor, Firecracker, Crosvm, KubeVirt, Xen, Bhyve}
 
 var kindNames = map[string]string{CloudHypervisor: "Cloud Hypervisor", Xen: "Xen", Bhyve: "bhyve", Incus: "Incus",
-	Firecracker: "Firecracker", Crosvm: "crosvm", KubeVirt: "KubeVirt"}
+	Firecracker: "Firecracker", Crosvm: "crosvm", KubeVirt: "KubeVirt", Proxmox: "Proxmox VE", VMware: "VMware vSphere", HyperV: "Hyper-V",
+	XCPng: "XCP-ng and XenServer", KVM: "KVM", OVirt: "oVirt", Nutanix: "Nutanix AHV", OpenStack: "OpenStack"}
 
-// remoteKinds can be reached on another host: libvirt drivers over SSH, Incus over HTTPS.
-var remoteKinds = []string{Incus, Xen, Bhyve, CloudHypervisor}
+// remoteKinds can be reached on another host: the platforms, libvirt drivers over SSH, Incus
+// over HTTPS.
+var remoteKinds = append(slices.Clone(Platforms), Incus, Xen, Bhyve, CloudHypervisor)
 
 // Info is one hypervisor.
 type Info struct {
@@ -73,6 +82,8 @@ type Info struct {
 	State   string `json:"state"`
 	Version string `json:"version,omitempty"`
 	Message string `json:"message,omitempty"`
+	// Product is what it calls itself, like "VMware ESXi".
+	Product string `json:"product,omitempty"`
 }
 
 // Machine is one row of the list.
@@ -92,6 +103,15 @@ type Machine struct {
 	// Group is the Incus project or Kubernetes namespace.
 	Group   string    `json:"group,omitempty"`
 	Created time.Time `json:"created,omitzero"`
+	// Node is the host of the platform it is on; Template says that it is one.
+	Node     string `json:"node,omitempty"`
+	Template bool   `json:"template,omitempty"`
+	// Project and Owner are VirtoMir's own notes about it (tags.go).
+	Project string `json:"project,omitempty"`
+	Owner   string `json:"owner,omitempty"`
+	Usage   *Usage `json:"usage,omitempty"`
+
+	raw counters // what Usage's rates are made of
 }
 
 // Disk of a machine.
@@ -129,6 +149,11 @@ type Detail struct {
 	Snapshots   []Snapshot `json:"snapshots"`
 	// Definition is the hypervisor's own (XML, YAML or JSON), read-only.
 	Definition string `json:"definition"`
+	// Can is what else this machine allows: change, clone, migrate, screen, link, backup,
+	// import, delete.
+	Can []string `json:"can"`
+	// Nodes it could move to.
+	Nodes []string `json:"nodes,omitempty"`
 }
 
 // Choice is an entry of a list the user picks from.
@@ -209,10 +234,18 @@ func (noSnapshots) Snapshot(context.Context, string, string, string) error {
 type Remote struct {
 	Kind    string `json:"kind"`
 	Name    string `json:"name"`
-	Address string `json:"address"` // user@host or user@host:port; Incus: host:port
+	Address string `json:"address"` // user@host[:port] over SSH, host[:port] over HTTPS
+	// Username and Password sign in to a platform's API. The password is kept encrypted, apart
+	// from the rest, and never given out.
+	Username string `json:"username,omitempty"`
+	Password string `json:"password,omitempty"`
+	Region   string `json:"region,omitempty"` // OpenStack
+	// SSH is root@host where this host's key also opens a Proxmox VE host, for its disks.
+	SSH string `json:"ssh,omitempty"`
 	// Token is what "incus config trust add" prints; it is used once and not kept.
 	Token string `json:"token,omitempty"`
-	// Fingerprint is the SHA-256 of the Incus server's certificate, from the token.
+	// Fingerprint is the SHA-256 of the certificate somebody recognised, or, with Incus, of the
+	// one its token names.
 	Fingerprint string `json:"fingerprint,omitempty"`
 }
 
@@ -227,6 +260,8 @@ type config struct {
 	// ClientCert and ClientKey (PEM) are what remote Incus servers know this host by.
 	ClientCert string `json:"clientCert,omitempty"`
 	ClientKey  string `json:"clientKey,omitempty"`
+	// Tags: Key → the project and the owner of a machine.
+	Tags map[string]Tag `json:"tags,omitempty"`
 }
 
 // Manager reaches every hypervisor of this host.
@@ -237,6 +272,11 @@ type Manager struct {
 	cfg  config
 	all  map[string]Hypervisor
 	sys  system
+
+	secrets map[string]string // Remote.ID → password
+	sealed  *sealed.File
+	watch   watcher
+	turns   sync.Map // machine key → chan struct{}: one scheduled run at a time
 }
 
 // system is what the hypervisors use of the host; tests replace it.
@@ -267,7 +307,8 @@ func Open(stateDir string, log *slog.Logger) (*Manager, error) {
 }
 
 func open(stateDir string, sys system, log *slog.Logger) (*Manager, error) {
-	m := &Manager{log: log, path: filepath.Join(stateDir, "hypervisors.json"), sys: sys}
+	m := &Manager{log: log, path: filepath.Join(stateDir, "hypervisors.json"), sys: sys, secrets: map[string]string{}}
+	m.watch.open(stateDir, log)
 	if stateDir == "" { // kept in memory
 		m.path = ""
 		m.build()
@@ -279,6 +320,10 @@ func open(stateDir string, sys system, log *slog.Logger) (*Manager, error) {
 	}
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("read %s: %w", m.path, err)
+	}
+	if m.sealed, err = sealed.Open(filepath.Join(stateDir, "hypervisors.secrets"), &m.secrets); err != nil {
+		log.Error("the passwords of other hosts cannot be read; add those hosts again", "err", err)
+		m.secrets = map[string]string{}
 	}
 	m.build()
 	return m, nil
@@ -303,11 +348,8 @@ func (m *Manager) build() {
 	keep(Crosvm, func() Hypervisor { return newMicroVM(Crosvm, m.sys, m.log) })
 	m.all[KubeVirt] = newKubeVirt(m.cfg.Kubeconfig, m.sys)
 	for _, r := range m.cfg.Remotes {
-		if r.Kind == Incus {
-			keep(r.ID(), func() Hypervisor { return newRemoteIncus(r, m.cfg.ClientCert, m.cfg.ClientKey) })
-			continue
-		}
-		keep(r.ID(), func() Hypervisor { return newLibvirt(r.ID(), r.Kind, r.Address, m.sys, m.log) })
+		r.Password = m.secrets[r.ID()]
+		keep(r.ID(), func() Hypervisor { return m.remote(r) })
 	}
 	for id, h := range old {
 		if m.all[id] == nil {
@@ -362,7 +404,7 @@ func (m *Manager) Infos(ctx context.Context) []Info {
 		wg.Go(func() {
 			c, cancel := context.WithTimeout(ctx, 8*time.Second)
 			defer cancel()
-			out[i] = all[id].Info(c)
+			out[i] = m.info(c, id, all[id])
 		})
 	}
 	wg.Wait()
@@ -380,18 +422,24 @@ func (m *Manager) Machines(ctx context.Context) (out []Machine, errs map[string]
 	for i, info := range infos {
 		if info.State != "running" {
 			if info.Address != "" { // somebody added it: silence would look like "no machines"
+				mu.Lock()
 				errs[info.ID] = info.Message
+				mu.Unlock()
+				parts[i], _ = m.Before(info.ID)
 			}
 			continue
 		}
 		wg.Go(func() {
-			c, cancel := context.WithTimeout(ctx, 20*time.Second)
+			c, cancel := context.WithTimeout(ctx, 12*time.Second)
 			defer cancel()
-			ms, err := all[info.ID].Machines(c)
+			ms, err := within(c, func() ([]Machine, error) { return all[info.ID].Machines(c) })
 			if err != nil {
 				mu.Lock()
 				errs[info.ID] = err.Error()
 				mu.Unlock()
+				if len(ms) == 0 {
+					ms, _ = m.Before(info.ID)
+				}
 			}
 			parts[i] = ms
 		})
@@ -401,6 +449,8 @@ func (m *Manager) Machines(ctx context.Context) (out []Machine, errs map[string]
 	for _, p := range parts {
 		out = append(out, p...)
 	}
+	m.watch.rates(out)
+	m.tagged(out)
 	return out, errs
 }
 
@@ -410,40 +460,20 @@ var (
 	sshKeyRE = regexp.MustCompile(`^(ssh-(ed25519|rsa)|ecdsa-sha2-nistp(256|384|521)|sk-(ssh-ed25519|ecdsa-sha2-nistp256)@openssh\.com) [A-Za-z0-9+/=]+( [^\n\r]*)?$`)
 )
 
-// AddRemote adds a libvirt driver of another host after reaching it once.
-func (m *Manager) AddRemote(ctx context.Context, r Remote) (Info, error) {
-	if !slices.Contains(remoteKinds, r.Kind) {
-		return Info{}, invalidf("choose Incus, Xen, bhyve or Cloud Hypervisor")
-	}
-	r.Name = strings.TrimSpace(r.Name)
-	if !nameRE.MatchString(r.Name) {
-		return Info{}, invalidf("the name takes small letters, digits and dashes")
-	}
-	if r.Kind == Incus {
-		return m.addIncus(ctx, r)
-	}
-	r.Token, r.Fingerprint = "", ""
-	if !remoteRE.MatchString(r.Address) {
-		return Info{}, invalidf("the address must look like root@xen-01.example.com")
-	}
-	if _, err := m.Get(r.ID()); err == nil {
-		return Info{}, refusedf("there is already a host called %s", r.Name)
-	}
-	h := newLibvirt(r.ID(), r.Kind, r.Address, m.sys, m.log)
-	info := h.Info(ctx)
-	h.close()
-	if info.State != "running" {
-		return Info{}, refusedf("%s", info.Message)
-	}
-	return info, m.keepRemote(r)
-}
-
 func (m *Manager) keepRemote(r Remote) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if slices.ContainsFunc(m.cfg.Remotes, func(o Remote) bool { return o.ID() == r.ID() }) {
+		return refusedf("there is already a host called %s", r.Name)
+	}
+	if err := m.keepSecret(r.ID(), r.Password); err != nil {
+		return err
+	}
+	r.Password, r.Token = "", ""
 	m.cfg.Remotes = append(m.cfg.Remotes, r)
 	if err := m.save(); err != nil {
 		m.cfg.Remotes = m.cfg.Remotes[:len(m.cfg.Remotes)-1]
+		_ = m.keepSecret(r.ID(), "")
 		return err
 	}
 	m.build()
@@ -464,6 +494,11 @@ func (m *Manager) RemoveRemote(id string) error {
 		m.cfg.Remotes = old
 		return err
 	}
+	if err := m.keepSecret(id, ""); err != nil {
+		m.log.Warn("the password of a removed host stays in its file", "host", id, "err", err)
+	}
+	m.watch.forget(id)
+	m.untag(id + ":")
 	m.build()
 	return nil
 }
@@ -501,6 +536,7 @@ func (m *Manager) Run(ctx context.Context) {
 			v.autostart(ctx)
 		}
 	}
+	go m.watchRemotes(ctx)
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
 	for {

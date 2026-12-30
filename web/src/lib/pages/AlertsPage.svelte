@@ -126,6 +126,7 @@
     'vm.anomaly': { label: t('Machine behaves unusually (CPU, disk or network far from its usual)'), target: 'vm' },
     'ceph.health': { label: t('Ceph cluster not healthy (critical on HEALTH_ERR)') },
     'bgp.session': { label: t('BGP neighbor not connected') },
+    'hypervisor.down': { label: t('Added server does not answer') },
     'backup.failed': { label: t('Automatic backup failed (cleared by its next success)') },
   }
   const machines = $derived(live.snapshot?.domains ?? [])

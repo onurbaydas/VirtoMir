@@ -103,13 +103,17 @@ Installed-Size: $SIZE
 Section: admin
 Priority: optional
 Homepage: https://github.com/onurbaydas/VirtoMir
-Depends: libc6 (>= 2.34), libpam0g, libpam-runtime, libvirt-daemon-system, qemu-system-x86 | qemu-system-arm, qemu-utils, adduser
-Recommends: ovmf, swtpm, swtpm-tools, ethtool, tcpdump, virtiofsd, restic
+Depends: libc6 (>= 2.34), libpam0g, libpam-runtime, adduser, openssh-client
+Recommends: libvirt-daemon-system, qemu-system-x86 | qemu-system-arm, qemu-utils, ovmf, swtpm, swtpm-tools, ethtool, tcpdump, virtiofsd, restic
 Suggests: ipmitool, nfs-common, open-iscsi, ceph-common, openvswitch-switch, lvm2, zfsutils-linux, libvirt-daemon-driver-storage-zfs
 Description: detailed web control deck for KVM/QEMU virtual machines
  VirtoMir is a web UI and API for libvirt hosts: machines with consoles, snapshots,
  backups, templates and live metrics; storage, networks and passthrough; several
  hosts as one cluster with live migration and high availability.
+ .
+ It also manages the machines of other servers: Proxmox VE, VMware, Hyper-V, XCP-ng
+ and more. Installed with --no-install-recommends it brings no libvirt or QEMU and
+ only does that.
  .
  It installs next to an existing libvirt; nothing about the host's distribution
  changes. Open https://<host>:8420/ and sign in as root or an administrator (sudo

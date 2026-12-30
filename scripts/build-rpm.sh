@@ -59,8 +59,10 @@ Release:        1
 Summary:        Detailed web control deck for KVM/QEMU virtual machines (experimental package)
 License:        AGPL-3.0-or-later
 URL:            https://github.com/onurbaydas/VirtoMir
-Requires:       pam, libvirt-daemon-kvm, libvirt-daemon-config-network, qemu-kvm, qemu-img, systemd
+Requires:       pam, systemd, openssh-clients
 Requires(post): policycoreutils
+# Without them (dnf --setopt=install_weak_deps=False) it only manages other servers.
+Recommends:     libvirt-daemon-kvm, libvirt-daemon-config-network, qemu-kvm, qemu-img
 Recommends:     edk2-ovmf, swtpm, swtpm-tools, ethtool, tcpdump, virtiofsd, restic
 %global debug_package %{nil}
 %global __strip /bin/true
