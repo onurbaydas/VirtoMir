@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os/exec"
 	"path"
 	"regexp"
@@ -253,6 +254,13 @@ type Manager struct {
 	// Sockets (tests point them elsewhere).
 	DockerSocket, PodmanSocket, ContainerdSocket string
 
+	// For the engines of another server; nil: this host's sockets, terminals and programs.
+	Dial   func(ctx context.Context, socket string) (net.Conn, error)
+	Term   func(ctx context.Context, argv []string) (Terminal, error)
+	Stream func(ctx context.Context, argv []string, w io.Writer) error
+	// OneCall: a connection of Dial carries one call to its end, and no terminal.
+	OneCall bool
+
 	once sync.Once
 	all  map[string]Engine
 }
@@ -268,12 +276,37 @@ func (m *Manager) has(cmd string) bool { _, err := m.Look(cmd); return err == ni
 func (m *Manager) engines() map[string]Engine {
 	m.once.Do(func() {
 		m.all = map[string]Engine{
-			Docker:     newSocketEngine(Docker, "Docker", m.DockerSocket, func() bool { return m.has("dockerd") }),
-			Podman:     newSocketEngine(Podman, "Podman", m.PodmanSocket, func() bool { return m.has("podman") }),
-			Containerd: &nerdctl{run: m.Run, has: m.has, socket: m.ContainerdSocket},
+			Docker:     newSocketEngine(m, Docker, "Docker", m.DockerSocket, func() bool { return m.has("dockerd") }),
+			Podman:     newSocketEngine(m, Podman, "Podman", m.PodmanSocket, func() bool { return m.has("podman") }),
+			Containerd: &nerdctl{m: m, run: m.Run, has: m.has, socket: m.ContainerdSocket},
 		}
 	})
 	return m.all
+}
+
+func (m *Manager) dial(ctx context.Context, socket string) (net.Conn, error) {
+	if m != nil && m.Dial != nil {
+		return m.Dial(ctx, socket)
+	}
+	var d net.Dialer
+	return d.DialContext(ctx, "unix", socket)
+}
+
+func (m *Manager) term(ctx context.Context, argv []string) (Terminal, error) {
+	if m != nil && m.Term != nil {
+		return m.Term(ctx, argv)
+	}
+	return StartPTY(exec.CommandContext(ctx, argv[0], argv[1:]...))
+}
+
+func (m *Manager) stream(ctx context.Context, argv []string, w io.Writer) error {
+	if m != nil && m.Stream != nil {
+		return m.Stream(ctx, argv, w)
+	}
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.WaitDelay = 2 * time.Second
+	cmd.Stdout, cmd.Stderr = w, w
+	return cmd.Run()
 }
 
 // Engine is the engine called id.

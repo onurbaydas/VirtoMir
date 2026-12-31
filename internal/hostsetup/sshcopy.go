@@ -146,6 +146,49 @@ func (s *Setup) Trust(ctx context.Context, host, fingerprint string) error {
 	return errors.Join(err, f.Close())
 }
 
+// KnownKeys are the fingerprints known_hosts has for addr (host:port).
+func (s *Setup) KnownKeys(addr string) []string {
+	check, err := knownhosts.New(s.path(knownHosts))
+	if err != nil {
+		return nil
+	}
+	var ke *knownhosts.KeyError
+	if !errors.As(check(addr, &net.TCPAddr{}, noKey{}), &ke) {
+		return nil
+	}
+	var l []string
+	for _, k := range ke.Want {
+		l = append(l, ssh.FingerprintSHA256(k.Key))
+	}
+	return l
+}
+
+// ClientConfig signs user in to addr (host:port) with root's key; the host must present the
+// identity that is known.
+func (s *Setup) ClientConfig(addr, user string) (*ssh.ClientConfig, error) {
+	raw, err := os.ReadFile(s.path(keyFile))
+	if err != nil {
+		return nil, fmt.Errorf("read root's SSH key: %w", err)
+	}
+	key, err := ssh.ParsePrivateKey(raw)
+	if err != nil {
+		return nil, fmt.Errorf("read root's SSH key: %w", err)
+	}
+	check, err := knownhosts.New(s.path(knownHosts))
+	if err != nil {
+		return nil, fmt.Errorf("read root's known_hosts: %w", err)
+	}
+	return &ssh.ClientConfig{User: user, Auth: []ssh.AuthMethod{ssh.PublicKeys(key)}, Timeout: 15 * time.Second, HostKeyAlgorithms: s.hostKeyAlgorithms(addr),
+		HostKeyCallback: func(host string, remote net.Addr, k ssh.PublicKey) error {
+			err := check(host, remote, k)
+			var ke *knownhosts.KeyError
+			if errors.As(err, &ke) {
+				return fmt.Errorf("%w: %s presents a different SSH identity than the one that was confirmed; if it was reinstalled, add it again", ErrChanged, addr)
+			}
+			return err
+		}}, nil
+}
+
 func (s *Setup) knows(addr string, key ssh.PublicKey) (bool, error) {
 	p := s.path(knownHosts)
 	if !fileExists(p) {

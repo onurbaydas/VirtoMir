@@ -34,15 +34,18 @@ const (
 	Pool    = "pool"
 	Network = "network"
 	Project = "project" // the machines in it, too
-	Cluster = "cluster" // everything
+	Cluster = "cluster" // everything but servers
+	// Server is the operating system of a machine ("vm-UUID") or of a server over SSH: there is
+	// more in it than in the machine around it, so only a grant that names it counts.
+	Server = "server"
 )
 
 var kinds = map[string][]string{
 	Machine: Relations, Project: Relations, Cluster: Relations,
-	Pool: {View, Edit, Delete}, Network: {View, Operate, Edit, Delete},
+	Pool: {View, Edit, Delete}, Network: {View, Operate, Edit, Delete}, Server: {View, Operate},
 }
 
-// Object is one machine (by UUID), pool or network (by name), project (by ID) or the cluster.
+// Object is one machine (by UUID), pool or network (by name), project (by ID) the cluster or a server (by ID).
 type Object struct {
 	Kind string `json:"kind"`
 	ID   string `json:"id,omitempty"`
@@ -94,7 +97,7 @@ func NewID() string {
 func (r Rule) Tidy() (Rule, error) {
 	allowed, ok := kinds[r.Object.Kind]
 	if !ok {
-		return r, sharedstore.Invalidf("no objects of kind %q (machine, pool, network, project or cluster)", r.Object.Kind)
+		return r, sharedstore.Invalidf("no objects of kind %q (machine, pool, network, project, server or cluster)", r.Object.Kind)
 	}
 	r.Object.ID = strings.TrimSpace(r.Object.ID)
 	switch {
@@ -157,7 +160,7 @@ func On(rules []Rule, o Object, project string) []string {
 	have := map[string]bool{}
 	for _, r := range rules {
 		k, id := r.Object.Kind, r.Object.ID
-		hit := k == Cluster || k == o.Kind && (id == o.ID || k == Machine && strings.EqualFold(id, o.ID)) ||
+		hit := k == Cluster && o.Kind != Server || k == o.Kind && (id == o.ID || k == Machine && strings.EqualFold(id, o.ID)) ||
 			k == Project && o.Kind == Machine && project != "" && id == project
 		if !hit {
 			continue

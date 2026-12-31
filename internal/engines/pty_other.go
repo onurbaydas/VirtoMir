@@ -7,4 +7,4 @@ import (
 	"os/exec"
 )
 
-func startPTY(*exec.Cmd) (Terminal, error) { return nil, errors.New("terminals need Linux") }
+func StartPTY(*exec.Cmd) (Terminal, error) { return nil, errors.New("terminals need Linux") }

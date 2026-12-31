@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/onurbaydas/virtomir/internal/admin"
 	"github.com/onurbaydas/virtomir/internal/alerts"
 	"github.com/onurbaydas/virtomir/internal/api"
 	"github.com/onurbaydas/virtomir/internal/ceph"
@@ -24,7 +25,7 @@ const anomalyRecent = 15 * time.Minute
 // watchAlerts feeds every live snapshot into the alert engine. Pool usage comes from a
 // slower loop (once a minute) and metric anomalies from one every 5 minutes, so neither
 // ever delays the 1 s sampler.
-func watchAlerts(ctx context.Context, log *slog.Logger, hub *live.Hub, eng *alerts.Engine, client *virt.Client, ins *insights.Engine, cephStore *ceph.Store, phys *physnet.Store, other *hypervisors.Manager) {
+func watchAlerts(ctx context.Context, log *slog.Logger, hub *live.Hub, eng *alerts.Engine, client *virt.Client, ins *insights.Engine, cephStore *ceph.Store, phys *physnet.Store, other *hypervisors.Manager, servers *admin.Watcher) {
 	var mu sync.Mutex
 	var pools []alerts.Pool
 	var bgpDown map[string]string
@@ -144,6 +145,7 @@ func watchAlerts(ctx context.Context, log *slog.Logger, hub *live.Hub, eng *aler
 		if other != nil {
 			api.PlatformsForAlerts(other, &o)
 		}
+		api.ServersForAlerts(servers, &o)
 		eng.Observe(o)
 	})
 }

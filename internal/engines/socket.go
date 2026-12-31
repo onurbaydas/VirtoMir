@@ -23,6 +23,7 @@ import (
 // socketEngine speaks the Docker Engine API over a UNIX socket (Docker, and Podman's
 // compatible service). Paths carry no version: the engine answers with its newest.
 type socketEngine struct {
+	m         *Manager
 	id, name  string
 	socket    string
 	installed func() bool
@@ -37,14 +38,13 @@ type cpuSample struct {
 	total uint64
 }
 
-func newSocketEngine(id, name, socket string, installed func() bool) *socketEngine {
-	return &socketEngine{id: id, name: name, socket: socket, installed: installed, prev: map[string]cpuSample{},
+func newSocketEngine(m *Manager, id, name, socket string, installed func() bool) *socketEngine {
+	return &socketEngine{m: m, id: id, name: name, socket: socket, installed: installed, prev: map[string]cpuSample{},
 		http: &http.Client{Transport: &http.Transport{
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-				var d net.Dialer
-				return d.DialContext(ctx, "unix", socket)
+				return m.dial(ctx, socket)
 			},
-			MaxIdleConns: 8, IdleConnTimeout: 30 * time.Second,
+			DisableKeepAlives: m != nil && m.OneCall, MaxIdleConns: 8, IdleConnTimeout: 30 * time.Second,
 		}}}
 }
 
@@ -334,6 +334,9 @@ func (e *socketEngine) Shell(ctx context.Context, id string) (Terminal, error) {
 	if err := checkID(id); err != nil {
 		return nil, err
 	}
+	if e.m != nil && e.m.OneCall { // no connection to turn into a terminal: the engine's own command line has one
+		return e.m.term(ctx, append([]string{e.id, "exec", "--interactive", "--tty", "--env=TERM=xterm-256color", id}, shellCmd...))
+	}
 	var ex struct {
 		ID string `json:"Id"`
 	}
@@ -343,8 +346,7 @@ func (e *socketEngine) Shell(ctx context.Context, id string) (Terminal, error) {
 		return nil, err
 	}
 	// The start call turns its connection into the terminal, so it gets one of its own.
-	var d net.Dialer
-	conn, err := d.DialContext(ctx, "unix", e.socket)
+	conn, err := e.m.dial(ctx, e.socket)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s is not running", ErrBusy, e.name)
 	}

@@ -150,7 +150,10 @@ func requiredRole(method, path string) auth.Role {
 		return auth.Viewer // everyone manages their own tokens and second factor (handlers check ownership)
 	case path == "/api/v1/activity/verify", path == "/api/v1/compliance/checks/run":
 		return auth.Operator
-	case strings.HasPrefix(path, "/api/v1/activity"), path == "/api/v1/signin-config", path == "/api/v1/quotas", path == "/api/v1/s3/endpoint",
+	case path == "/api/v1/servers" && (method == http.MethodGet || method == http.MethodHead):
+		return auth.Viewer // who is no admin sees only what a grant names
+	case path == "/api/v1/servers", strings.HasPrefix(path, "/api/v1/servers/"), // root on the servers
+		strings.HasPrefix(path, "/api/v1/activity"), path == "/api/v1/signin-config", path == "/api/v1/quotas", path == "/api/v1/s3/endpoint",
 		strings.HasPrefix(path, "/api/v1/permissions"), // who may do what
 		path == "/api/v1/host/snmp",                    // the community
 		path == "/api/v1/heartbeat",                    // the address is the check's key
@@ -358,6 +361,14 @@ func (s *Server) guard(next http.Handler) http.Handler {
 			Status: rec.status, Error: rec.errorMessage(), Detail: detail,
 		})
 	})
+}
+
+// noteMore adds to what is noted already.
+func noteMore(r *http.Request, detail string) {
+	if d, ok := r.Context().Value(detailKey).(*string); ok && *d != "" {
+		detail = *d + ": " + detail
+	}
+	noteDetail(r, detail)
 }
 
 // noteDetail adds to this request's activity entry what its path does not say.

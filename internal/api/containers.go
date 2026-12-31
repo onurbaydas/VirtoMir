@@ -51,7 +51,11 @@ func (s *Server) containerRoutes(mux *routeMux) {
 const engineTimeout = 60 * time.Second
 
 func (s *Server) engineOf(w http.ResponseWriter, r *http.Request) (engines.Engine, bool) {
-	e, err := s.engines.Engine(r.PathValue("engine"))
+	m, ok := s.enginesFor(w, r)
+	if !ok {
+		return nil, false
+	}
+	e, err := m.Engine(r.PathValue("engine"))
 	if err != nil {
 		s.writeError(w, err)
 		return nil, false
@@ -60,17 +64,25 @@ func (s *Server) engineOf(w http.ResponseWriter, r *http.Request) (engines.Engin
 }
 
 func (s *Server) listEngines(w http.ResponseWriter, r *http.Request) {
-	s.writeJSON(w, http.StatusOK, map[string]any{"engines": s.engines.Infos(r.Context())})
+	m, ok := s.enginesFor(w, r)
+	if !ok {
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]any{"engines": m.Infos(r.Context())})
 }
 
 func (s *Server) startEngine(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), engineTimeout)
 	defer cancel()
-	if err := s.engines.Start(ctx, r.PathValue("engine")); err != nil {
+	m, ok := s.enginesFor(w, r)
+	if !ok {
+		return
+	}
+	if err := m.Start(ctx, r.PathValue("engine")); err != nil {
 		s.writeError(w, err)
 		return
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"engines": s.engines.Infos(ctx)})
+	s.writeJSON(w, http.StatusOK, map[string]any{"engines": m.Infos(ctx)})
 }
 
 func (s *Server) pruneEngine(w http.ResponseWriter, r *http.Request) {
@@ -102,7 +114,11 @@ func (s *Server) pruneEngine(w http.ResponseWriter, r *http.Request) {
 
 // writeCollected answers a list over all engines; errors names the engines that failed.
 func writeCollected[T any](s *Server, w http.ResponseWriter, r *http.Request, key string, ask func(context.Context, engines.Engine) ([]T, error)) {
-	all, errs := engines.Collect(r.Context(), s.engines, ask)
+	m, ok := s.enginesFor(w, r)
+	if !ok {
+		return
+	}
+	all, errs := engines.Collect(r.Context(), m, ask)
 	s.writeJSON(w, http.StatusOK, map[string]any{key: all, "errors": errs})
 }
 
@@ -199,6 +215,14 @@ func (s *Server) removeContainerNetwork(w http.ResponseWriter, r *http.Request) 
 	s.engineChange(w, r, func(ctx context.Context, e engines.Engine) error { return e.RemoveNetwork(ctx, r.PathValue("name")) })
 }
 
+// sizeFor is hostSize for the server the request is about; another one's engine judges itself.
+func (s *Server) sizeFor(r *http.Request) (memoryMiB int64, cpus int) {
+	if id := r.URL.Query().Get("server"); id != "" && id != "host" {
+		return 0, 0
+	}
+	return s.hostSize()
+}
+
 // hostSize is what limits are checked against; zeros when libvirt does not say.
 func (s *Server) hostSize() (memoryMiB int64, cpus int) {
 	if h, err := s.backend.HostInfo(); err == nil {
@@ -218,7 +242,7 @@ func (s *Server) createAppContainer(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &spec) {
 		return
 	}
-	mem, cpus := s.hostSize()
+	mem, cpus := s.sizeFor(r)
 	if err := spec.Check(mem, cpus); err != nil {
 		s.writeError(w, err)
 		return
@@ -313,7 +337,7 @@ func (s *Server) saveContainerSettings(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &set) {
 		return
 	}
-	mem, cpus := s.hostSize()
+	mem, cpus := s.sizeFor(r)
 	if err := set.Check(mem, cpus); err != nil {
 		s.writeError(w, err)
 		return
@@ -334,7 +358,7 @@ func (s *Server) containerLogs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	o := engines.LogOptions{Tail: 500, Follow: q.Get("follow") == "true", Timestamps: q.Get("timestamps") == "true"}
+	o := engines.LogOptions{Tail: 500, Follow: q.Get("follow") == "true" && s.canFollow(r), Timestamps: q.Get("timestamps") == "true"}
 	if n, err := strconv.Atoi(q.Get("tail")); err == nil && n > 0 {
 		o.Tail = min(n, 10000)
 	}

@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
-	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,6 +20,7 @@ import (
 // itself does not: names, ports, networks, volumes and logs. Container IDs are
 // "<namespace>:<id>". Without nerdctl the containers are only listed, through ctr.
 type nerdctl struct {
+	m      *Manager
 	run    Runner
 	has    func(string) bool
 	socket string
@@ -353,10 +353,7 @@ func (n *nerdctl) Logs(ctx context.Context, id string, o LogOptions, w io.Writer
 	if o.Timestamps {
 		a = append(a, "--timestamps")
 	}
-	cmd := exec.CommandContext(ctx, "nerdctl", n.args(space, append(a, bare)...)...)
-	cmd.WaitDelay = 2 * time.Second
-	cmd.Stdout, cmd.Stderr = w, w
-	if err := cmd.Run(); err != nil && ctx.Err() == nil {
+	if err := n.m.stream(ctx, append([]string{"nerdctl"}, n.args(space, append(a, bare)...)...), w); err != nil && ctx.Err() == nil {
 		return cliError(err)
 	}
 	return nil
@@ -372,7 +369,7 @@ func (n *nerdctl) Shell(ctx context.Context, id string) (Terminal, error) {
 	}
 	space, bare, _ := splitID(d.ID)
 	a := append([]string{"exec", "--interactive", "--tty", "--env=TERM=xterm-256color", bare}, shellCmd...)
-	return startPTY(exec.CommandContext(ctx, "nerdctl", n.args(space, a...)...))
+	return n.m.term(ctx, append([]string{"nerdctl"}, n.args(space, a...)...))
 }
 
 // jsonLines decodes one JSON object per line.

@@ -88,7 +88,7 @@ func imageServer(t *testing.T, b Backend) *Server {
 
 var (
 	operator = auth.Identity{Name: "ayse", Role: auth.Operator}
-	admin    = auth.Identity{Name: "onur", Role: auth.Admin}
+	anAdmin  = auth.Identity{Name: "onur", Role: auth.Admin}
 )
 
 func TestConfineImage(t *testing.T) {
@@ -118,9 +118,9 @@ func TestConfineImage(t *testing.T) {
 		{"stopped pool", operator, "", h.stoppedISO, "", false},
 		{"project pool", operator, "acme", h.iso, h.iso, true},
 		{"pool outside the project", operator, "acme", h.otherISO, "", false},
-		{"project admin is still confined", auth.Identity{Name: "ayse", Role: auth.Viewer}, "acme", h.secret, "", false},
-		{"admin names any path", admin, "", h.secret, h.secret, true},
-		{"admin names a device", admin, "acme", "/dev/sdb", "/dev/sdb", true},
+		{"project anAdmin is still confined", auth.Identity{Name: "ayse", Role: auth.Viewer}, "acme", h.secret, "", false},
+		{"admin names any path", anAdmin, "", h.secret, h.secret, true},
+		{"admin names a device", anAdmin, "acme", "/dev/sdb", "/dev/sdb", true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -189,8 +189,8 @@ func TestChangeMediaConfinesSource(t *testing.T) {
 	if rec.Code != http.StatusNoContent || h.b.lastMedia != "" {
 		t.Fatalf("eject: %d %s, source %q", rec.Code, rec.Body, h.b.lastMedia)
 	}
-	// An admin may still name any file.
-	rec = callAs(admin, s.changeMedia, "PUT", "/api/v1/domains/u1/media", "u1", `{"target":"sda","source":"`+h.secret+`"}`)
+	// An anAdmin may still name any file.
+	rec = callAs(anAdmin, s.changeMedia, "PUT", "/api/v1/domains/u1/media", "u1", `{"target":"sda","source":"`+h.secret+`"}`)
 	if rec.Code != http.StatusNoContent || h.b.lastMedia != h.secret {
 		t.Fatalf("admin: %d %s, source %q", rec.Code, rec.Body, h.b.lastMedia)
 	}
@@ -200,7 +200,7 @@ func TestAttachDiskConfinesPath(t *testing.T) {
 	h := newImageHost(t)
 	s := imageServer(t, h.b)
 
-	// A project admin is an admin on the project's machines only (effectiveRole), not on the host.
+	// A project anAdmin is an anAdmin on the project's machines only (effectiveRole), not on the host.
 	rec := callAs(operator, s.attachDisk, "POST", "/api/v1/domains/u-acme/disks", "u-acme", `{"device":"disk","path":"`+h.secret+`"}`)
 	if rec.Code != http.StatusUnprocessableEntity || len(h.b.calls) != 0 {
 		t.Fatalf("host file: %d %s, calls %v", rec.Code, rec.Body, h.b.calls)
@@ -232,7 +232,7 @@ func TestCreateDomainConfinesFiles(t *testing.T) {
 		t.Fatalf("pool outside the project: %d %s", rec.Code, rec.Body)
 	}
 	body = `{"name":"x","vcpus":1,"memoryMiB":512,"iso":"` + h.inner + `"}`
-	if rec := callAs(admin, s.createDomain, "POST", "/api/v1/domains?wait=true", "", body); rec.Code >= 300 || h.b.lastCreate.ISO != h.inner {
+	if rec := callAs(anAdmin, s.createDomain, "POST", "/api/v1/domains?wait=true", "", body); rec.Code >= 300 || h.b.lastCreate.ISO != h.inner {
 		t.Fatalf("admin: %d %s, iso %q", rec.Code, rec.Body, h.b.lastCreate.ISO)
 	}
 }

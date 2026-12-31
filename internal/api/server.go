@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/onurbaydas/virtomir/internal/activity"
+	"github.com/onurbaydas/virtomir/internal/admin"
 	"github.com/onurbaydas/virtomir/internal/alerts"
 	"github.com/onurbaydas/virtomir/internal/auth"
 	"github.com/onurbaydas/virtomir/internal/baremetal"
@@ -265,6 +266,12 @@ type Options struct {
 	BMRunner  baremetal.Runner
 	// Engines nil: the container engines of this host (ADR-0083).
 	Engines *engines.Manager
+	// Servers are the ones reached over SSH for their administration (ADR-0087); nil: none kept.
+	Servers *admin.Registry
+	// ServerAdminOff refuses managing the operating systems of servers (-server-admin=false).
+	ServerAdminOff bool
+	// ServerWatch looks at the servers that are watched for the alerts.
+	ServerWatch *admin.Watcher
 	// Hypervisors nil: those of this host, with settings that are not kept (ADR-0084).
 	Hypervisors *hypervisors.Manager
 	// GuestExecOff refuses running programs and copying files in machines (-guest-exec=false).
@@ -376,6 +383,8 @@ type Server struct {
 	lcmRun          lcmState
 	upgrader        SystemUpgrader
 	engines         *engines.Manager
+	servers         *serverSet
+	watcher         *admin.Watcher
 	hypervisors     *hypervisors.Manager
 	ready           readyCache
 	heartbeat       heartbeatState
@@ -443,6 +452,8 @@ func NewServer(o Options) *Server {
 		storageEff: o.StorageEff, effRunner: o.EffRunner,
 		physnet: o.Physnet, physRunner: o.PhysRunner, sriov: o.SRIOV, k8s: o.K8s,
 		baremetal: o.Baremetal, bmRunner: o.BMRunner, fencer: ha.NewFencer(), engines: o.Engines, hypervisors: o.Hypervisors}
+	s.watcher = o.ServerWatch
+	s.servers = newServerSet(o.Servers, o.ServerAdminOff)
 	if s.engines == nil {
 		s.engines = engines.Host()
 	}
@@ -562,6 +573,7 @@ func (s *Server) Handler() http.Handler {
 	s.baremetalRoutes(mux)
 	s.systemRoutes(mux)
 	s.containerRoutes(mux)
+	s.serverRoutes(mux)
 	s.hypervisorRoutes(mux)
 
 	s.inner = mux
@@ -776,17 +788,17 @@ func (s *Server) writeError(w http.ResponseWriter, err error) {
 	case errors.As(err, &httpErr):
 		status = httpErr.status
 	case errors.Is(err, virt.ErrNotFound), errors.Is(err, zfsrep.ErrNotFound), errors.Is(err, drs.ErrNotFound), errors.Is(err, placement.ErrNotFound), errors.Is(err, dr.ErrNotFound), errors.Is(err, gpool.ErrNotFound), errors.Is(err, sdn.ErrNotFound), errors.Is(err, sharedstore.ErrNotFound),
-		errors.Is(err, ceph.ErrNotFound), errors.Is(err, storageeff.ErrNotFound), errors.Is(err, dsbrowse.ErrNotFound), errors.Is(err, physnet.ErrNotFound), errors.Is(err, k8s.ErrNotFound), errors.Is(err, baremetal.ErrNotFound), errors.Is(err, engines.ErrNotFound):
+		errors.Is(err, ceph.ErrNotFound), errors.Is(err, storageeff.ErrNotFound), errors.Is(err, dsbrowse.ErrNotFound), errors.Is(err, physnet.ErrNotFound), errors.Is(err, k8s.ErrNotFound), errors.Is(err, baremetal.ErrNotFound), errors.Is(err, engines.ErrNotFound), errors.Is(err, admin.ErrNotFound):
 		status = http.StatusNotFound
 	case errors.As(err, &invErr), errors.Is(err, zfsrep.ErrInvalid), errors.Is(err, drs.ErrInvalid), errors.Is(err, placement.ErrInvalid), errors.Is(err, dr.ErrInvalid), errors.Is(err, gpool.ErrInvalid), errors.Is(err, sdn.ErrInvalid), errors.Is(err, sharedstore.ErrInvalid),
 		errors.Is(err, ceph.ErrInvalid), errors.Is(err, ceph.ErrDiskNotEmpty), errors.Is(err, storageeff.ErrInvalid), errors.Is(err, carve.ErrInvalid), errors.Is(err, storconn.ErrInvalid), errors.Is(err, dsbrowse.ErrInvalid),
-		errors.Is(err, physnet.ErrInvalid), errors.Is(err, k8s.ErrInvalid), errors.Is(err, baremetal.ErrInvalid), errors.Is(err, hostsetup.ErrInvalid), errors.Is(err, hostsetup.ErrPassword), errors.Is(err, engines.ErrInvalid):
+		errors.Is(err, physnet.ErrInvalid), errors.Is(err, k8s.ErrInvalid), errors.Is(err, baremetal.ErrInvalid), errors.Is(err, hostsetup.ErrInvalid), errors.Is(err, hostsetup.ErrPassword), errors.Is(err, engines.ErrInvalid), errors.Is(err, admin.ErrInvalid):
 		status = http.StatusUnprocessableEntity
 	case errors.As(err, &opErr), errors.As(err, &busyErr), errors.Is(err, zfsrep.ErrBusy), errors.Is(err, dr.ErrBusy), errors.Is(err, dr.ErrConflict), errors.Is(err, gpool.ErrExists), errors.Is(err, gpool.ErrBusy), errors.Is(err, sdn.ErrExists), errors.Is(err, sharedstore.ErrExists), errors.Is(err, sdn.ErrBusy),
 		errors.Is(err, ceph.ErrExists), errors.Is(err, ceph.ErrBusy), errors.Is(err, dsbrowse.ErrInUse),
 		errors.Is(err, physnet.ErrExists), errors.Is(err, physnet.ErrBusy), errors.Is(err, physnet.ErrConflict),
 		errors.Is(err, k8s.ErrExists), errors.Is(err, k8s.ErrBusy), errors.Is(err, baremetal.ErrExists), errors.Is(err, baremetal.ErrBusy),
-		errors.Is(err, hostsetup.ErrUnsupported), errors.Is(err, storageeff.ErrUnsupported), errors.Is(err, engines.ErrBusy):
+		errors.Is(err, hostsetup.ErrUnsupported), errors.Is(err, storageeff.ErrUnsupported), errors.Is(err, engines.ErrBusy), errors.Is(err, admin.ErrRefused), errors.Is(err, admin.ErrChanged):
 		status = http.StatusConflict
 	case errors.Is(err, dsbrowse.ErrNoSpace):
 		status = http.StatusInsufficientStorage

@@ -49,9 +49,16 @@ const (
 	BackupFailed Kind = "backup.failed"
 	// HypervisorDown: a host of another platform that was added does not answer (ADR-0086).
 	HypervisorDown Kind = "hypervisor.down"
+	// Of the servers whose operating system VirtoMir watches (ADR-0087).
+	ServerDown    Kind = "server.down"    // it does not answer
+	ServerService Kind = "server.service" // a service failed
+	ServerDisk    Kind = "server.disk"    // a file system above Threshold %
+	ServerCert    Kind = "server.cert"    // a certificate expires in less than Threshold days
+	ServerUpdates Kind = "server.updates" // security updates wait
 )
 
-var kinds = []Kind{HostCPU, HostMem, VMCPU, VMCrashed, VMDown, PoolFree, LibvirtDown, VMAnomaly, CephHealth, BGPSession, BackupFailed, HypervisorDown}
+var kinds = []Kind{HostCPU, HostMem, VMCPU, VMCrashed, VMDown, PoolFree, LibvirtDown, VMAnomaly, CephHealth, BGPSession, BackupFailed, HypervisorDown,
+	ServerDown, ServerService, ServerDisk, ServerCert, ServerUpdates}
 
 // eventKind: alerts of these kinds are raised and resolved by events, not by Observe.
 func eventKind(k Kind) bool { return k == BackupFailed }
@@ -108,6 +115,11 @@ func DefaultRules() []Rule {
 		{ID: "bgp-session", Kind: BGPSession, Enabled: true, ForSec: 120, Severity: Critical},
 		{ID: "backup-failed", Kind: BackupFailed, Enabled: true, Severity: Warning},
 		{ID: "hypervisor-down", Kind: HypervisorDown, Enabled: true, ForSec: 120, Severity: Critical},
+		{ID: "server-down", Kind: ServerDown, Enabled: true, ForSec: 240, Severity: Critical},
+		{ID: "server-service", Kind: ServerService, Enabled: true, Severity: Warning},
+		{ID: "server-disk", Kind: ServerDisk, Enabled: true, Threshold: 90, Severity: Warning},
+		{ID: "server-cert", Kind: ServerCert, Enabled: true, Threshold: 14, Severity: Warning},
+		{ID: "server-updates", Kind: ServerUpdates, Enabled: true, Severity: Warning},
 	}
 }
 
@@ -122,7 +134,7 @@ func (r Rule) validate() error {
 		return fmt.Errorf("duration must be between 0 and 7 days")
 	}
 	switch r.Kind {
-	case HostCPU, HostMem, VMCPU, PoolFree:
+	case HostCPU, HostMem, VMCPU, PoolFree, ServerDisk, ServerCert:
 		if r.Threshold <= 0 || r.Threshold > 100 {
 			return fmt.Errorf("threshold must be between 0 and 100 %%")
 		}
@@ -148,6 +160,18 @@ type Observation struct {
 	Hosts      []Host
 	OtherPools []Pool
 	HostsDown  map[string]string
+	// Servers are the watched ones; nil: nobody has looked yet.
+	Servers []Server
+}
+
+// Server is a watched server as the last look found it.
+type Server struct {
+	ID, Name string
+	Down     string // why it does not answer
+	Failed   []string
+	Disks    map[string]float64 // file system → % used
+	Certs    map[string]int     // certificate → days left
+	Security int                // security updates that wait
 }
 
 // Host is a host of another platform.
@@ -482,7 +506,7 @@ func (e *Engine) Observe(o Observation) {
 	}
 	for k, id := range e.active {
 		// Without libvirt, machines and pools are unknown: keep their alerts as they are.
-		if firingNow[k] || eventKind(e.kindOf(k.rule)) || (!o.Connected && e.kindOf(k.rule) != LibvirtDown) {
+		if firingNow[k] || eventKind(e.kindOf(k.rule)) || o.Servers == nil && strings.HasPrefix(string(e.kindOf(k.rule)), "server.") || (!o.Connected && e.kindOf(k.rule) != LibvirtDown) {
 			continue
 		}
 		{
@@ -660,6 +684,44 @@ func evaluate(r Rule, o Observation) []condition {
 	case HypervisorDown:
 		for _, n := range slices.Sorted(maps.Keys(o.HostsDown)) {
 			out = append(out, condition{key: key(n), subject: n, subjectID: n, message: n + " does not answer: " + o.HostsDown[n]})
+		}
+	case ServerDown, ServerService, ServerDisk, ServerCert, ServerUpdates:
+		for _, s := range o.Servers {
+			if r.Target != "" && r.Target != s.ID {
+				continue
+			}
+			add := func(what, message string, value float64) {
+				out = append(out, condition{key: key(s.ID + "/" + what), subject: s.Name, subjectID: s.ID, message: message, value: value})
+			}
+			switch r.Kind {
+			case ServerDown:
+				if s.Down != "" {
+					add("", s.Name+" does not answer: "+s.Down, 0)
+				}
+			case ServerService:
+				for _, u := range s.Failed {
+					add(u, u+" failed on "+s.Name, 0)
+				}
+			case ServerDisk:
+				for _, d := range slices.Sorted(maps.Keys(s.Disks)) {
+					if s.Disks[d] > r.Threshold {
+						add(d, fmt.Sprintf("%s on %s is %.0f %% full (threshold %.0f %%)", d, s.Name, s.Disks[d], r.Threshold), s.Disks[d])
+					}
+				}
+			case ServerCert:
+				for _, c := range slices.Sorted(maps.Keys(s.Certs)) {
+					switch days := s.Certs[c]; {
+					case days < 0:
+						add(c, fmt.Sprintf("The certificate %s on %s has expired", c, s.Name), float64(days))
+					case float64(days) < r.Threshold:
+						add(c, fmt.Sprintf("The certificate %s on %s expires in %d days", c, s.Name, days), float64(days))
+					}
+				}
+			case ServerUpdates:
+				if s.Security > 0 {
+					add("", fmt.Sprintf("%d security updates wait on %s", s.Security, s.Name), float64(s.Security))
+				}
+			}
 		}
 	case BGPSession:
 		for _, a := range slices.Sorted(maps.Keys(o.BGPDown)) {

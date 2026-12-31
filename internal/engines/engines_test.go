@@ -47,7 +47,7 @@ func fakeDocker(t *testing.T, id string, routes map[string]string) (*socketEngin
 	})}
 	go func() { _ = srv.Serve(l) }()
 	t.Cleanup(func() { srv.Close() })
-	return newSocketEngine(id, id, sock, func() bool { return true }), calls
+	return newSocketEngine(nil, id, id, sock, func() bool { return true }), calls
 }
 
 const inspectWeb = `{"Id":"abc","Name":"/web","Created":"2026-12-01T10:00:00.5Z","Path":"nginx","Args":["-g","daemon off;"],
@@ -152,7 +152,7 @@ func TestInfoTellsPodmanOnDockersSocket(t *testing.T) {
 	if i := p.Info(t.Context()); i.State != "running" || i.Version != "5.4.0" {
 		t.Errorf("podman: %+v", i)
 	}
-	off := newSocketEngine(Docker, "Docker", filepath.Join(t.TempDir(), "none"), func() bool { return true })
+	off := newSocketEngine(nil, Docker, "Docker", filepath.Join(t.TempDir(), "none"), func() bool { return true })
 	if i := off.Info(t.Context()); i.State != "stopped" {
 		t.Errorf("off: %+v", i)
 	}
@@ -192,7 +192,7 @@ func TestPullProgress(t *testing.T) {
 }
 
 func TestStatsMeasuresBetweenCalls(t *testing.T) {
-	e := newSocketEngine(Docker, "Docker", "", nil)
+	e := newSocketEngine(nil, Docker, "Docker", "", nil)
 	at := time.Unix(1000, 0)
 	raw := func(sec int, cpu uint64) (r rawStats) {
 		r.Read = at.Add(time.Duration(sec) * time.Second)

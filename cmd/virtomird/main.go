@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/onurbaydas/virtomir/internal/activity"
+	"github.com/onurbaydas/virtomir/internal/admin"
 	"github.com/onurbaydas/virtomir/internal/alerts"
 	"github.com/onurbaydas/virtomir/internal/api"
 	"github.com/onurbaydas/virtomir/internal/atomicfile"
@@ -92,6 +93,7 @@ type config struct {
 	updateRepo               string
 	drExperimental           bool
 	guestExec                bool
+	serverAdmin              bool
 	imageCatalog             string
 	ovnNorthbound            string
 	otelEndpoint             string
@@ -119,6 +121,7 @@ func main() {
 	flag.StringVar(&c.updateRepo, "update-repo", "onurbaydas/VirtoMir", `GitHub repository whose releases the Updates card offers ("" turns the check off); a private one needs VIRTOMIR_GITHUB_TOKEN`)
 	flag.StringVar(&c.imageCatalog, "image-catalog", "", "`file` or https:// address with your own entries for the image catalogue (docs/image-catalog.md), e.g. a local mirror")
 	flag.BoolVar(&c.guestExec, "guest-exec", true, "let administrators run programs and copy files in machines through the guest agent (Kubernetes clusters need it); -guest-exec=false refuses both")
+	flag.BoolVar(&c.serverAdmin, "server-admin", true, "let administrators manage the operating system of this host, of machines and of servers over SSH; -server-admin=false refuses it all")
 	flag.BoolVar(&c.drExperimental, "dr-experimental", false, "turn on disaster recovery (protection groups, recovery plans, failover); not tested on real hosts yet")
 	flag.StringVar(&c.ovnNorthbound, "ovn-nb", "", `OVN northbound database for the SDN, e.g. "tcp:10.0.0.11:6641" (default: the local one); the SDN is experimental`)
 	flag.StringVar(&c.otelEndpoint, "otel-endpoint", "", `push metrics, the activity log, alerts and traces to this OpenTelemetry collector over OTLP/HTTP, e.g. "http://collector:4318"; headers such as a token come from OTEL_EXPORTER_OTLP_HEADERS`)
@@ -260,7 +263,8 @@ func run(c config, log *slog.Logger) error {
 	} else {
 		safeGo(ctx, log, "hypervisors", hvs.Run)
 	}
-	watchAlerts(ctx, log, hub, alertEngine, client, insightsEngine, cephStore, physStore, hvs)
+	serverWatch := &admin.Watcher{}
+	watchAlerts(ctx, log, hub, alertEngine, client, insightsEngine, cephStore, physStore, hvs, serverWatch)
 
 	jobManager := jobs.New(ctx)
 	jobManager.Log = log
@@ -524,7 +528,11 @@ func run(c config, log *slog.Logger) error {
 	} else {
 		opts.K8s = st
 	}
-	opts.GuestExecOff = !c.guestExec
+	opts.GuestExecOff, opts.ServerAdminOff = !c.guestExec, !c.serverAdmin
+	serverList, err := admin.OpenRegistry(filepath.Join(c.stateDir, "servers.json"))
+	logStoreErr(log, "servers", err)
+	opts.Servers = serverList
+	opts.ServerWatch = serverWatch
 	logStoreErr(log, "thin pools", virt.OpenThinPools(filepath.Join(c.stateDir, "thin-pools.json")))
 	remoteStore, err := remotes.Open(filepath.Join(c.stateDir, "remotes.json"))
 	logStoreErr(log, "other installations", err)
@@ -550,6 +558,7 @@ func run(c config, log *slog.Logger) error {
 	safeGo(ctx, log, "DRS", apiServer.RunDRS)
 	safeGo(ctx, log, "heartbeat", apiServer.RunHeartbeat)
 	safeGo(ctx, log, "snmp", apiServer.RunSNMP)
+	safeGo(ctx, log, "watched servers", apiServer.WatchServers)
 	safeGo(ctx, log, "DR RPO", apiServer.RunDRRPO)
 	apiServer.RunLCM(ctx)
 	apiServer.RunK8s(ctx)

@@ -6,7 +6,7 @@ import (
 )
 
 func TestGuestExecCmd(t *testing.T) {
-	cmd, err := guestExecCmd([]string{"/bin/sh", "-c", "echo hi"})
+	cmd, err := guestExecCmd([]string{"/bin/sh", "-c", "echo hi"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func TestGuestExecCmd(t *testing.T) {
 	if got.Execute != "guest-exec" || got.Arguments.Path != "/bin/sh" || len(got.Arguments.Arg) != 2 || !got.Arguments.Capture {
 		t.Errorf("command %s", cmd)
 	}
-	if _, err := guestExecCmd(nil); err == nil {
+	if _, err := guestExecCmd(nil, nil); err == nil {
 		t.Error("empty argv accepted")
 	}
 }

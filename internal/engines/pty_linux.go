@@ -11,8 +11,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// startPTY runs cmd on a new pseudo terminal; closing it ends the command.
-func startPTY(cmd *exec.Cmd) (Terminal, error) {
+// StartPTY runs cmd on a new pseudo terminal; closing it ends the command.
+func StartPTY(cmd *exec.Cmd) (Terminal, error) {
 	ptmx, err := os.OpenFile("/dev/ptmx", os.O_RDWR|syscall.O_NOCTTY, 0)
 	if err != nil {
 		return nil, fmt.Errorf("open a terminal: %w", err)

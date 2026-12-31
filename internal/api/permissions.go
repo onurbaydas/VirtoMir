@@ -60,6 +60,8 @@ func need(method, path string) (o perm.Object, relation string, ok bool) {
 		return pick(perm.Machine, parts[1], parts[2:], machineNeeds)
 	case len(parts) >= 4 && parts[0] == "hypervisors" && parts[2] == "machines" && parts[1] != "" && parts[3] != "":
 		return pick(perm.Machine, hypervisors.Key(parts[1], parts[3]), parts[4:], hypervisorNeeds)
+	case len(parts) >= 3 && parts[0] == "servers" && parts[1] != "host": // each host calls itself "host"
+		return pick(perm.Server, parts[1], parts[2:], serverNeeds)
 	case len(parts) >= 3 && parts[0] == "storage" && parts[1] == "pools":
 		return pick(perm.Pool, parts[2], parts[3:], poolNeeds)
 	case len(parts) >= 2 && parts[0] == "networks" && parts[1] != "wifi":
@@ -95,6 +97,14 @@ var (
 	poolNeeds = map[string]string{
 		"POST volumes": perm.Edit, "POST volumes/*/resize": perm.Edit, "POST upload": perm.Edit,
 		"DELETE volumes/*": perm.Delete,
+	}
+	// Command lines, settings of units and logs can hold passwords: they take more than seeing.
+	// Everything that is as good as root (files, users, a shell, new packages) stays with admins.
+	serverNeeds = map[string]string{
+		"GET system": perm.View, "GET units": perm.View, "GET packages": perm.View, "GET packages/updates": perm.View, "GET trial": perm.View,
+		"GET units/*": perm.Operate, "GET processes": perm.Operate, "GET journal": perm.Operate,
+		"POST units/*/actions/start": perm.Operate, "POST units/*/actions/stop": perm.Operate, "POST units/*/actions/restart": perm.Operate, "POST units/*/actions/reload": perm.Operate,
+		"POST packages/upgrade": perm.Operate, "POST packages/security": perm.Operate,
 	}
 	networkNeeds = map[string]string{
 		"POST actions/*": perm.Operate, "PUT autostart": perm.Edit,
@@ -139,7 +149,7 @@ func filteredList(method, path string) bool {
 	}
 	switch path {
 	case "/api/v1/domains", "/api/v1/stream", "/api/v1/summary", "/api/v1/storage/pools", "/api/v1/networks", "/api/v1/account/access",
-		"/api/v1/hypervisors", "/api/v1/hypervisors/machines":
+		"/api/v1/hypervisors", "/api/v1/hypervisors/machines", "/api/v1/servers":
 		return true
 	}
 	job, ok := strings.CutPrefix(path, "/api/v1/jobs/") // its ID is a secret of who started it
@@ -246,6 +256,15 @@ func (s *Server) sees(id auth.Identity, kind, name string) bool {
 		slices.Contains(s.relations(id, perm.Object{Kind: perm.Cluster}), perm.Backup) // it has to say where a restore goes
 	return seesAll(id) || may &&
 		(id.Scope == nil || s.sees(id.Owner(), kind, name))
+}
+
+// seesServer: everything for an admin, for others what a grant or their token's scope names.
+func (s *Server) seesServer(id auth.Identity, server string) bool {
+	if id.Scope == nil && id.Role >= auth.Admin {
+		return true
+	}
+	return slices.Contains(s.relations(id, perm.Object{Kind: perm.Server, ID: server}), perm.View) &&
+		(id.Scope == nil || s.seesServer(id.Owner(), server))
 }
 
 // snapshotFor is a live snapshot with only the caller's machines, and nothing of the host.

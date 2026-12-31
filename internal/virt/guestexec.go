@@ -16,14 +16,15 @@ type GuestExecResult struct {
 }
 
 // guestExecCmd is the agent's guest-exec request for argv, with its output captured.
-func guestExecCmd(argv []string) (string, error) {
+func guestExecCmd(argv []string, in []byte) (string, error) {
 	if len(argv) == 0 || argv[0] == "" {
 		return "", invalidf("Name the program to run.")
 	}
-	raw, err := json.Marshal(map[string]any{
-		"execute":   "guest-exec",
-		"arguments": map[string]any{"path": argv[0], "arg": argv[1:], "capture-output": true},
-	})
+	args := map[string]any{"path": argv[0], "arg": argv[1:], "capture-output": true}
+	if len(in) > 0 {
+		args["input-data"] = base64.StdEncoding.EncodeToString(in)
+	}
+	raw, err := json.Marshal(map[string]any{"execute": "guest-exec", "arguments": args})
 	return string(raw), err
 }
 
@@ -59,7 +60,20 @@ func parseExecStatus(answer string) (res GuestExecResult, done bool, err error) 
 // GuestExec runs argv inside a running machine through its guest agent and waits for it to
 // end, at most until ctx is done (the command keeps running inside the guest then).
 func (c *Client) GuestExec(ctx context.Context, uuid string, argv []string) (GuestExecResult, error) {
-	cmd, err := guestExecCmd(argv)
+	return c.guestExec(ctx, uuid, argv, nil)
+}
+
+// GuestExecIn is GuestExec for a program that reads in.
+func (c *Client) GuestExecIn(ctx context.Context, uuid string, argv []string, in []byte) (out, errout []byte, code int, err error) {
+	if len(in) > 2<<20 { // libvirt passes at most 4 MiB in one message
+		return nil, nil, 0, invalidf("That is too much for the guest agent at once.")
+	}
+	r, err := c.guestExec(ctx, uuid, argv, in)
+	return []byte(r.Stdout), []byte(r.Stderr), r.ExitCode, err
+}
+
+func (c *Client) guestExec(ctx context.Context, uuid string, argv []string, in []byte) (GuestExecResult, error) {
+	cmd, err := guestExecCmd(argv, in)
 	if err != nil {
 		return GuestExecResult{}, err
 	}
