@@ -1,6 +1,6 @@
 # Maintainer: Onur Baydas <onurbaydas1@gmail.com>
 pkgname=virtomir-bin
-pkgver=1.4.0
+pkgver=1.5.0
 pkgrel=1
 pkgdesc="A Detailed Control Deck for Virtual Environments (KVM / QEMU / libvirt)"
 arch=('x86_64' 'aarch64')
@@ -19,8 +19,8 @@ backup=('etc/pam.d/virtomir')
 
 source_x86_64=("${pkgname}-${pkgver}-x86_64.tar.gz::https://github.com/onurbaydas/VirtoMir/releases/download/v${pkgver}/virtomir_v${pkgver}_linux_amd64.tar.gz")
 source_aarch64=("${pkgname}-${pkgver}-aarch64.tar.gz::https://github.com/onurbaydas/VirtoMir/releases/download/v${pkgver}/virtomir_v${pkgver}_linux_arm64.tar.gz")
-sha256sums_x86_64=('7b8b9d1d3c378ad03b6af2b9ba95b6f467bade39b458f0d98e55c7b0e3bbe08a')
-sha256sums_aarch64=('8d27ad628add53d6a3aa84b15c47b75c48998422e46a38306244eaf26c577eef')
+sha256sums_x86_64=('d0d663c3e9b6554f5d1f6988f29fee3e22db507170c2994da3e64c0c2345efbe')
+sha256sums_aarch64=('cf5d3d4e09d11c9a56c1c275fd0069026711c08af5fcbd72a6edbe2e6702c2f9')
 
 package() {
     local goarch=amd64

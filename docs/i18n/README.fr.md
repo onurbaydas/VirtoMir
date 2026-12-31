@@ -66,7 +66,7 @@ VirtoMir essaie d'être deux choses à la fois :
 
 Un seul binaire avec l'interface web intégrée : pas de distribution dédiée, pas de base de données, pas d'agents dans vos machines. Installez-le sur un hôte qui fait tourner KVM, ouvrez `https://<hôte>:8420/` et connectez-vous avec votre compte Linux.
 
-> **État : 1.4.0.** Testé sur Ubuntu 26.04 et Fedora 44, sur des hôtes seuls et de petits clusters. Il tourne aussi en production sur un serveur physique Ubuntu 22.04 (libvirt 8.0, QEMU 6.2, cartes réseau agrégées) avec quatre machines de production. La haute disponibilité n'a pas encore été essayée sur du vrai matériel BMC, et l'import VMware est expérimental. Depuis la 1.4, il gère aussi les serveurs d'autres plateformes : Proxmox VE, XCP-ng et de simples hôtes KVM ont été essayés sur de vrais serveurs ; VMware, Hyper-V, oVirt, Nutanix et OpenStack sont expérimentaux. Depuis la 1.5, il gère aussi ce qui tourne à l'intérieur des serveurs (bêta) : services, mises à jour, disques, conteneurs et plus, [essayé sur six distributions Linux et Windows](../servers.md). Testez-le avant de lui confier la production, et signalez ce qui casse dans [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
+> **État : 1.5.0.** Testé sur Ubuntu 26.04 et Fedora 44, sur des hôtes seuls et de petits clusters. Il tourne aussi en production sur un serveur physique Ubuntu 22.04 (libvirt 8.0, QEMU 6.2, cartes réseau agrégées) avec quatre machines de production. La haute disponibilité n'a pas encore été essayée sur du vrai matériel BMC, et l'import VMware est expérimental. Depuis la 1.4, il gère aussi les serveurs d'autres plateformes : Proxmox VE, XCP-ng et de simples hôtes KVM ont été essayés sur de vrais serveurs ; VMware, Hyper-V, oVirt, Nutanix et OpenStack sont expérimentaux. Depuis la 1.5, il gère aussi ce qui tourne à l'intérieur des serveurs (bêta) : services, mises à jour, disques, conteneurs et plus, [essayé sur six distributions Linux et Windows](../servers.md). Testez-le avant de lui confier la production, et signalez ce qui casse dans [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
 
 > [!TIP]
 > **Vous aimez la direction ? Laissez une ⭐.** VirtoMir est construit par une seule personne : les étoiles permettent aux autres de le trouver et le font vivre. Pour être prévenu des nouvelles versions : **Watch → Custom → Releases**.
@@ -80,8 +80,8 @@ Un seul binaire avec l'interface web intégrée : pas de distribution dédiée, 
 |---|---|
 | **Juste regarder** | Parcourez la [démo en ligne](https://onurbaydas.github.io/VirtoMir/demo/) : des hôtes fictifs, rien à installer. |
 | **Hôte jetable** | Une commande vous donne une VM de test avec VirtoMir : [Essayer VirtoMir sans toucher à vos serveurs](../try-in-a-vm.md). |
-| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.4.0_amd64.deb` — [dernière version](https://github.com/onurbaydas/VirtoMir/releases/latest) |
-| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.4.0-1.x86_64.rpm` — [dernière version](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.5.0_amd64.deb` — [dernière version](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.5.0-1.x86_64.rpm` — [dernière version](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
 Le paquet installe libvirt et QEMU/KVM s'ils manquent, ouvre le port 8420 et démarre le service. Il ne reste rien à taper.

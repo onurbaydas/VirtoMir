@@ -11,7 +11,7 @@ import importlib.util, pathlib, sys
 sys.dont_write_bytecode = True
 
 # The release workflow bumps this and the install lines below.
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -103,8 +103,8 @@ TEMPLATE = '''<p align="center"><img src="../brand/logo.svg" alt="VirtoMir logo"
 |---|---|
 | **{try_look_t}** | {try_look_d} |
 | **{try_vm_t}** | {try_vm_d} |
-| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.4.0_amd64.deb` — [{latest_release}](https://github.com/onurbaydas/VirtoMir/releases/latest) |
-| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.4.0-1.x86_64.rpm` — [{latest_release}](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.5.0_amd64.deb` — [{latest_release}](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.5.0-1.x86_64.rpm` — [{latest_release}](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
 {try_pkg_note}

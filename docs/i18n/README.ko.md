@@ -66,7 +66,7 @@ VirtoMir는 두 가지를 동시에 해내려고 합니다.
 
 웹 UI가 내장된 단일 바이너리입니다. 전용 배포판도, 데이터베이스도, 가상 머신 안의 에이전트도 필요 없습니다. KVM이 돌아가는 호스트에 설치하고 `https://<호스트>:8420/`을 연 뒤 Linux 계정으로 로그인하면 됩니다.
 
-> **상태: 1.4.0.** Ubuntu 26.04와 Fedora 44에서 단일 호스트와 소규모 클러스터로 테스트했습니다. 또한 물리 서버의 Ubuntu 22.04(libvirt 8.0, QEMU 6.2, 본딩된 NIC)에서 운영 머신 4대를 관리하며 실제 운영 환경에서 쓰이고 있습니다. 고가용성은 아직 실제 BMC 하드웨어에서 시험하지 않았고, VMware 가져오기는 실험적입니다. 1.4부터는 다른 플랫폼의 서버도 관리합니다. Proxmox VE, XCP-ng, 일반 KVM 호스트는 실제 서버에서 시험했고, VMware, Hyper-V, oVirt, Nutanix, OpenStack은 실험적입니다. 1.5부터는 서버 안에서 돌아가는 서비스, 업데이트, 디스크, 컨테이너 등도 관리합니다(베타, [Linux 배포판 6종과 Windows에서 시험함](../servers.md)). 운영 환경에 맡기기 전에 꼭 테스트하고, 문제가 있으면 [#1](https://github.com/onurbaydas/VirtoMir/issues/1)에 알려 주세요.
+> **상태: 1.5.0.** Ubuntu 26.04와 Fedora 44에서 단일 호스트와 소규모 클러스터로 테스트했습니다. 또한 물리 서버의 Ubuntu 22.04(libvirt 8.0, QEMU 6.2, 본딩된 NIC)에서 운영 머신 4대를 관리하며 실제 운영 환경에서 쓰이고 있습니다. 고가용성은 아직 실제 BMC 하드웨어에서 시험하지 않았고, VMware 가져오기는 실험적입니다. 1.4부터는 다른 플랫폼의 서버도 관리합니다. Proxmox VE, XCP-ng, 일반 KVM 호스트는 실제 서버에서 시험했고, VMware, Hyper-V, oVirt, Nutanix, OpenStack은 실험적입니다. 1.5부터는 서버 안에서 돌아가는 서비스, 업데이트, 디스크, 컨테이너 등도 관리합니다(베타, [Linux 배포판 6종과 Windows에서 시험함](../servers.md)). 운영 환경에 맡기기 전에 꼭 테스트하고, 문제가 있으면 [#1](https://github.com/onurbaydas/VirtoMir/issues/1)에 알려 주세요.
 
 > [!TIP]
 > **방향이 마음에 드시나요? ⭐을 눌러 주세요.** VirtoMir는 한 사람이 만듭니다. 스타 덕분에 다른 사람들이 프로젝트를 찾고, 프로젝트가 이어집니다. 새 버전 소식은 **Watch → Custom → Releases**에서 받을 수 있습니다.
@@ -80,8 +80,8 @@ VirtoMir는 두 가지를 동시에 해내려고 합니다.
 |---|---|
 | **구경만** | [온라인 데모](https://onurbaydas.github.io/VirtoMir/demo/)를 눌러 보세요. 가상의 호스트라 설치할 것이 없습니다. |
 | **일회용 호스트** | 명령 하나로 VirtoMir가 들어 있는 테스트 VM을 만듭니다: [서버를 건드리지 않고 VirtoMir 체험하기](../try-in-a-vm.md). |
-| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.4.0_amd64.deb` — [최신 릴리스](https://github.com/onurbaydas/VirtoMir/releases/latest) |
-| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.4.0-1.x86_64.rpm` — [최신 릴리스](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.5.0_amd64.deb` — [최신 릴리스](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.5.0-1.x86_64.rpm` — [최신 릴리스](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
 패키지는 libvirt와 QEMU/KVM이 없으면 설치하고, 8420 포트를 열고, 서비스를 시작합니다. 더 입력할 것은 없습니다.

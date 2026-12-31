@@ -66,7 +66,7 @@ VirtoMir aynı anda iki şey olmaya çalışır:
 
 Web arayüzü içine gömülü tek bir ikili dosyadır: ayrı bir dağıtım, veritabanı ya da makinelerinin içinde ajan yok. KVM çalışan bir hosta kur, `https://<host>:8420/` adresini aç ve Linux hesabınla giriş yap.
 
-> **Durum: 1.4.0.** Ubuntu 26.04 ve Fedora 44 üzerinde, tek host ve küçük cluster'larda test edildi. Ayrıca çıplak donanım üzerinde bir Ubuntu 22.04 sunucusunda (libvirt 8.0, QEMU 6.2, bond'lanmış ağ kartları) dört production makinesiyle canlı ortamda çalışıyor. Yüksek erişilebilirlik henüz gerçek BMC donanımında denenmedi, VMware içe aktarma deneyseldir. 1.4'ten beri diğer platformların sunucularını da yönetiyor: Proxmox VE, XCP-ng ve düz KVM host'ları gerçek sunucularda denendi; VMware, Hyper-V, oVirt, Nutanix ve OpenStack deneyseldir. 1.5'ten beri sunucuların içini de yönetiyor (beta): servisler, güncellemeler, diskler, konteynerler ve daha fazlası, [altı Linux dağıtımında ve Windows'ta denendi](../servers.md). Üretimde güvenmeden önce test et ve neyin bozulduğunu [#1](https://github.com/onurbaydas/VirtoMir/issues/1)'de anlat.
+> **Durum: 1.5.0.** Ubuntu 26.04 ve Fedora 44 üzerinde, tek host ve küçük cluster'larda test edildi. Ayrıca çıplak donanım üzerinde bir Ubuntu 22.04 sunucusunda (libvirt 8.0, QEMU 6.2, bond'lanmış ağ kartları) dört production makinesiyle canlı ortamda çalışıyor. Yüksek erişilebilirlik henüz gerçek BMC donanımında denenmedi, VMware içe aktarma deneyseldir. 1.4'ten beri diğer platformların sunucularını da yönetiyor: Proxmox VE, XCP-ng ve düz KVM host'ları gerçek sunucularda denendi; VMware, Hyper-V, oVirt, Nutanix ve OpenStack deneyseldir. 1.5'ten beri sunucuların içini de yönetiyor (beta): servisler, güncellemeler, diskler, konteynerler ve daha fazlası, [altı Linux dağıtımında ve Windows'ta denendi](../servers.md). Üretimde güvenmeden önce test et ve neyin bozulduğunu [#1](https://github.com/onurbaydas/VirtoMir/issues/1)'de anlat.
 
 > [!TIP]
 > **Gidişatı beğendin mi? Bir ⭐ ver.** VirtoMir'i tek bir kişi geliştiriyor: başkaları onu yıldızlar sayesinde buluyor ve proje yıldızlarla ayakta kalıyor. Yeni sürümlerden haberdar olmak için **Watch → Custom → Releases**'e tıkla.
@@ -80,8 +80,8 @@ Web arayüzü içine gömülü tek bir ikili dosyadır: ayrı bir dağıtım, ve
 |---|---|
 | **Sadece bak** | [Çevrimiçi demoya](https://onurbaydas.github.io/VirtoMir/demo/) tıkla: uydurma hostlar, kurulacak bir şey yok. |
 | **Tek kullanımlık host** | Tek komutla içinde VirtoMir olan bir test VM'i: [Sunucularına dokunmadan VirtoMir'i dene](../try-in-a-vm.md). |
-| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.4.0_amd64.deb` — [son sürüm](https://github.com/onurbaydas/VirtoMir/releases/latest) |
-| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.4.0-1.x86_64.rpm` — [son sürüm](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.5.0_amd64.deb` — [son sürüm](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.5.0-1.x86_64.rpm` — [son sürüm](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
 Paket eksikse libvirt ve QEMU/KVM'i kendisi kurar, 8420 portunu açar ve servisi başlatır. Elle yazılacak başka bir şey kalmaz.

@@ -66,7 +66,7 @@ VirtoMir probeert twee dingen tegelijk te zijn:
 
 Eén binary met de webinterface ingebouwd: geen eigen distributie, geen database, geen agents in je machines. Installeer het op een host met KVM, open `https://<host>:8420/` en log in met je Linux-account.
 
-> **Status: 1.4.0.** Getest op Ubuntu 26.04 en Fedora 44, op losse hosts en kleine clusters. Het draait ook in productie op een fysieke Ubuntu 22.04-server (libvirt 8.0, QEMU 6.2, gebundelde netwerkkaarten) met vier productiemachines. Hoge beschikbaarheid is nog niet op echte BMC-hardware geprobeerd en de VMware-import is experimenteel. Sinds 1.4 beheert het ook servers van andere platforms: Proxmox VE, XCP-ng en gewone KVM-hosts zijn op echte servers geprobeerd; VMware, Hyper-V, oVirt, Nutanix en OpenStack zijn experimenteel. Sinds 1.5 beheert het ook wat er binnen de servers draait (bèta): services, updates, schijven, containers en meer, [geprobeerd op zes Linux-distributies en Windows](../servers.md). Test het voordat je er productie aan toevertrouwt en meld in [#1](https://github.com/onurbaydas/VirtoMir/issues/1) wat er misgaat.
+> **Status: 1.5.0.** Getest op Ubuntu 26.04 en Fedora 44, op losse hosts en kleine clusters. Het draait ook in productie op een fysieke Ubuntu 22.04-server (libvirt 8.0, QEMU 6.2, gebundelde netwerkkaarten) met vier productiemachines. Hoge beschikbaarheid is nog niet op echte BMC-hardware geprobeerd en de VMware-import is experimenteel. Sinds 1.4 beheert het ook servers van andere platforms: Proxmox VE, XCP-ng en gewone KVM-hosts zijn op echte servers geprobeerd; VMware, Hyper-V, oVirt, Nutanix en OpenStack zijn experimenteel. Sinds 1.5 beheert het ook wat er binnen de servers draait (bèta): services, updates, schijven, containers en meer, [geprobeerd op zes Linux-distributies en Windows](../servers.md). Test het voordat je er productie aan toevertrouwt en meld in [#1](https://github.com/onurbaydas/VirtoMir/issues/1) wat er misgaat.
 
 > [!TIP]
 > **Bevalt de richting? Geef een ⭐.** VirtoMir wordt door één persoon gebouwd: via sterren vinden anderen het, en ze houden het project gaande. Voor nieuwe versies: **Watch → Custom → Releases**.
@@ -80,8 +80,8 @@ Eén binary met de webinterface ingebouwd: geen eigen distributie, geen database
 |---|---|
 | **Alleen kijken** | Klik door de [online demo](https://onurbaydas.github.io/VirtoMir/demo/): verzonnen hosts, niets te installeren. |
 | **Wegwerphost** | Eén commando geeft je een test-VM met VirtoMir erin: [Probeer VirtoMir zonder je servers aan te raken](../try-in-a-vm.md). |
-| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.4.0_amd64.deb` — [nieuwste release](https://github.com/onurbaydas/VirtoMir/releases/latest) |
-| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.4.0-1.x86_64.rpm` — [nieuwste release](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.5.0_amd64.deb` — [nieuwste release](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.5.0-1.x86_64.rpm` — [nieuwste release](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
 Het pakket installeert libvirt en QEMU/KVM als ze ontbreken, opent poort 8420 en start de dienst. Verder hoef je niets te typen.

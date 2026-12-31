@@ -68,7 +68,7 @@
 
 ملف تنفيذي واحد بواجهة ويب مدمجة: لا توزيعة مخصّصة، ولا قاعدة بيانات، ولا وكلاء داخل أجهزتك. ثبّته على مضيف يشغّل KVM، وافتح `https://<host>:8420/` وسجّل الدخول بحساب Linux الخاص بك.
 
-> **الحالة: 1.4.0.** جُرّب على Ubuntu 26.04 وFedora 44، على مضيفات منفردة وعناقيد صغيرة. ويعمل أيضًا في بيئة إنتاج على خادم فعلي بنظام Ubuntu 22.04 ‏(libvirt 8.0، QEMU 6.2، بطاقات شبكة مجمّعة) مع أربع آلات إنتاجية. لم تُجرَّب الإتاحة العالية بعد على عتاد BMC حقيقي، واستيراد VMware تجريبي. منذ الإصدار 1.4 يدير أيضًا خوادم المنصات الأخرى: جُرّب Proxmox VE وXCP-ng ومضيفات KVM العادية على خوادم حقيقية، أما VMware وHyper-V وoVirt وNutanix وOpenStack فتجريبية. ومنذ الإصدار 1.5 يدير أيضًا ما يعمل داخل الخوادم (نسخة تجريبية): الخدمات والتحديثات والأقراص والحاويات وغيرها، [جُرّب على ست توزيعات Linux وعلى Windows](../servers.md). جرّبه قبل أن تأتمنه على بيئة الإنتاج، وأخبرنا بما يتعطّل في [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
+> **الحالة: 1.5.0.** جُرّب على Ubuntu 26.04 وFedora 44، على مضيفات منفردة وعناقيد صغيرة. ويعمل أيضًا في بيئة إنتاج على خادم فعلي بنظام Ubuntu 22.04 ‏(libvirt 8.0، QEMU 6.2، بطاقات شبكة مجمّعة) مع أربع آلات إنتاجية. لم تُجرَّب الإتاحة العالية بعد على عتاد BMC حقيقي، واستيراد VMware تجريبي. منذ الإصدار 1.4 يدير أيضًا خوادم المنصات الأخرى: جُرّب Proxmox VE وXCP-ng ومضيفات KVM العادية على خوادم حقيقية، أما VMware وHyper-V وoVirt وNutanix وOpenStack فتجريبية. ومنذ الإصدار 1.5 يدير أيضًا ما يعمل داخل الخوادم (نسخة تجريبية): الخدمات والتحديثات والأقراص والحاويات وغيرها، [جُرّب على ست توزيعات Linux وعلى Windows](../servers.md). جرّبه قبل أن تأتمنه على بيئة الإنتاج، وأخبرنا بما يتعطّل في [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
 
 > [!TIP]
 > **أعجبك الاتجاه؟ امنحه ⭐.** يبني VirtoMir شخص واحد: النجوم هي ما يجعل الآخرين يجدونه، وهي ما يُبقي المشروع حيًّا. لتصلك أخبار الإصدارات الجديدة: **Watch → Custom → Releases**.
@@ -82,8 +82,8 @@
 |---|---|
 | **مجرد نظرة** | تصفّح [العرض التجريبي على الإنترنت](https://onurbaydas.github.io/VirtoMir/demo/): مضيفات وهمية، لا شيء لتثبيته. |
 | **مضيف مؤقت** | أمر واحد يمنحك آلة افتراضية للاختبار وبداخلها VirtoMir: [جرّب VirtoMir دون لمس خوادمك](../try-in-a-vm.md). |
-| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.4.0_amd64.deb` — [أحدث إصدار](https://github.com/onurbaydas/VirtoMir/releases/latest) |
-| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.4.0-1.x86_64.rpm` — [أحدث إصدار](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.5.0_amd64.deb` — [أحدث إصدار](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.5.0-1.x86_64.rpm` — [أحدث إصدار](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
 تثبّت الحزمة libvirt وQEMU/KVM إن لم تكن موجودة، وتفتح المنفذ 8420 وتشغّل الخدمة. لا يبقى شيء لتكتبه.
