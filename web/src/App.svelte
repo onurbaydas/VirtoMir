@@ -30,6 +30,8 @@
   import ContainersPage from './lib/pages/ContainersPage.svelte'
   import ContainerPage from './lib/pages/ContainerPage.svelte'
   import PlatformImportPage from './lib/pages/PlatformImportPage.svelte'
+  import ServersPage from './lib/pages/ServersPage.svelte'
+  import ServerPage from './lib/pages/ServerPage.svelte'
   import HypervisorsPage from './lib/pages/HypervisorsPage.svelte'
   import HypervisorMachinePage from './lib/pages/HypervisorMachinePage.svelte'
   import K8sPage from './lib/pages/K8sPage.svelte'
@@ -164,6 +166,10 @@
           <StoragePage pool={route.pool} />
         {:else if route.name === 'containers'}
           <ContainersPage tab={route.tab} />
+        {:else if route.name === 'servers'}
+          <ServersPage />
+        {:else if route.name === 'server'}
+          {#key route.id}<ServerPage id={route.id} tab={route.tab} />{/key}
         {:else if route.name === 'container'}
           {#key route.engine + route.id}<ContainerPage engine={route.engine} id={route.id} tab={route.tab} />{/key}
         {:else if route.name === 'hypervisors'}

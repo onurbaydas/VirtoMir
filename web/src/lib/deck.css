@@ -16,7 +16,8 @@
   border-bottom: 1px solid var(--border);
   overflow-x: auto;
 }
-.deck .tabs button {
+.deck .tabs button,
+.deck .tabs a {
   height: 38px;
   padding: 0 12px;
   margin-bottom: -1px;
@@ -28,8 +29,11 @@
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  line-height: 38px;
+  text-decoration: none;
 }
-.deck .tabs button.on {
+.deck .tabs button.on,
+.deck .tabs a.on {
   color: var(--text);
   border-bottom-color: var(--accent);
 }
@@ -39,6 +43,13 @@
   align-items: flex-start;
   gap: 16px;
   margin-bottom: 14px;
+}
+.deck .bar .ui-input {
+  width: auto;
+  flex: 0 1 220px;
+}
+.deck .bar .right {
+  flex-wrap: wrap;
 }
 .deck .card {
   padding: 14px 16px;
@@ -127,7 +138,7 @@
 }
 .deck dl {
   display: grid;
-  grid-template-columns: max-content 1fr;
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: 6px 14px;
   margin: 8px 0 14px;
   font-size: 13px;
@@ -137,6 +148,7 @@
 }
 .deck dd {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 .deck .meter {
   height: 10px;

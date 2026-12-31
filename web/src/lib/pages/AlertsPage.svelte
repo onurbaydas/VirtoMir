@@ -127,6 +127,11 @@
     'ceph.health': { label: t('Ceph cluster not healthy (critical on HEALTH_ERR)') },
     'bgp.session': { label: t('BGP neighbor not connected') },
     'hypervisor.down': { label: t('Added server does not answer') },
+    'server.down': { label: t('Watched server does not answer') },
+    'server.service': { label: t('A service of a watched server failed') },
+    'server.disk': { label: t('File system of a watched server fuller than'), unit: '%', above: true },
+    'server.cert': { label: t('Certificate of a watched server expires within'), unit: t('days') },
+    'server.updates': { label: t('Security updates wait on a watched server') },
     'backup.failed': { label: t('Automatic backup failed (cleared by its next success)') },
   }
   const machines = $derived(live.snapshot?.domains ?? [])

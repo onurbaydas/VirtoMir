@@ -65,6 +65,11 @@ class SessionStore {
   }
 
   /** Whether the signed-in user's role includes `need`. */
+  /** The operating systems of single servers somebody without the admin role may look into. */
+  get serversOnly(): boolean {
+    return this.role !== 'admin' && !!this.access?.rules?.some((r) => r.object.kind === 'server')
+  }
+
   can(need: Role): boolean {
     if (RANK[this.role] >= RANK[need]) return true
     return !!this.shown && need !== 'admin' && this.may(this.shown, need === 'operator' ? 'can_operate' : 'can_view')

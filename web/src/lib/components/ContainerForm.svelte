@@ -4,14 +4,14 @@
   import Plus from '@lucide/svelte/icons/plus'
   import X from '@lucide/svelte/icons/x'
   import { errorText } from '../api'
-  import { containers, joinCommand, nameFor, specProblem, splitCommand, type Container, type ContainerDetail, type ContainerImage, type ContainerNetwork, type ContainerSpec, type ContainerVolume, type Engine, type EngineID, type Mount, type Port } from '../containers'
+  import { containersOf, joinCommand, nameFor, specProblem, splitCommand, type Container, type ContainerDetail, type ContainerImage, type ContainerNetwork, type ContainerSpec, type ContainerVolume, type Engine, type EngineID, type Mount, type Port } from '../containers'
   import { t } from '../i18n.svelte'
   import { track } from '../jobs'
   import { live } from '../live.svelte'
   import { toasts } from '../toast.svelte'
   import Dialog from './Dialog.svelte'
 
-  let { engines, all, like, onclose, oncreated }: {
+  let { engines, all, like, onclose, oncreated, server = '' }: {
     /** The engines that can take a new container. */
     engines: Engine[]
     all: Container[]
@@ -19,7 +19,10 @@
     like?: ContainerDetail
     onclose: () => void
     oncreated: () => void
+    server?: string
   } = $props()
+  // svelte-ignore state_referenced_locally
+  const containers = containersOf(server)
 
   // The form is made once from its props; svelte-ignore keeps it from being reset by a reload.
   // svelte-ignore state_referenced_locally

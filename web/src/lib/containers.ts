@@ -129,31 +129,38 @@ async function collected<T>(path: string, key: string): Promise<{ items: T[] } &
   return { items: list(r[key] as T[]), errors: (r.errors as Record<string, string>) ?? {} }
 }
 
-export const containers = {
-  engines: async () => list((await api.get<{ engines: Engine[] }>('/api/v1/engines')).engines),
-  startEngine: async (e: string) => list((await api.post<{ engines: Engine[] }>(`${eng(e)}/start`)).engines),
-  prune: (e: string, what: string) => api.post<{ freedBytes: number }>(`${eng(e)}/prune/${enc(what)}`),
-  list: () => collected<Container>('/api/v1/containers', 'containers'),
-  stats: () => collected<ContainerStats>('/api/v1/containers/stats', 'stats'),
-  images: () => collected<ContainerImage>('/api/v1/engines/images', 'images'),
-  volumes: () => collected<ContainerVolume>('/api/v1/engines/volumes', 'volumes'),
-  networks: () => collected<ContainerNetwork>('/api/v1/engines/networks', 'networks'),
-  get: (c: { engine: string; id: string }) => api.get<ContainerDetail>(at(c)),
-  create: (e: string, spec: ContainerSpec) => api.post<Job>(`/api/v1/containers/${enc(e)}`, spec),
-  action: (c: { engine: string; id: string }, a: ContainerAction) => api.post<void>(`${at(c)}/actions/${a}`),
-  settings: (c: { engine: string; id: string }, s: ContainerSettings) => api.put<void>(`${at(c)}/settings`, s),
-  remove: (c: { engine: string; id: string }, force: boolean) => api.delete<void>(`${at(c)}?force=${force}`),
-  logs: (c: { engine: string; id: string }, tail: number, timestamps: boolean) => api.getText(`${at(c)}/logs?tail=${tail}&timestamps=${timestamps}`),
-  shellPath: (c: { engine: string; id: string }) => `${at(c)}/shell`,
-  pull: (e: string, image: string) => api.post<Job>(`${eng(e)}/images`, { image }),
-  removeImage: (i: ContainerImage) => api.delete<void>(`${eng(i.engine)}/images/${enc(i.id)}`),
-  createVolume: (e: string, name: string) => api.post<void>(`${eng(e)}/volumes`, { name }),
-  removeVolume: (v: ContainerVolume) => api.delete<void>(`${eng(v.engine)}/volumes/${enc(v.name)}`),
-  createNetwork: (e: string, n: { name: string; subnet: string; internal: boolean }) => api.post<void>(`${eng(e)}/networks`, n),
-  removeNetwork: (n: ContainerNetwork) => api.delete<void>(`${eng(n.engine)}/networks/${enc(n.name)}`),
+/** The containers of this host, or with server those of another one (ADR-0087). */
+export const containersOf = (server = '') => {
+  const on = (p: string) => (server ? `${p}${p.includes('?') ? '&' : '?'}server=${enc(server)}` : p)
+  return {
+    engines: async () => list((await api.get<{ engines: Engine[] }>(on('/api/v1/engines'))).engines),
+    startEngine: async (e: string) => list((await api.post<{ engines: Engine[] }>(on(`${eng(e)}/start`))).engines),
+    prune: (e: string, what: string) => api.post<{ freedBytes: number }>(on(`${eng(e)}/prune/${enc(what)}`)),
+    list: () => collected<Container>(on('/api/v1/containers'), 'containers'),
+    stats: () => collected<ContainerStats>(on('/api/v1/containers/stats'), 'stats'),
+    images: () => collected<ContainerImage>(on('/api/v1/engines/images'), 'images'),
+    volumes: () => collected<ContainerVolume>(on('/api/v1/engines/volumes'), 'volumes'),
+    networks: () => collected<ContainerNetwork>(on('/api/v1/engines/networks'), 'networks'),
+    get: (c: { engine: string; id: string }) => api.get<ContainerDetail>(on(at(c))),
+    create: (e: string, spec: ContainerSpec) => api.post<Job>(on(`/api/v1/containers/${enc(e)}`), spec),
+    action: (c: { engine: string; id: string }, a: ContainerAction) => api.post<void>(on(`${at(c)}/actions/${a}`)),
+    settings: (c: { engine: string; id: string }, s: ContainerSettings) => api.put<void>(on(`${at(c)}/settings`), s),
+    remove: (c: { engine: string; id: string }, force: boolean) => api.delete<void>(on(`${at(c)}?force=${force}`)),
+    logs: (c: { engine: string; id: string }, tail: number, timestamps: boolean) => api.getText(on(`${at(c)}/logs?tail=${tail}&timestamps=${timestamps}`)),
+    shellPath: (c: { engine: string; id: string }) => on(`${at(c)}/shell`),
+    pull: (e: string, image: string) => api.post<Job>(on(`${eng(e)}/images`), { image }),
+    removeImage: (i: ContainerImage) => api.delete<void>(on(`${eng(i.engine)}/images/${enc(i.id)}`)),
+    createVolume: (e: string, name: string) => api.post<void>(on(`${eng(e)}/volumes`), { name }),
+    removeVolume: (v: ContainerVolume) => api.delete<void>(on(`${eng(v.engine)}/volumes/${enc(v.name)}`)),
+    createNetwork: (e: string, n: { name: string; subnet: string; internal: boolean }) => api.post<void>(on(`${eng(e)}/networks`), n),
+    removeNetwork: (n: ContainerNetwork) => api.delete<void>(on(`${eng(n.engine)}/networks/${enc(n.name)}`)),
+  }
 }
+export const containers = containersOf()
 
-export const containerHref = (c: { engine: string; id: string }, tab = '') => `/containers/${enc(c.engine)}/${enc(c.id)}${tab ? '#' + tab : ''}`
+export const containersHref = (server = '', tab = '') => (server ? `/servers/${enc(server)}#containers${tab ? '/' + tab : ''}` : `/containers${tab ? '#' + tab : ''}`)
+export const containerHref = (c: { engine: string; id: string }, tab = '', server = '') =>
+  server ? `/servers/${enc(server)}#containers/${enc(c.engine)}/${enc(c.id)}${tab ? '/' + tab : ''}` : `/containers/${enc(c.engine)}/${enc(c.id)}${tab ? '#' + tab : ''}`
 export const keyOf = (c: { engine: string; id: string }) => `${c.engine}/${c.id}`
 
 /** Containers another system owns are not changed from here (the daemon refuses it too). */

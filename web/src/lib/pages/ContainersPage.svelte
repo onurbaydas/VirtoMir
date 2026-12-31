@@ -12,7 +12,7 @@
   import Sparkles from '@lucide/svelte/icons/brush-cleaning'
   import { errorText } from '../api'
   import {
-    actionsFor, changeable, containerHref, containers, ENGINE_NAMES, keyOf, portText, stacks,
+    actionsFor, changeable, containerHref, containersHref, containersOf, ENGINE_NAMES, keyOf, portText, stacks,
     type Container, type ContainerAction, type ContainerImage, type ContainerNetwork, type ContainerStats, type ContainerVolume, type Engine, type EngineID,
   } from '../containers'
   import { ago, formatBytes } from '../format'
@@ -20,21 +20,28 @@
   import { track } from '../jobs'
   import { live } from '../live.svelte'
   import { machineHref, router } from '../router.svelte'
+  import { Srv } from '../servers.svelte'
   import { session } from '../session.svelte'
   import { toasts } from '../toast.svelte'
   import ConfirmButton from '../components/ConfirmButton.svelte'
   import ContainerForm from '../components/ContainerForm.svelte'
   import ContainerState from '../components/ContainerState.svelte'
   import Dialog from '../components/Dialog.svelte'
+  import EveryContainer from '../components/server/EveryContainer.svelte'
   import InstallFeature from '../components/InstallFeature.svelte'
 
-  let { tab }: { tab: string } = $props()
+  // server: the containers of another server, shown inside its page (ADR-0087).
+  let { tab, server = '' }: { tab: string; server?: string } = $props()
+  // svelte-ignore state_referenced_locally
+  const containers = containersOf(server)
   const TABS = [
     { id: '', label: t('Containers') },
     { id: 'images', label: t('Images') },
     { id: 'volumes', label: t('Volumes') },
     { id: 'networks', label: t('Networks') },
     { id: 'engines', label: t('Engines') },
+    // svelte-ignore state_referenced_locally
+    ...(!server && session.can('admin') ? [{ id: 'everywhere', label: t('All servers') }] : []),
   ]
   let shown = $derived(TABS.some((x) => x.id === tab) ? tab : '')
   let admin = $derived(session.can('admin'))
@@ -54,7 +61,7 @@
 
   let running = $derived((engines ?? []).filter((e) => e.state === 'running'))
   let writable = $derived(running.filter((e) => !e.readOnly))
-  let lxc = $derived((live.snapshot?.domains ?? []).filter((d) => d.kind === 'container'))
+  let lxc = $derived((server ? [] : (live.snapshot?.domains ?? [])).filter((d) => d.kind === 'container'))
   const canChange = (engine: EngineID) => writable.some((e) => e.id === engine)
 
   // One round at a time; an answer for a host that is no longer shown is dropped.
@@ -182,16 +189,20 @@
   }
 </script>
 
-<svelte:head><title>{t('Containers · VirtoMir')}</title></svelte:head>
+<svelte:head>{#if !server}<title>{t('Containers · VirtoMir')}</title>{/if}</svelte:head>
 
+{#snippet installOn(e: Engine)}
+  <p class="small muted">{t('Not installed on this server.')}</p>
+  <button class="ui-btn sm" onclick={() => new Srv(server).job(`/software/${e.id}/install`, {}, t('{name} installed', { name: e.name }), () => void load())}>{t('Install {name}', { name: e.name })}</button>
+{/snippet}
 {#snippet engineTag(id: EngineID)}{#if running.length > 1}<span class="tag first">{ENGINE_NAMES[id]}</span>{/if}{/snippet}
 {#snippet usedBy(names: string[])}{#if names.length}{names.join(', ')}{:else}<span class="muted">{t('nothing')}</span>{/if}{/snippet}
 
 <div class="deck">
-  <header class="page-head">
+  <header class={server ? 'bar' : 'page-head'}>
     <div>
-      <h1>{t('Containers')}</h1>
-      <p class="lead">{t('Applications on Docker, Podman and containerd, next to the LXC system containers of this host. What you do with their own tools shows up here too.')}</p>
+      {#if server}<h2>{t('Containers')}</h2>{:else}<h1>{t('Containers')}</h1>{/if}
+      <p class="lead">{server ? t('Applications on Docker, Podman and containerd inside this server') : t('Applications on Docker, Podman and containerd, next to the LXC system containers of this host. What you do with their own tools shows up here too.')}</p>
     </div>
     {#if admin && writable.length}<button class="ui-btn primary" onclick={() => (creating = true)}><Plus size={14} /> {t('New container')}</button>{/if}
   </header>
@@ -203,11 +214,13 @@
 
   <nav class="tabs" aria-label={t('Containers')}>
     {#each TABS as x (x.id)}
-      <button class:on={shown === x.id} aria-current={shown === x.id ? 'page' : undefined} onclick={() => router.navigate(`/containers${x.id ? '#' + x.id : ''}`)}>{x.label}</button>
+      <button class:on={shown === x.id} aria-current={shown === x.id ? 'page' : undefined} onclick={() => router.navigate(containersHref(server, x.id))}>{x.label}</button>
     {/each}
   </nav>
 
-  {#if engines === null}
+  {#if shown === 'everywhere'}
+    <EveryContainer />
+  {:else if engines === null}
     {#if !error}<p class="muted">{t('Loading…')}</p>{/if}
   {:else if shown === 'engines' || (shown !== '' && !running.length)}
     <div class="grid">
@@ -226,7 +239,7 @@
           {:else if e.id === 'containerd'}
             <p class="small muted">{missingText.containerd}</p>
           {:else}
-            <InstallFeature feature={e.id} missing={missingText[e.id]} everywhere={false} oninstalled={() => void load()} />
+            {#if server}{@render installOn(e)}{:else}<InstallFeature feature={e.id} missing={missingText[e.id]} everywhere={false} oninstalled={() => void load()} />{/if}
           {/if}
           {#if admin && canChange(e.id)}
             <h4>{t('Clean up')}</h4>
@@ -263,7 +276,7 @@
             {#if e.state === 'stopped'}
               {#if admin}<button class="ui-btn sm primary" onclick={() => change(() => containers.startEngine(e.id), t('{engine} started', { engine: e.name }))}><Play size={13} /> {t('Start {engine}', { engine: e.name })}</button>{:else}<p class="small">{t('Installed but not running.')}</p>{/if}
             {:else}
-              <InstallFeature feature={e.id as 'docker' | 'podman'} missing={missingText[e.id]} everywhere={false} oninstalled={() => void load()} />
+              {#if server}{@render installOn(e)}{:else}<InstallFeature feature={e.id as 'docker' | 'podman'} missing={missingText[e.id]} everywhere={false} oninstalled={() => void load()} />{/if}
             {/if}
           </section>
         {/each}
@@ -297,7 +310,7 @@
               {@const s = stats[keyOf(c)]}
               {@const first = actionsFor(c.state)[0]}
               <tr>
-                <td>{@render engineTag(c.engine)}<a href={router.scoped(containerHref(c))} onclick={router.link}><strong>{c.name}</strong></a><br /><span class="mono small muted">{c.image}</span></td>
+                <td>{@render engineTag(c.engine)}<a href={router.scoped(containerHref(c, '', server))} onclick={router.link}><strong>{c.name}</strong></a><br /><span class="mono small muted">{c.image}</span></td>
                 <td><ContainerState {c} /></td>
                 <td class="mono small">{c.state === 'running' && s?.cpuPercent != null ? `${s.cpuPercent.toFixed(1)}%` : '–'}</td>
                 <td class="mono small">{c.state === 'running' && s ? formatBytes(s.memoryBytes) : '–'}</td>
@@ -396,7 +409,7 @@
   {/if}
 </div>
 
-{#if creating}<ContainerForm engines={writable} {all} onclose={() => (creating = false)} oncreated={() => void load()} />{/if}
+{#if creating}<ContainerForm {server} engines={writable} {all} onclose={() => (creating = false)} oncreated={() => void load()} />{/if}
 
 <Dialog open={!!form} title={form ? FORM_TITLE[form.what] : ''} width={460} onclose={() => (form = null)}>
   {#if form}

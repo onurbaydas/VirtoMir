@@ -1,4 +1,5 @@
 ﻿<script lang="ts">
+  import { router } from '../router.svelte'
   // What the guest agent inside a running machine reports: OS, host name, users and how
   // full its file systems are. Loaded on its own so a slow agent never delays the page.
   import { t } from '../i18n.svelte'
@@ -62,6 +63,12 @@
 </script>
 
 <h2>{t('Inside the machine')}</h2>
+{#if running && session.can('admin')}
+  <p class="into">
+    <a class="ui-btn sm" href={router.scoped(`/servers/vm-${uuid}`)} onclick={router.link}>{t('Manage its operating system')}</a>
+    <a class="ui-btn sm" href={router.scoped(`/servers/vm-${uuid}#containers`)} onclick={router.link}>{t('Its containers')}</a>
+  </p>
+{/if}
 {#if !running}
   <p class="hint">{t('Start the machine to see what its guest agent reports.')}</p>
 {:else if error}
@@ -102,6 +109,12 @@
 {/if}
 
 <style>
+  .into {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 12px;
+  }
   .fs {
     list-style: none;
     margin: 12px 0;

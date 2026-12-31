@@ -11,7 +11,7 @@
   import Trash from '@lucide/svelte/icons/trash'
   import Download from '@lucide/svelte/icons/download'
   import { errorText } from '../api'
-  import { actionsFor, changeable, containers, ENGINE_NAMES, joinCommand, keyOf, portText, type Container, type ContainerAction, type ContainerDetail, type ContainerStats, type Engine, type EngineID } from '../containers'
+  import { actionsFor, changeable, containerHref, containersHref, containersOf, ENGINE_NAMES, joinCommand, keyOf, portText, type Container, type ContainerAction, type ContainerDetail, type ContainerStats, type Engine, type EngineID } from '../containers'
   import { ago, formatBytes } from '../format'
   import { t } from '../i18n.svelte'
   import { live } from '../live.svelte'
@@ -23,7 +23,9 @@
   import ContainerShell from '../components/ContainerShell.svelte'
   import ContainerState from '../components/ContainerState.svelte'
 
-  let { engine, id, tab }: { engine: string; id: string; tab: string } = $props()
+  let { engine, id, tab, server = '' }: { engine: string; id: string; tab: string; server?: string } = $props()
+  // svelte-ignore state_referenced_locally
+  const containers = containersOf(server)
   let admin = $derived(session.can('admin'))
   let operator = $derived(session.can('operator'))
   const since = (at: string) => ago(Date.now() - Date.parse(at))
@@ -77,7 +79,7 @@
   }
   const act = (a: ContainerAction) => change(() => containers.action(ref, a))
   async function remove() {
-    if (await removeNow()) router.navigate('/containers')
+    if (await removeNow()) router.navigate(containersHref(server))
   }
   async function removeNow() {
     busy = true
@@ -167,7 +169,7 @@
 <svelte:head><title>{c?.name ?? t('Container')} · VirtoMir</title></svelte:head>
 
 <div class="deck">
-  <a class="back" href={router.scoped('/containers')} onclick={router.link}><ArrowLeft size={14} /> {t('Containers')}</a>
+  <a class="back" href={router.scoped(containersHref(server))} onclick={router.link}><ArrowLeft size={14} /> {t('Containers')}</a>
   {#if error}<div class="ui-error-box">{error}</div>{/if}
   {#if !c}
     {#if !error}<p class="muted">{t('Loading…')}</p>{/if}
@@ -202,7 +204,7 @@
 
     <nav class="tabs" aria-label={c.name}>
       {#each TABS as x (x.id)}
-        <button class:on={shown === x.id} aria-current={shown === x.id ? 'page' : undefined} onclick={() => router.navigate(`${location.pathname}${x.id ? '#' + x.id : ''}`)}>{x.label}</button>
+        <button class:on={shown === x.id} aria-current={shown === x.id ? 'page' : undefined} onclick={() => router.navigate(containerHref(ref, x.id, server))}>{x.label}</button>
       {/each}
     </nav>
 
@@ -293,7 +295,7 @@
   {/if}
 </div>
 
-{#if like && c}<ContainerForm engines={like.engines} all={like.all} like={c} onclose={() => (like = null)} oncreated={() => router.navigate('/containers')} />{/if}
+{#if like && c}<ContainerForm {server} engines={like.engines} all={like.all} like={c} onclose={() => (like = null)} oncreated={() => router.navigate(containersHref(server))} />{/if}
 
 <style>
   .back {

@@ -849,6 +849,25 @@ describe('demo API', () => {
     }
   })
 
+  it('manages operating systems: the host, machines and servers over SSH', () => {
+    const list = call('GET', '/api/v1/servers').json.servers as { id: string; kind: string; way: string; state?: string; name: string }[]
+    expect(new Set(list.map((x) => x.kind))).toEqual(new Set(['host', 'machine', 'server']))
+    const at = '/api/v1/servers/host'
+    // Every panel gets an answer, or a reason.
+    for (const p of ['system', 'zones', 'sysctl', 'modules', 'units', 'units/ssh.service', 'processes', 'journal', 'journal/size', 'logfiles', 'packages', 'packages/updates', 'packages/search?q=ht', 'repositories', 'users', 'users/root/keys', 'cron', 'folder?path=/etc', 'text?path=/etc/hosts', 'software', 'storage', 'quotas', 'network', 'trial', 'firewall', 'ssh', 'jails', 'certificates', 'mac', 'scan', 'shares', 'projects', 'projects/newer'])
+      expect(call('GET', `${at}/${p}`).status, p).toBe(200)
+    for (const p of ['sites', 'databases/mysql', 'tunnels', 'dns', 'mail', 'domain']) expect(call('GET', `${at}/${p}`).json.error, p).toMatch(/not installed/)
+    expect(call('POST', `${at}/units/ssh.service/actions/stop`).status).toBe(204)
+    expect(call('GET', `${at}/units/ssh.service`).json.active).toBe('inactive')
+    // A firewall rule is on trial until it is kept.
+    expect(call('POST', `${at}/firewall`, { action: 'add', rule: { allow: true, port: '8080', proto: 'tcp' } }).status).toBe(204)
+    expect(call('GET', `${at}/trial`).json.pending).toBe(true)
+    expect(call('POST', `${at}/trial`, { keep: false }).status).toBe(204)
+    expect(call('GET', `${at}/firewall`).json.rules.some((r: { port: string }) => r.port === '8080')).toBe(false)
+    expect(call('POST', '/api/v1/servers', { address: '192.0.2.77' }).json.code).toBe('fingerprint')
+    expect(call('POST', `${at}/tunnels`, { name: 'wg0' }).json.error).toMatch(/real host/)
+  })
+
   it('runs containers like a host with Docker and Podman', () => {
     vi.useFakeTimers()
     try {

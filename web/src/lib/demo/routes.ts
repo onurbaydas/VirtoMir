@@ -28,6 +28,7 @@ import type {
 import type { DRSHostMetric, DRSMode, DRSRecommendation, DRSStatus, PlacementRule, PlacementViolation } from '../enterprise'
 import type { K8sCluster, K8sNode } from '../k8s'
 import type { BMHost } from '../baremetal'
+import { serversDemo, type DemoOS } from './servers'
 import { containersDemo, engineInstalled, enginesDemo, enginesOf } from './containers'
 import { archivesDemo } from './archives'
 import { cloudOf, cloudsDemo, importsDemo } from './imports'
@@ -1732,10 +1733,24 @@ export function handle(method: string, url: URL, body: any): Reply {
   const op = `${method} ${path}`
   const parts = path.split('/').slice(3).map(decodeURIComponent) // after /api/v1
   if (parts[0] === 'containers' || parts[0] === 'engines') {
-    const e = enginesOf(host.id, host.id === w.SELF.id)
+    // The machines and servers have an engine each, like the hosts.
+    const other = q.get('server')
+    const e = other && other !== 'host' ? enginesOf(other, /web|c4d5e/.test(w.machines.find((m) => 'vm-' + m.uuid === other)?.name ?? '')) : enginesOf(host.id, host.id === w.SELF.id)
     const a = parts[0] === 'engines' ? enginesDemo(e, method, parts.slice(1), body) : containersDemo(e, method, parts.slice(1), q, body, { memoryMiB: Math.floor((host.info.memoryKiB ?? 0) / 1024), cpus: host.info.cpus ?? 0 })
     if (!a) return notFound()
     if (a.job) return json(job('container', a.job.title, a.job.ms, a.job.run), a.status)
+    if (a.text !== undefined) return { status: a.status, body: a.text, type: 'text/plain; charset=utf-8' }
+    return a.json === undefined ? none() : json(a.json, a.status)
+  }
+  if (parts[0] === 'servers') {
+    const mine = w.machines.filter((x) => x.host === host.id)
+    const os: DemoOS[] = [
+      { id: 'host', name: host.name, kind: 'host', os: 'debian', cpus: host.info.cpus ?? 8, memoryMiB: Math.floor((host.info.memoryKiB ?? 0) / 1024), diskGiB: 960, address: '192.0.2.10', running: true },
+      ...mine.map((m, i): DemoOS => ({ id: 'vm-' + m.uuid, name: m.name, kind: 'machine', os: m.os, cpus: m.vcpus, memoryMiB: m.memoryMiB, diskGiB: m.diskGiB, address: `192.0.2.${30 + i}`, running: m.state === 'running' })),
+    ]
+    const a = serversDemo(os, method, parts.slice(1), q, body)
+    if (!a) return notFound()
+    if (a.job) return json(job('server', a.job.title, a.job.ms, a.job.run), a.status)
     if (a.text !== undefined) return { status: a.status, body: a.text, type: 'text/plain; charset=utf-8' }
     return a.json === undefined ? none() : json(a.json, a.status)
   }

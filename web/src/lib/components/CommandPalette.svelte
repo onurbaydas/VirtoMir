@@ -5,6 +5,7 @@
   import { machineHref, router } from '../router.svelte'
   import { theme } from '../theme.svelte'
   import { toasts } from '../toast.svelte'
+  import { session } from '../session.svelte'
   import { api, errorText } from '../api'
   import Search from '@lucide/svelte/icons/search'
   import Terminal from '@lucide/svelte/icons/terminal'
@@ -73,6 +74,7 @@
       { path: '/machines/new', title: t('New machine'), detail: t('Create a machine from an ISO, a cloud image or a disk') },
       { path: '/containers', title: t('Containers'), detail: t('Docker, Podman, containerd and LXC containers of this host') },
       { path: '/hypervisors', title: t('Servers and platforms'), detail: t('Proxmox VE, VMware, Hyper-V, XCP-ng, Incus, KubeVirt and others') },
+      ...(session.can('admin') ? [{ path: '/servers', title: t('Operating systems'), detail: t('Services, packages, users, files and settings inside this host, its machines and other servers') }] : []),
       { path: '/storage', title: t('Storage'), detail: t('Pools, disk images and ISOs') },
       { path: '/networks', title: t('Networks'), detail: t('Virtual networks, bridges and DHCP leases') },
       { path: '/backups', title: t('Backups'), detail: t('All backups, where they go and how long they are kept') },

@@ -30,6 +30,7 @@
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal'
   import Layers from '@lucide/svelte/icons/layers'
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
+  import SquareTerminal from '@lucide/svelte/icons/square-terminal'
   import Settings from '@lucide/svelte/icons/settings'
   import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus'
   import { cluster } from '../cluster.svelte'
@@ -89,6 +90,7 @@
         id: 'ops',
         label: t('Operations'),
         items: [
+          { name: 'servers', href: '/servers', label: t('Operating systems'), icon: SquareTerminal, role: 'admin', beta: true },
           { name: 'insights', href: '/insights', label: t('Insights'), icon: TrendingUp, role: 'viewer' },
           { name: 'reports', href: '/reports', label: t('Reports'), icon: FileText, role: 'viewer' },
           { name: 'compliance', href: '/compliance', label: t('Compliance'), icon: ShieldCheck, role: 'viewer' },
@@ -120,7 +122,7 @@
         ] satisfies NavItem[],
       },
     ]
-      .map((g) => ({ ...g, items: g.items.filter((n) => (session.role === 'member' ? n.name === 'catalog' : session.can(n.role))) }))
+      .map((g) => ({ ...g, items: g.items.filter((n) => (n.name === 'servers' && session.serversOnly) || (session.role === 'member' ? n.name === 'catalog' : session.can(n.role))) }))
       .filter((g) => g.items.length > 0),
   )
   let NAV = $derived(session.role === 'member' ? [{ name: 'machines', href: '/machines', label: t('My machines'), icon: Boxes, role: 'viewer' } as NavItem] : primary.filter((n) => session.can(n.role)))
@@ -144,7 +146,7 @@
       /* private mode: the choice lasts until the page reloads */
     }
   }
-  const isAt = (n: NavItem) => n.name === router.route.name || (n.name === 'hypervisors' && router.route.name === 'hypervisor-machine')
+  const isAt = (n: NavItem) => n.name === router.route.name || (n.name === 'hypervisors' && router.route.name === 'hypervisor-machine') || (n.name === 'servers' && router.route.name === 'server')
   const holdsRoute = (g: Group) => g.items.some(isAt)
   function isOpen(id: string): boolean {
     return opened[id] ?? (id === 'dc' && cluster.clustered)
