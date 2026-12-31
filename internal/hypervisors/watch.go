@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/onurbaydas/virtomir/internal/history"
+	"github.com/onurbaydas/virtomir/internal/imports"
 )
 
 const watchEvery = 30 * time.Second
@@ -198,7 +199,10 @@ func (m *Manager) info(ctx context.Context, id string, h Hypervisor) Info {
 	m.watch.mu.Lock()
 	s := m.watch.seen[id]
 	m.watch.mu.Unlock()
-	in := Info{ID: id, Kind: r.Kind, Name: r.Name, Address: r.Address, State: "stopped", Version: s.Info.Version, Product: s.Info.Product, Message: s.Error}
+	in := Info{ID: id, Kind: r.Kind, Name: r.Name, Address: r.Address, State: "stopped", Version: s.Info.Version, Product: s.Info.Product, Message: s.Error, Cloud: imports.CloudName(r.Kind) != ""}
+	if in.Cloud && in.Product == "" {
+		in.Product = imports.CloudName(r.Kind)
+	}
 	if s.Error != "" && time.Since(s.tried) < 2*watchEvery {
 		return in
 	}

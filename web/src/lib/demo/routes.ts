@@ -32,7 +32,7 @@ import { serversDemo, type DemoOS } from './servers'
 import { containersDemo, engineInstalled, enginesDemo, enginesOf } from './containers'
 import { archivesDemo } from './archives'
 import { cloudOf, cloudsDemo, importsDemo } from './imports'
-import { copyToHvDemo, hypervisorsDemo, hypervisorsOf } from './hypervisors'
+import { cloudHypervisors, copyToHvDemo, hypervisorsDemo, hypervisorsOf } from './hypervisors'
 import * as w from './world'
 
 export interface Reply {
@@ -1777,6 +1777,7 @@ export function handle(method: string, url: URL, body: any): Reply {
   }
   if (parts[0] === 'clouds') {
     const a = cloudsDemo(method, parts[1] === undefined ? undefined : decodeURIComponent(parts[1]), body)
+    if (a && a.status < 300 && method !== 'GET') cloudHypervisors(hypervisorsOf(host.id, host.id === w.SELF.id))
     return a ? json(a.json, a.status) : notFound()
   }
   if (parts[0] === 'domains' && parts[2] === 'copy-to-cloud') {

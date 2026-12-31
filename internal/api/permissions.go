@@ -91,7 +91,7 @@ var (
 	hypervisorNeeds = map[string]string{
 		"GET console": perm.Console, "GET screen": perm.Console, "GET link": perm.Console,
 		"POST actions/*": perm.Operate, "POST snapshots": perm.Operate, "POST snapshots/*/revert": perm.Operate, "POST backup": perm.Operate,
-		"PUT hardware": perm.Edit, "DELETE snapshots/*": perm.Edit,
+		"PUT hardware": perm.Edit, "DELETE snapshots/*": perm.Edit, "POST firewall": perm.Edit, "DELETE firewall/*": perm.Edit,
 		"DELETE ": perm.Delete,
 	}
 	poolNeeds = map[string]string{

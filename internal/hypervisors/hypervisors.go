@@ -24,7 +24,9 @@ import (
 	"time"
 
 	"github.com/onurbaydas/virtomir/internal/atomicfile"
+	"github.com/onurbaydas/virtomir/internal/clouds"
 	"github.com/onurbaydas/virtomir/internal/engines"
+	"github.com/onurbaydas/virtomir/internal/imports"
 	"github.com/onurbaydas/virtomir/internal/sealed"
 )
 
@@ -84,6 +86,8 @@ type Info struct {
 	Message string `json:"message,omitempty"`
 	// Product is what it calls itself, like "VMware ESXi".
 	Product string `json:"product,omitempty"`
+	// Cloud: it is an account of a public cloud.
+	Cloud bool `json:"cloud,omitempty"`
 }
 
 // Machine is one row of the list.
@@ -110,6 +114,11 @@ type Machine struct {
 	Project string `json:"project,omitempty"`
 	Owner   string `json:"owner,omitempty"`
 	Usage   *Usage `json:"usage,omitempty"`
+	// Size is the cloud's name for its CPUs and memory; Monthly what it costs a month at list
+	// prices when it runs all the time, 0 when nobody knows.
+	Size     string  `json:"size,omitempty"`
+	Monthly  float64 `json:"monthly,omitempty"`
+	Currency string  `json:"currency,omitempty"`
 
 	raw counters // what Usage's rates are made of
 }
@@ -154,6 +163,9 @@ type Detail struct {
 	Can []string `json:"can"`
 	// Nodes it could move to.
 	Nodes []string `json:"nodes,omitempty"`
+	// Firewall of the cloud in front of it; FixedAddress: its public address stays its own.
+	Firewall     *clouds.Firewall `json:"firewall,omitempty"`
+	FixedAddress bool             `json:"fixedAddress,omitempty"`
 }
 
 // Choice is an entry of a list the user picks from.
@@ -162,6 +174,18 @@ type Choice struct {
 	Label string `json:"label"`
 	// Types it fits; none: all.
 	Types []string `json:"types,omitempty"`
+	// Arch of an image: it starts on sizes with the same.
+	Arch string `json:"arch,omitempty"`
+}
+
+// Size is a set of CPUs and memory a cloud sells; Monthly 0: nobody knows the price.
+type Size struct {
+	Name      string  `json:"name"`
+	VCPUs     int     `json:"vcpus"`
+	MemoryMiB int64   `json:"memoryMiB"`
+	DiskGiB   int64   `json:"diskGiB,omitempty"` // comes with it
+	Arch      string  `json:"arch,omitempty"`
+	Monthly   float64 `json:"monthly,omitempty"`
 }
 
 // Options are what a new machine can be made of. An empty list means that the question does
@@ -181,6 +205,17 @@ type Options struct {
 	Missing string `json:"missing,omitempty"`
 	// Download offers a ready-made image and kernel (Prepare).
 	Download string `json:"download,omitempty"`
+	// SSHKeyNeeded: nobody could sign in without one.
+	SSHKeyNeeded bool `json:"sshKeyNeeded,omitempty"`
+	// Regional: the groups are regions, each with its own options; these are the ones of Region.
+	Regional bool   `json:"regional,omitempty"`
+	Region   string `json:"region,omitempty"`
+	// Sizes replace the choice of CPUs and memory; prices are in Currency.
+	Sizes    []Size `json:"sizes,omitempty"`
+	Currency string `json:"currency,omitempty"`
+	// ChooseDisk: the disk is not part of the size; it has at least MinDiskGiB.
+	ChooseDisk bool  `json:"chooseDisk,omitempty"`
+	MinDiskGiB int64 `json:"minDiskGiB,omitempty"`
 }
 
 // Spec is a new machine.
@@ -198,6 +233,8 @@ type Spec struct {
 	SSHKey    string `json:"sshKey"`
 	Autostart bool   `json:"autostart"`
 	Start     bool   `json:"start"`
+	// Size is one of Options.Sizes; it says how many CPUs and how much memory.
+	Size string `json:"size"`
 }
 
 // Actions a machine may know.
@@ -272,6 +309,8 @@ type Manager struct {
 	cfg  config
 	all  map[string]Hypervisor
 	sys  system
+
+	accounts *imports.Accounts // of public clouds, may be nil
 
 	secrets map[string]string // Remote.ID → password
 	sealed  *sealed.File
@@ -351,6 +390,18 @@ func (m *Manager) build() {
 		r.Password = m.secrets[r.ID()]
 		keep(r.ID(), func() Hypervisor { return m.remote(r) })
 	}
+	for _, c := range m.cloudAccounts() {
+		if h, ok := old[CloudID(c)]; ok {
+			m.all[CloudID(c)] = h
+			continue
+		}
+		h, err := newCloud(c)
+		if err != nil {
+			m.log.Warn("a cloud account cannot be used", "account", c.Name, "err", err)
+			continue
+		}
+		m.all[h.id] = h
+	}
 	for id, h := range old {
 		if m.all[id] == nil {
 			if c, ok := h.(interface{ close() }); ok {
@@ -377,6 +428,11 @@ func (m *Manager) list() (ids []string, all map[string]Hypervisor) {
 	ids = slices.Clone(Kinds)
 	for _, r := range m.cfg.Remotes {
 		ids = append(ids, r.ID())
+	}
+	for _, c := range m.cloudAccounts() {
+		if id := CloudID(c); m.all[id] != nil && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
 	}
 	all = make(map[string]Hypervisor, len(m.all))
 	for k, v := range m.all {

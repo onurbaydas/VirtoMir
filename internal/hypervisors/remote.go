@@ -179,6 +179,9 @@ func (m *Manager) UpdateRemote(ctx context.Context, id, username, password, fing
 	if OverSSH(r.Kind) || r.Kind == Incus {
 		return Info{}, invalidf("this host is reached with a key, not a password")
 	}
+	if imports.CloudName(r.Kind) != "" {
+		return Info{}, invalidf("change a cloud account under Settings")
+	}
 	m.mu.Lock()
 	r.Password = m.secrets[id]
 	m.mu.Unlock()
@@ -238,6 +241,9 @@ func (m *Manager) Remote(id string) (Remote, bool) {
 	defer m.mu.Unlock()
 	i := slices.IndexFunc(m.cfg.Remotes, func(r Remote) bool { return r.ID() == id })
 	if i < 0 {
+		if c, ok := m.all[id].(*cloud); ok {
+			return Remote{Kind: c.c.Kind, Name: c.c.Name, Address: cloudInfo(c.c).Address}, true
+		}
 		return Remote{}, false
 	}
 	return m.cfg.Remotes[i], true

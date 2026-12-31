@@ -27,7 +27,7 @@ const (
 type Cloud struct {
 	Name   string `json:"name"` // what it is called here
 	Kind   string `json:"kind"`
-	Region string `json:"region"`           // AWS, Azure (location), Oracle
+	Region string `json:"region"`           // AWS, Azure (location), Oracle; elsewhere where new machines go first
 	ID     string `json:"id,omitempty"`     // access key ID, client ID, user OCID
 	Tenant string `json:"tenant,omitempty"` // Azure tenant, Oracle tenancy
 	// Project: Azure subscription, Oracle compartment. Google's is in its key.
@@ -35,7 +35,7 @@ type Cloud struct {
 	Group       string `json:"group,omitempty"`       // Azure: the resource group new disks go to
 	Bucket      string `json:"bucket,omitempty"`      // Google, Oracle: where files pass through
 	Fingerprint string `json:"fingerprint,omitempty"` // Oracle: of the API key
-	Secret      string `json:"secret"`                // secret access key, client secret, service account key, private key
+	Secret      string `json:"secret"`                // secret access key, client secret, service account key, private key, token
 }
 
 var (
@@ -65,11 +65,19 @@ func (c Cloud) Check() error {
 	case Azure:
 		fields = []field{{"region (like westeurope)", c.Region, cloudWord}, {"tenant ID", c.Tenant, cloudWord}, {"client ID", c.ID, cloudWord}, {"subscription ID", c.Project, cloudWord}, {"resource group", c.Group, regexp.MustCompile(`^[\w().-]*[\w()-]$`)}}
 	case Google:
-		fields = []field{{"bucket", c.Bucket, cloudBucket}}
+		if c.Bucket != "" { // only for copying machines
+			fields = []field{{"bucket", c.Bucket, cloudBucket}}
+		}
 	case Oracle:
-		fields = []field{{"region (like eu-frankfurt-1)", c.Region, cloudWord}, {"tenancy OCID", c.Tenant, cloudWord}, {"user OCID", c.ID, cloudWord}, {"compartment OCID", c.Project, cloudWord}, {"fingerprint of the API key", c.Fingerprint, regexp.MustCompile(`^([0-9a-fA-F]{2}:){15}[0-9a-fA-F]{2}$`)}, {"bucket", c.Bucket, cloudBucket}}
+		fields = []field{{"region (like eu-frankfurt-1)", c.Region, cloudWord}, {"tenancy OCID", c.Tenant, cloudWord}, {"user OCID", c.ID, cloudWord}, {"compartment OCID", c.Project, cloudWord}, {"fingerprint of the API key", c.Fingerprint, regexp.MustCompile(`^([0-9a-fA-F]{2}:){15}[0-9a-fA-F]{2}$`)}}
+		if c.Bucket != "" {
+			fields = append(fields, field{"bucket", c.Bucket, cloudBucket})
+		}
+	case Scaleway:
+		fields = []field{{"project ID", c.Project, cloudWord}}
+	case Hetzner, DigitalOcean, Vultr, Linode: // their token is enough
 	default:
-		return invalidf("Choose the cloud: aws, azure, gcp or oci.")
+		return invalidf("Choose the cloud from the list.")
 	}
 	for _, f := range fields {
 		if err := need(f.what, f.value, f.ok); err != nil {
@@ -79,8 +87,11 @@ func (c Cloud) Check() error {
 	if strings.TrimSpace(c.Secret) == "" {
 		return invalidf("Fill in the secret.")
 	}
-	_, err := c.open()
-	return err
+	if c.Kind == Google || c.Kind == Oracle {
+		_, err := c.open()
+		return err
+	}
+	return nil
 }
 
 // cloudAPI is what a cloud can do here.
@@ -101,8 +112,10 @@ func (c Cloud) open() (cloudAPI, error) {
 	case Oracle:
 		return newOracle(c)
 	}
-	return nil, invalidf("Choose the cloud: aws, azure, gcp or oci.")
+	return nil, invalidf("Machines cannot be copied from or to this cloud.")
 }
+
+var errNoBucket = invalidf("Copying disks needs a bucket they pass through: name one in the settings of the cloud account.")
 
 // Outgoing is a machine on its way to a cloud, switched off or read at one point in time.
 type Outgoing struct {
@@ -141,6 +154,9 @@ func Export(ctx context.Context, c Cloud, m Outgoing, report func(string)) (stri
 		return "", err
 	}
 	defer api.close()
+	if !c.Copies() {
+		return "", errNoBucket
+	}
 	return api.export(ctx, m, report)
 }
 

@@ -6,7 +6,7 @@
   // What can be done with a machine on another platform beyond power: other hardware, a clone,
   // a move to another of its hosts, and a copy to this host.
   import { api, errorText } from '../api'
-  import { hvNameFor, hypervisors, type HvChange, type HvDetail, type HvOptions } from '../hypervisors'
+  import { hvNameFor, hypervisors, isCloud, price, type HypervisorKind, type HvChange, type HvDetail, type HvOptions } from '../hypervisors'
   import { formatBytes } from '../format'
   import { t } from '../i18n.svelte'
   import { track } from '../jobs'
@@ -24,7 +24,7 @@
   // svelte-ignore state_referenced_locally
   const was = $state.snapshot(m) as HvDetail
   const ref = { hypervisor: was.hypervisor, id: was.id }
-  const disks = was.disks.filter((d) => !d.readOnly && d.sizeBytes)
+  const disks = was.disks.filter((d) => !d.readOnly && d.sizeBytes && ((d.source && !d.source.startsWith('disk-')) || !isCloud(was.hypervisor.split('@')[0] as HypervisorKind))) // a cloud's own disk grows with the size
   const sizeOf = (name: string) => Math.ceil((disks.find((d) => d.name === name)?.sizeBytes ?? 0) / GiB)
 
   let busy = $state(false)
@@ -33,6 +33,8 @@
   let pools = $state<{ name: string; free: number }[]>([])
   let nets = $state<string[]>([])
 
+  const cloud = isCloud(was.hypervisor.split('@')[0] as HypervisorKind)
+  let sizeName = $state(was.size ?? '')
   let vcpus = $state(was.vcpus)
   let memoryMiB = $state(was.memoryMiB)
   let disk = $state(disks[0]?.name ?? '')
@@ -49,7 +51,7 @@
   let to = $state('')
 
   $effect(() => {
-    if (task === 'change' && session.can('admin')) hypervisors.options(ref.hypervisor).then((x) => ((o = x), (storage = x.storages[0]?.value ?? ''))).catch((e) => (error = errorText(e)))
+    if (task === 'change' && session.can('admin')) hypervisors.options(ref.hypervisor, cloud ? was.node : '').then((x) => ((o = x), (storage = x.storages[0]?.value ?? ''))).catch((e) => (error = errorText(e)))
     if (task === 'import') {
       Promise.all([activePools(), api.networks()]).then(([p, n]) => {
         pools = p.map((x) => ({ name: x.name, free: x.availableBytes ?? 0 })).sort((a, b) => b.free - a.free)
@@ -61,6 +63,7 @@
   })
 
   let wanted = $derived<HvChange>({
+    ...(cloud && sizeName !== was.size ? { size: sizeName } : {}),
     ...(vcpus !== was.vcpus ? { vcpus } : {}),
     ...(memoryMiB !== was.memoryMiB ? { memoryMiB } : {}),
     ...(disk && size > sizeOf(disk) ? { growDisk: disk, growToGiB: size } : {}),
@@ -107,10 +110,17 @@
 <Dialog open title={TITLES[task]} width={520} {onclose}>
   <form id="hv-task" class="deck-form" onsubmit={(e) => (e.preventDefault(), void go())}>
     {#if task === 'change'}
-      <div class="row">
+      {#if cloud}
+        {#if o?.sizes}
+          <label class="ui-field"><span class="label">{t('Size')}</span><select class="ui-input" bind:value={sizeName}>
+            {#if !o.sizes.some((x) => x.name === was.size)}<option value={was.size ?? ''}>{was.size}</option>{/if}
+            {#each o.sizes as x (x.name)}<option value={x.name}>{x.name} · {t('{n} CPUs', { n: x.vcpus })}, {formatBytes(x.memoryMiB * 1024 * 1024)}{x.monthly ? ` · ${t('{price} a month', { price: price(x.monthly, o.currency) })}` : ''}</option>{/each}
+          </select><span class="hint">{was.state === 'running' ? t('Most clouds change the size only while the machine is off: shut it down first.') : t('The new price counts from then on.')}</span></label>
+        {:else if session.can('admin') && !error}<p class="hint">{t('Loading…')}</p>{/if}
+      {:else}<div class="row">
         <label class="ui-field"><span class="label">{t('CPUs')}</span><input class="ui-input" type="number" min="1" bind:value={vcpus} /></label>
         <label class="ui-field"><span class="label">{t('Memory (MiB)')}</span><input class="ui-input" type="number" min="64" step="any" bind:value={memoryMiB} /></label>
-      </div>
+      </div>{/if}
       {#if disks.length}
         <div class="row">
           <label class="ui-field"><span class="label">{t('Disk')}</span><select class="ui-input" bind:value={disk} onchange={() => (size = sizeOf(disk))}>{#each disks as d (d.name)}<option value={d.name}>{d.name}</option>{/each}</select></label>
@@ -118,7 +128,7 @@
         </div>
         <p class="hint">{t('A disk can only grow; the file system inside is enlarged in the machine.')}</p>
       {/if}
-      {#if o && session.can('admin')}
+      {#if o && !cloud && session.can('admin')}
         <div class="row">
           <label class="ui-field"><span class="label">{t('New disk (GiB)')}</span><input class="ui-input" type="number" min="0" bind:value={addGiB} /></label>
           {#if addGiB > 0 && o.storages.length}<label class="ui-field"><span class="label">{t('Storage')}</span><select class="ui-input" bind:value={storage}>{#each o.storages as c (c.value)}<option value={c.value}>{c.label}</option>{/each}</select></label>{/if}
@@ -130,7 +140,7 @@
           </div>
         {/if}
       {/if}
-      {#if was.state === 'running'}<p class="hint">{t('While it runs, the platform may refuse some of this or use it only after a restart.')}</p>{/if}
+      {#if was.state === 'running' && !cloud}<p class="hint">{t('While it runs, the platform may refuse some of this or use it only after a restart.')}</p>{/if}
     {:else if task === 'clone'}
       <label class="ui-field"><span class="label">{t('Name')}</span><input class="ui-input mono" bind:value={name} autocapitalize="off" spellcheck="false" /></label>
       <p class="hint">{t('A full copy on the same platform, switched off.')}</p>

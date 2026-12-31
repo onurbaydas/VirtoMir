@@ -493,7 +493,7 @@ func (s *Server) changePlatformMachine(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
 	if identity(r).Role < auth.Admin {
-		if c.NIC != "" || c.AddDiskGiB != 0 {
+		if c.NIC != "" || c.AddDiskGiB != 0 || c.Size != "" { // a size is money
 			s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "new disks and other networks are for administrators"})
 			return
 		}
@@ -521,6 +521,10 @@ func (s *Server) changePlatformMachine(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+	}
+	if hv, ok := h.(hypervisors.Hypervisor); ok && hypervisors.IsSlow(hv) {
+		s.slowChange(w, r, func(ctx context.Context) error { return h.Change(ctx, id, c) })
+		return
 	}
 	if err := h.Change(ctx, id, c); err != nil {
 		s.writeError(w, err)
@@ -647,7 +651,13 @@ func (s *Server) importPlatformMachine(w http.ResponseWriter, r *http.Request) {
 	saver, saves := h.(hypervisors.Saver)
 	req := imports.Request{Name: b.Name, Pool: b.Pool, OS: b.OS, Machine: d.ID}
 	root := ""
+	source, named := h.(hypervisors.MachineSource)
 	switch {
+	case named:
+		if req.Connection, req.Machine, err = source.ImportMachine(r.Context(), d.ID); err != nil {
+			s.writeError(w, err)
+			return
+		}
 	case connects && !(saves && d.State == "running" && slices.Contains(d.Can, hypervisors.CanBackup)): // a running one through its own snapshot
 		if req.Connection, err = from.ImportFrom(); err != nil {
 			s.writeError(w, err)

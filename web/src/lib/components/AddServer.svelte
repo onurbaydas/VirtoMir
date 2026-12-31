@@ -4,11 +4,13 @@
   import Radar from '@lucide/svelte/icons/radar'
   import Search from '@lucide/svelte/icons/search'
   import { errorText } from '../api'
-  import { experimental, hostNameFor, hypervisors, KIND_NAMES, REMOTE_KINDS, SSH_KINDS, USUAL_USER, type Confirm, type Found, type HypervisorKind, type Hypervisor } from '../hypervisors'
+  import { CLOUD_KINDS, experimental, hostNameFor, hypervisors, KIND_NAMES, REMOTE_KINDS, SSH_KINDS, USUAL_USER, type Confirm, type Found, type HypervisorKind, type Hypervisor } from '../hypervisors'
   import { t } from '../i18n.svelte'
+  import { imports, type Cloud } from '../imports'
   import { track } from '../jobs'
   import { router } from '../router.svelte'
   import { toasts } from '../toast.svelte'
+  import CloudForm from './CloudForm.svelte'
   import Dialog from './Dialog.svelte'
 
   let { have, first = '', onclose, onadded }: { have: Hypervisor[]; first?: HypervisorKind | ''; onclose: () => void; onadded: () => void } = $props()
@@ -22,6 +24,24 @@
   let region = $state('')
   let typedName = $state('')
   let install = $state(true)
+
+  // An account of a public cloud instead of a server.
+  let clouds = $state<Cloud[] | null>(null)
+  let inCloud = $state(false)
+  async function chooseCloud() {
+    inCloud = true
+    error = ''
+    try {
+      clouds ??= await imports.clouds()
+    } catch (e) {
+      error = errorText(e)
+    }
+  }
+  function cloudAdded(_: Cloud[], name: string) {
+    toasts.push({ kind: 'info', title: t('{name} connected', { name }) })
+    onadded()
+    onclose()
+  }
 
   let looking = $state(false)
   let scanning = $state(false)
@@ -125,7 +145,19 @@
 </script>
 
 <Dialog open title={t('Add a server')} subtitle={t('VirtoMir finds out what runs there and manages its machines from here')} width={600} {onclose}>
-  <form id="hv-add" class="deck-form" onsubmit={(e) => (e.preventDefault(), void (kind || !address.trim() ? submit() : look()))}>
+  {#if !first && !confirm}
+    <div class="what" role="group" aria-label={t('What to add')}>
+      <button type="button" class="ui-btn" class:ghost={inCloud} aria-pressed={!inCloud} onclick={() => ((inCloud = false), (error = ''))}>{t('A server')}</button>
+      <button type="button" class="ui-btn" class:ghost={!inCloud} aria-pressed={inCloud} onclick={() => void chooseCloud()}>{t('A cloud account')}</button>
+    </div>
+  {/if}
+  {#if inCloud}
+    <div class="deck-form">
+      <p class="hint">{t('Its machines show up here with their prices; you can make, resize and delete them, take snapshots and change their firewall. Clouds are experimental: they were tried against made-up answers, not with real accounts yet.')}</p>
+      {#if error}<div class="ui-error-box">{error}</div>{/if}
+      {#if clouds}<CloudForm kinds={CLOUD_KINDS} have={clouds} onsaved={cloudAdded} />{/if}
+    </div>
+  {:else}<form id="hv-add" class="deck-form" onsubmit={(e) => (e.preventDefault(), void (kind || !address.trim() ? submit() : look()))}>
     {#if confirm}
       <p>{t('This is the first connection to {name}. Compare this with what the server itself shows; a different one means that something else is answering.', { name: address.trim() })}</p>
       {#if confirm.fingerprint}<div class="ui-field"><span class="label">{t('Certificate (SHA-256)')}</span><code class="print">{confirm.fingerprint}</code></div>{/if}
@@ -180,14 +212,19 @@
       {#if kind && problem}<p class="hint">{problem}</p>{/if}
     {/if}
     {#if error}<div class="ui-error-box">{error}</div>{/if}
-  </form>
+  </form>{/if}
   {#snippet footer()}
     {#if confirm}<button class="ui-btn ghost" onclick={() => (confirm = null)}>{t('Back')}</button>{:else}<button class="ui-btn ghost" onclick={onclose}>{t('Cancel')}</button>{/if}
-    <button class="ui-btn primary" form="hv-add" disabled={!!problem || saving || looking} title={problem}>{saving ? t('Connecting…') : confirm ? t('It is the same, connect') : t('Connect')}</button>
+    {#if !inCloud}<button class="ui-btn primary" form="hv-add" disabled={!!problem || saving || looking} title={problem}>{saving ? t('Connecting…') : confirm ? t('It is the same, connect') : t('Connect')}</button>{/if}
   {/snippet}
 </Dialog>
 
 <style>
+  .what {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
   .find {
     display: flex;
     flex-wrap: wrap;

@@ -4,12 +4,16 @@
 import { api, scoped, sendFile, type Job } from './api'
 import { list } from './reply'
 
-export type CloudKind = 'aws' | 'azure' | 'gcp' | 'oci'
-export type ImportKind = 'proxmox' | 'xen' | 'hyperv' | 'libvirt' | 'ovirt' | 'nutanix' | 'openstack' | 'incus' | 'kubevirt' | 'vmx' | 'virtualbox' | 'parallels' | 'utm' | 'vma' | 'xva' | 'hyperv-export' | CloudKind
-export const CLOUD_NAMES: Record<CloudKind, string> = { aws: 'Amazon Web Services', azure: 'Microsoft Azure', gcp: 'Google Cloud', oci: 'Oracle Cloud' }
+/** Clouds machines can be copied from and to. */
+export type CopyCloudKind = 'aws' | 'azure' | 'gcp' | 'oci'
+export type CloudKind = CopyCloudKind | 'hetzner' | 'digitalocean' | 'vultr' | 'linode' | 'scaleway'
+export type ImportKind = 'proxmox' | 'xen' | 'hyperv' | 'libvirt' | 'ovirt' | 'nutanix' | 'openstack' | 'incus' | 'kubevirt' | 'vmx' | 'virtualbox' | 'parallels' | 'utm' | 'vma' | 'xva' | 'hyperv-export' | CopyCloudKind
+const COPY_CLOUD_NAMES: Record<CopyCloudKind, string> = { aws: 'Amazon Web Services', azure: 'Microsoft Azure', gcp: 'Google Cloud', oci: 'Oracle Cloud' }
+export const COPY_CLOUDS = Object.keys(COPY_CLOUD_NAMES) as CopyCloudKind[]
+export const CLOUD_NAMES: Record<CloudKind, string> = { ...COPY_CLOUD_NAMES, hetzner: 'Hetzner Cloud', digitalocean: 'DigitalOcean', vultr: 'Vultr', linode: 'Akamai (Linode)', scaleway: 'Scaleway' }
 export const IMPORT_NAMES: Record<ImportKind, string> = {
   proxmox: 'Proxmox VE', xen: 'XCP-ng / XenServer', hyperv: 'Hyper-V', libvirt: 'KVM / libvirt', ovirt: 'oVirt / RHV / OLVM', nutanix: 'Nutanix AHV', openstack: 'OpenStack', incus: 'Incus', kubevirt: 'KubeVirt / OpenShift / Harvester',
-  vmx: 'VMware Workstation / Fusion', virtualbox: 'VirtualBox', parallels: 'Parallels Desktop', utm: 'UTM', vma: 'Proxmox backup (.vma)', xva: 'XenServer export (.xva)', 'hyperv-export': 'Hyper-V export', ...CLOUD_NAMES,
+  vmx: 'VMware Workstation / Fusion', virtualbox: 'VirtualBox', parallels: 'Parallels Desktop', utm: 'UTM', vma: 'Proxmox backup (.vma)', xva: 'XenServer export (.xva)', 'hyperv-export': 'Hyper-V export', ...COPY_CLOUD_NAMES,
 }
 
 /** How a source is reached. */

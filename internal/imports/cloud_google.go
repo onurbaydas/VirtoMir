@@ -269,6 +269,9 @@ func (g *googleCloud) dropObject(ctx context.Context, name string) {
 }
 
 func (g *googleCloud) fetch(ctx context.Context, ref, dir string, report func(string)) (virt.ImportSource, error) {
+	if g.bucket == "" {
+		return virt.ImportSource{}, errNoBucket
+	}
 	name := cloudName("virtomir-copy")
 	report("Google makes an image")
 	if err := g.operate(ctx, "The image", http.MethodPost, "/global/images", map[string]any{"name": name, "sourceDisk": ref, "description": "Made by VirtoMir to copy a machine; it is deleted afterwards."}); err != nil {

@@ -305,6 +305,9 @@ func (o *oracleCloud) dropImage(ctx context.Context, id string) {
 }
 
 func (o *oracleCloud) fetch(ctx context.Context, ref, dir string, report func(string)) (virt.ImportSource, error) {
+	if o.c.Bucket == "" {
+		return virt.ImportSource{}, errNoBucket
+	}
 	name := cloudName("virtomir-copy") + ".qcow2"
 	at, bucket, err := o.object(ctx, name)
 	if err != nil {

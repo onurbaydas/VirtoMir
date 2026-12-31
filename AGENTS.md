@@ -69,11 +69,13 @@ internal/hypervisors/ ← machines of other hypervisors (ADR-0084): libvirt.go (
                        proxmox.go, vmware.go, hyperv.go (PowerShell over SSH), xcpng.go, kvm.go (libvirt over SSH), clouds.go (oVirt, Nutanix, OpenStack);
                        remote.go adds, recognises and scans, watch.go looks every 30 s and keeps the last known state, tags.go: keys "hv:id", owner,
                        project, backups; rfb.go signs in to screens. API: internal/api/platforms.go
+internal/clouds/     ← machines, prices, firewalls and addresses of nine public clouds (ADR-0089), one file each behind Provider; internal/hypervisors/cloud.go
+                       shows every account as a platform (kind@name); tests talk to made-up clouds through clouds.Transport
 internal/sealed/     ← small secrets of other systems, encrypted in the state folder
                        API: internal/api/hypervisors.go; TestLive runs one machine's whole life on a real hypervisor (see its comment)
 internal/imports/    ← machines from other platforms (ADR-0085), one file each: proxmox.go (SSH + qemu-nbd), xapi.go (XCP-ng, XenServer), hyperv.go
                        (PowerShell + SFTP over SSH), libvirt.go, ovirt.go, nutanix.go, openstack.go, vmx.go and desktop.go (folders), backupfiles.go
-                       (vzdump, .xva, Hyper-V exports), cloud*.go (AWS, Azure, Google, Oracle: both ways; accounts.go keeps the accounts);
+                       (vzdump, .xva, Hyper-V exports), cloud*.go (AWS, Azure, Google, Oracle: both ways; accounts.go keeps the accounts, cloudsession.go signs in);
                        layers.go reads chains of deltas, bundle.go unpacks what a browser sends; internal/virt/importmachine.go writes the disks
                        and defines the machine. API: internal/api/platformimports.go, clouds.go; TestLive needs an SSH server (see its comment)
 internal/vmware/     ← the VMware import: inventory, virt-v2v, waves; warm.go copies running machines with changed block tracking, library.go content

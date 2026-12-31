@@ -16,13 +16,14 @@
   import MoveRight from '@lucide/svelte/icons/move-right'
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal'
   import { api, errorText, type HistoryRange, type Project } from '../api'
-  import { experimental, hvLines, hvRef, hypervisors, KIND_NAMES, PLATFORM_KINDS, type HvAction, type HvCan, type HvDetail, type HypervisorKind } from '../hypervisors'
+  import { experimental, hvLines, hvRef, hypervisors, isCloud, KIND_NAMES, PLATFORM_KINDS, price, type HvAction, type HvCan, type HvDetail, type HypervisorKind } from '../hypervisors'
   import { ago, formatBytes } from '../format'
   import { t } from '../i18n.svelte'
   import { live } from '../live.svelte'
   import { router } from '../router.svelte'
   import { session } from '../session.svelte'
   import { toasts } from '../toast.svelte'
+  import CloudFirewall from '../components/CloudFirewall.svelte'
   import BackupsPanel from '../components/BackupsPanel.svelte'
   import ConfirmButton from '../components/ConfirmButton.svelte'
   import ContainerShell from '../components/ContainerShell.svelte'
@@ -38,7 +39,8 @@
   let kind = $derived(hypervisor.split('@')[0] as HypervisorKind)
   let m = $state<HvDetail | null>(null)
   let key = $derived(hvRef(ref))
-  let platform = $derived((PLATFORM_KINDS as string[]).includes(kind))
+  let cloud = $derived(isCloud(kind))
+  let platform = $derived(cloud || (PLATFORM_KINDS as string[]).includes(kind))
   let admin = $derived(session.can('admin'))
   // The role, a right on this one machine, or being its owner.
   let edit = $derived(session.canManage({ uuid: key, owner: m?.owner }))
@@ -75,7 +77,7 @@
     void router.host
     void ref
     void load()
-    const timer = setInterval(() => !document.hidden && !busy && void load(), 5000)
+    const timer = setInterval(() => !document.hidden && !busy && void load(), cloud ? 30_000 : 5000) // clouds count requests
     return () => clearInterval(timer)
   })
 
@@ -165,7 +167,7 @@
           {#if can.includes('pause')}<button class="ui-btn ghost" disabled={busy} onclick={() => act('pause')}><Pause size={14} /> {t('Pause')}</button>{/if}
           {#if can.includes('poweroff')}<ConfirmButton size="md" label={t('Force off')} icon={Zap} disabled={busy} confirm={t('End it without letting it save')} run={() => act('poweroff')} />{/if}
         {/if}
-        {#if mayDelete && has('delete') && (m.state === 'stopped' || m.state === 'failed')}<ConfirmButton size="md" label={t('Delete')} icon={Trash} disabled={busy} confirm={t('Delete {name} and its disk', { name })} run={remove} />{/if}
+        {#if mayDelete && has('delete') && (m.state === 'stopped' || m.state === 'failed')}<ConfirmButton size="md" label={t('Delete')} icon={Trash} disabled={busy} confirm={m.fixedAddress ? t('Delete {name} and its disk; its address stays and costs', { name }) : t('Delete {name} and its disk', { name })} run={remove} />{/if}
       </div>
     </header>
 
@@ -189,9 +191,10 @@
           <dl>
             <dt>{t('CPUs')}</dt><dd>{m.vcpus || t('no limit')}</dd>
             <dt>{t('Memory')}</dt><dd>{m.memoryMiB ? formatBytes(m.memoryMiB * 1024 * 1024) : t('no limit')}</dd>
-            <dt>{t('Starts with the host')}</dt><dd>{m.autostart ? t('yes') : t('no')}</dd>
+            {#if cloud}<dt>{t('Size')}</dt><dd>{m.size}</dd><dt>{t('Costs')}</dt><dd>{m.monthly ? t('{price} a month', { price: price(m.monthly, m.currency) }) : t('not known')}</dd>
+            {:else}<dt>{t('Starts with the host')}</dt><dd>{m.autostart ? t('yes') : t('no')}</dd>{/if}
             {#if m.group}<dt>{kind === 'incus' ? t('Project') : platform ? t('Group') : t('Namespace')}</dt><dd>{m.group}</dd>{/if}
-            {#if m.node}<dt>{t('Host')}</dt><dd>{m.node}</dd>{/if}
+            {#if m.node}<dt>{cloud ? t('Region') : t('Host')}</dt><dd>{m.node}</dd>{/if}
             {#if m.owner}<dt>{t('Owner')}</dt><dd>{m.owner}</dd>{/if}
             {#if m.created}<dt>{t('Created')}</dt><dd>{since(m.created)}</dd>{/if}
           </dl>
@@ -208,6 +211,12 @@
             {#each m.nics as n, i (i)}<dt>{n.name || t('Adapter')}</dt><dd>{n.network}{#if n.mac}<br /><span class="mono small muted">{n.mac}</span>{/if}</dd>{/each}
             <dt>{t('Address')}</dt><dd class="mono">{#each m.addresses as a (a)}<div>{a}</div>{:else}–{/each}</dd>
           </dl>
+          {#if admin && has('address')}
+            {#if m.fixedAddress}<p class="hint">{t('The public address stays its own. It keeps costing when the machine is deleted: give it back first.')}</p>
+              <ConfirmButton label={t('Give the address back')} disabled={busy} confirm={t('The machine gets another one')} run={async () => void (await change(() => hypervisors.fixAddress(ref, false)))} />
+            {:else}<p class="hint">{t('The public address may change when the machine is stopped.')}</p>
+              <ConfirmButton label={t('Keep an address')} disabled={busy} confirm={t('Connections break if the cloud gives it a new one')} run={async () => void (await change(() => hypervisors.fixAddress(ref, true), t('The machine has an address that stays')))} />{/if}
+          {/if}
         </section>
       </div>
       <section class="ui-panel card">
@@ -220,6 +229,7 @@
           </tbody>
         </table>
       </section>
+      {#if m.firewall}<CloudFirewall firewall={m.firewall} admin={admin && has('firewall')} {busy} onallow={(r) => change(() => hypervisors.allow(ref, r), t('Rule added'))} onrevoke={(rule) => change(() => hypervisors.revoke(ref, rule))} />{/if}
       {#if m.usage}
         {@const memory = m.memoryMiB}
         <div class="bar"><h3>{t('Charts')}</h3><RangeTabs bind:value={() => range as Range, (v) => v !== 'live' && (range = v)} live={false} /></div>

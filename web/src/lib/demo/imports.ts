@@ -50,7 +50,7 @@ const SOURCES: Record<ImportKind, ImportableMachine[]> = {
 
 const fail = (status: number, error: string) => ({ status, json: { error } })
 
-let clouds: Cloud[] = [{ name: 'Company AWS', kind: 'aws', region: 'eu-central-1', id: 'AKIAEXAMPLE', secret: '••••••••' }]
+let clouds: Cloud[] = [{ name: 'Web shop', kind: 'hetzner', region: 'fsn1', secret: '••••••••' }, { name: 'Company AWS', kind: 'aws', region: 'eu-central-1', id: 'AKIAEXAMPLE', secret: '••••••••' }]
 
 /** Answers /api/v1/clouds…, undefined: no such call. */
 export function cloudsDemo(method: string, name: string | undefined, body: any): { status: number; json?: unknown } | undefined {
@@ -58,7 +58,7 @@ export function cloudsDemo(method: string, name: string | undefined, body: any):
   if (!name && method === 'PUT') {
     if (!body?.name || !(body.kind in CLOUD_NAMES) || !body.secret) return fail(422, 'Fill in the secret.')
     clouds = [...clouds.filter((c) => c.name !== body.name), { ...body, secret: '••••••••' }].sort((a, b) => a.name.localeCompare(b.name))
-    return { status: 200, json: { clouds, machines: SOURCES[body.kind as ImportKind].length } }
+    return { status: 200, json: { clouds, machines: SOURCES[body.kind as ImportKind]?.length ?? 0 } }
   }
   if (name && method === 'DELETE') {
     if (!clouds.some((c) => c.name === name)) return fail(404, 'no such account')
@@ -67,6 +67,7 @@ export function cloudsDemo(method: string, name: string | undefined, body: any):
   }
   return undefined
 }
+export const cloudAccounts = () => clouds
 export const cloudOf = (name: string) => clouds.find((c) => c.name === name)
 
 /** Answers /api/v1/imports/…; machine is what the import makes. */

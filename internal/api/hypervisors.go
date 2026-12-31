@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/onurbaydas/virtomir/internal/auth"
+	"github.com/onurbaydas/virtomir/internal/clouds"
 	"github.com/onurbaydas/virtomir/internal/engines"
 	"github.com/onurbaydas/virtomir/internal/hypervisors"
 	"github.com/onurbaydas/virtomir/internal/imports"
@@ -29,6 +30,9 @@ func (s *Server) hypervisorRoutes(mux *routeMux) {
 	mux.HandleFunc("GET /api/v1/hypervisors/{hv}/machines/{id}", s.getHypervisorMachine)
 	mux.HandleFunc("DELETE /api/v1/hypervisors/{hv}/machines/{id}", s.deleteHypervisorMachine)
 	mux.HandleFunc("POST /api/v1/hypervisors/{hv}/machines/{id}/actions/{action}", s.hypervisorAction)
+	mux.HandleFunc("POST /api/v1/hypervisors/{hv}/machines/{id}/firewall", s.allowIn)
+	mux.HandleFunc("DELETE /api/v1/hypervisors/{hv}/machines/{id}/firewall/{rule}", s.revokeIn)
+	mux.HandleFunc("PUT /api/v1/hypervisors/{hv}/machines/{id}/address", s.fixAddress)
 	mux.HandleFunc("POST /api/v1/hypervisors/{hv}/machines/{id}/snapshots", s.takeHypervisorSnapshot)
 	mux.HandleFunc("POST /api/v1/hypervisors/{hv}/machines/{id}/snapshots/{name}/revert", s.revertHypervisorSnapshot)
 	mux.HandleFunc("DELETE /api/v1/hypervisors/{hv}/machines/{id}/snapshots/{name}", s.deleteHypervisorSnapshot)
@@ -67,6 +71,12 @@ func (s *Server) removeRemoteHypervisor(w http.ResponseWriter, r *http.Request) 
 		s.writeError(w, err)
 		return
 	}
+	s.forgetSchedules(hv)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// forgetSchedules of the machines of a host that is gone.
+func (s *Server) forgetSchedules(hv string) {
 	if s.schedules != nil {
 		for _, sc := range s.schedules.List("") {
 			if strings.HasPrefix(sc.Domain, hv+":") {
@@ -74,7 +84,6 @@ func (s *Server) removeRemoteHypervisor(w http.ResponseWriter, r *http.Request) 
 			}
 		}
 	}
-	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) putKubeconfig(w http.ResponseWriter, r *http.Request) {
@@ -101,7 +110,13 @@ func (s *Server) hypervisorOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
-	o, err := h.Options(ctx)
+	var o hypervisors.Options
+	var err error
+	if g, regional := h.(hypervisors.Regioner); regional {
+		o, err = g.RegionOptions(ctx, r.URL.Query().Get("region"))
+	} else {
+		o, err = h.Options(ctx)
+	}
 	if err != nil {
 		s.writeError(w, err)
 		return
@@ -188,11 +203,79 @@ func (s *Server) hypervisorChange(w http.ResponseWriter, r *http.Request, change
 	// A clean shutdown or a restored snapshot takes its time.
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
+	if hypervisors.IsSlow(h) {
+		s.slowChange(w, r, func(ctx context.Context) error { return change(ctx, h, r.PathValue("id")) })
+		return
+	}
 	if err := change(ctx, h, r.PathValue("id")); err != nil {
 		s.writeError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// slowPatience is how long a request waits for a change in a cloud.
+var slowPatience = 45 * time.Second
+
+// slowChange runs a change that may take many minutes as a job. When it is through soon the
+// answer is the usual one; otherwise it is 202 with the job, which goes on alone.
+func (s *Server) slowChange(w http.ResponseWriter, r *http.Request, change func(context.Context) error) {
+	done := make(chan error, 1)
+	what := strings.TrimPrefix(r.URL.Path, "/api/v1/hypervisors/")
+	if _, rest, ok := keyOfPath(r.URL.Path); ok {
+		what = r.PathValue("hv") + ": " + strings.Join(append([]string{r.Method}, rest...), " ")
+	}
+	job := s.jobs.Start("cloud", what, func(ctx context.Context, report func(string)) (string, error) {
+		report("Waiting for the cloud…")
+		err := change(ctx)
+		done <- err
+		return "", err
+	})
+	select {
+	case err := <-done:
+		if err != nil {
+			s.writeError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	case <-time.After(slowPatience):
+		s.writeJSON(w, http.StatusAccepted, job)
+	case <-r.Context().Done():
+	}
+}
+
+// allowIn lets something through the firewall a cloud has in front of a machine.
+func (s *Server) allowIn(w http.ResponseWriter, r *http.Request) {
+	f, ok := platform[hypervisors.Firewaller](s, w, r, "firewall that can be changed from here")
+	if !ok {
+		return
+	}
+	var rule clouds.Rule
+	if !s.decode(w, r, &rule) {
+		return
+	}
+	s.slowChange(w, r, func(ctx context.Context) error { return f.Allow(ctx, r.PathValue("id"), rule) })
+}
+
+func (s *Server) revokeIn(w http.ResponseWriter, r *http.Request) {
+	if f, ok := platform[hypervisors.Firewaller](s, w, r, "firewall that can be changed from here"); ok {
+		s.slowChange(w, r, func(ctx context.Context) error { return f.Revoke(ctx, r.PathValue("id"), r.PathValue("rule")) })
+	}
+}
+
+// fixAddress gives a machine a public address that stays, or gives it back.
+func (s *Server) fixAddress(w http.ResponseWriter, r *http.Request) {
+	f, ok := platform[hypervisors.Addresser](s, w, r, "public addresses to keep")
+	if !ok {
+		return
+	}
+	var b struct {
+		Fixed bool `json:"fixed"`
+	}
+	if !s.decode(w, r, &b) {
+		return
+	}
+	s.slowChange(w, r, func(ctx context.Context) error { return f.FixAddress(ctx, r.PathValue("id"), b.Fixed) })
 }
 
 func (s *Server) deleteHypervisorMachine(w http.ResponseWriter, r *http.Request) {

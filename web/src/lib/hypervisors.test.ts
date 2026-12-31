@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 ;(globalThis as any).location = { pathname: '/', hash: '', search: '', origin: 'http://localhost' }
 ;(globalThis as any).window ??= { addEventListener() {} }
-const { hvHref, hvNameFor, hvProblem, imagesFor } = await import('./hypervisors')
+const { costOf, hvHref, hvNameFor, hvProblem, imagesFor } = await import('./hypervisors')
 type HvOptions = import('./hypervisors').HvOptions
 type HvSpec = import('./hypervisors').HvSpec
 
@@ -26,6 +26,20 @@ describe('other hypervisors', () => {
     expect(hvProblem({ ...s, memoryMiB: 8192 }, o, [], host)).toBe('memory')
     expect(hvProblem({ ...s, sshKey: 'hunter2' }, o, [], host)).toBe('key')
     expect(hvProblem({ ...s, network: '' }, o, [], host)).toBe('network')
+  })
+  it('checks a new machine in a cloud, and adds up what they cost', () => {
+    const c: HvOptions = { ...o, images: [{ value: 'a', label: 'A', arch: 'arm64' }, { value: 'x', label: 'X', arch: 'x86_64' }], sizes: [{ name: 's', vcpus: 2, memoryMiB: 2048, arch: 'x86_64' }], sshKeyNeeded: true, chooseDisk: true, minDiskGiB: 10 }
+    const n = { ...s, size: 's', sshKey: 'ssh-ed25519 AAAA a', vcpus: 0, memoryMiB: 0 }
+    expect(hvProblem(n, c, [], host)).toBe('')
+    expect(hvProblem({ ...n, size: 'z' }, c, [], host)).toBe('size')
+    expect(hvProblem({ ...n, sshKey: '' }, c, [], host)).toBe('nokey')
+    expect(hvProblem({ ...n, diskGiB: 5 }, c, [], host)).toBe('mindisk')
+    expect(imagesFor(c, 'vm', 's').map((i) => i.value)).toEqual(['x'])
+    const m = (monthly: number | undefined, currency?: string) => ({ monthly, currency }) as import('./hypervisors').HvMachine
+    const sum = costOf([m(3, 'EUR'), m(4.5, 'EUR'), m(undefined, 'USD'), m(undefined)])
+    expect(sum.sums).toHaveLength(1)
+    expect(sum.sums[0]).toContain('7.50')
+    expect(sum.unknown).toBe(1)
   })
   it('offers the images that fit the type, and links with odd IDs', () => {
     expect(imagesFor(o, 'container').map((i) => i.value)).toEqual(['a'])

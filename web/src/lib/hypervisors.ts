@@ -3,17 +3,22 @@
 // /api/v1/hypervisors; mirrors internal/hypervisors.
 
 import { api, type HistoryRange, type HistoryResult, type Job } from './api'
+import { CLOUD_NAMES, type CloudKind } from './imports'
+import { lang } from './i18n.svelte'
 import { list } from './reply'
 
 const enc = encodeURIComponent
 
 export type PlatformKind = 'proxmox' | 'vmware' | 'hyperv' | 'xcpng' | 'kvm' | 'ovirt' | 'nutanix' | 'openstack'
-export type HypervisorKind = PlatformKind | 'incus' | 'ch' | 'firecracker' | 'crosvm' | 'kubevirt' | 'xen' | 'bhyve'
+export type HypervisorKind = PlatformKind | CloudKind | 'incus' | 'ch' | 'firecracker' | 'crosvm' | 'kubevirt' | 'xen' | 'bhyve'
 export const KIND_NAMES: Record<HypervisorKind, string> = {
   proxmox: 'Proxmox VE', vmware: 'VMware vSphere', hyperv: 'Hyper-V', xcpng: 'XCP-ng / XenServer', kvm: 'KVM (libvirt)', ovirt: 'oVirt', nutanix: 'Nutanix AHV', openstack: 'OpenStack',
-  incus: 'Incus', ch: 'Cloud Hypervisor', firecracker: 'Firecracker', crosvm: 'crosvm', kubevirt: 'KubeVirt', xen: 'Xen', bhyve: 'bhyve',
+  incus: 'Incus', ch: 'Cloud Hypervisor', firecracker: 'Firecracker', crosvm: 'crosvm', kubevirt: 'KubeVirt', xen: 'Xen', bhyve: 'bhyve', ...CLOUD_NAMES,
 }
 export const PLATFORM_KINDS: PlatformKind[] = ['proxmox', 'vmware', 'hyperv', 'xcpng', 'kvm', 'ovirt', 'nutanix', 'openstack']
+/** Accounts of public clouds (ADR-0089). */
+export const CLOUD_KINDS = Object.keys(CLOUD_NAMES) as CloudKind[]
+export const isCloud = (k: HypervisorKind): k is CloudKind => k in CLOUD_NAMES
 /** Can be added as another host. */
 export const REMOTE_KINDS: HypervisorKind[] = [...PLATFORM_KINDS, 'incus', 'xen', 'bhyve', 'ch']
 /** Reached with this host's SSH key; a password only puts the key there. */
@@ -35,6 +40,8 @@ export interface Hypervisor {
   message?: string
   /** What it calls itself, like VMware ESXi. */
   product?: string
+  /** An account of a public cloud. */
+  cloud?: boolean
 }
 
 export interface HvUsage {
@@ -97,8 +104,10 @@ export interface Confirm {
   fingerprint?: string
   sshFingerprint?: string
 }
-export type HvCan = 'change' | 'clone' | 'migrate' | 'screen' | 'link' | 'backup' | 'import' | 'delete'
+export type HvCan = 'change' | 'clone' | 'migrate' | 'screen' | 'link' | 'backup' | 'import' | 'delete' | 'firewall' | 'address'
 export interface HvChange {
+  /** Of a cloud, instead of CPUs and memory. */
+  size?: string
   vcpus?: number
   memoryMiB?: number
   growDisk?: string
@@ -130,6 +139,10 @@ export interface HvMachine {
   project?: string
   owner?: string
   usage?: HvUsage
+  /** What the cloud calls its CPUs and memory, and costs a month at list prices; none: nobody knows. */
+  size?: string
+  monthly?: number
+  currency?: string
 }
 
 export type HvAction = 'start' | 'shutdown' | 'reboot' | 'poweroff' | 'pause' | 'resume'
@@ -146,12 +159,37 @@ export interface HvDetail extends HvMachine {
   can: HvCan[]
   /** Nodes it could move to. */
   nodes?: string[]
+  firewall?: { on: boolean; rules: CloudRule[] }
+  /** Its public address stays its own. */
+  fixedAddress?: boolean
+}
+
+/** Something a cloud lets in to a machine; without ports: all of them. */
+export interface CloudRule {
+  id: string
+  protocol: string
+  ports: string
+  source: string
+  note?: string
+  /** Other machines use it too. */
+  shared?: boolean
+}
+
+/** CPUs and memory a cloud sells together. */
+export interface HvSize {
+  name: string
+  vcpus: number
+  memoryMiB: number
+  diskGiB?: number
+  arch?: string
+  monthly?: number
 }
 
 export interface Choice {
   value: string
   label: string
   types?: string[]
+  arch?: string
 }
 
 export interface HvOptions {
@@ -165,9 +203,19 @@ export interface HvOptions {
   autostart: boolean
   missing?: string
   download?: string
+  sshKeyNeeded?: boolean
+  /** The groups are regions; everything else is what this region has. */
+  regional?: boolean
+  region?: string
+  /** Chosen instead of CPUs and memory. */
+  sizes?: HvSize[]
+  currency?: string
+  chooseDisk?: boolean
+  minDiskGiB?: number
 }
 
 export interface HvSpec {
+  size?: string
   name: string
   type: string
   image: string
@@ -196,21 +244,31 @@ type Ref = { hypervisor: string; id: string }
 const hv = (id: string) => `/api/v1/hypervisors/${enc(id)}`
 const at = (m: Ref) => `${hv(m.hypervisor)}/machines/${enc(m.id)}`
 
+/** A change in a cloud may outlast its request; then the answer is a job, and this waits for it. */
+async function through(answer: Promise<Job | undefined>): Promise<void> {
+  let j = await answer
+  while (j?.id && j.state === 'running') {
+    await new Promise((ok) => setTimeout(ok, 2000))
+    j = await api.job(j.id)
+  }
+  if (j?.state === 'failed') throw new Error(j.message)
+}
+
 export const hypervisors = {
   list: async () => list((await api.get<{ hypervisors: Hypervisor[] }>('/api/v1/hypervisors')).hypervisors),
   machines: async () => {
     const r = await api.get<{ machines: HvMachine[]; errors: Record<string, string> }>('/api/v1/hypervisors/machines')
     return { items: list(r.machines), errors: r.errors ?? {} }
   },
-  options: async (id: string): Promise<HvOptions> => {
-    const o = await api.get<HvOptions>(`${hv(id)}/options`)
-    return { ...o, types: list(o.types), images: list(o.images), kernels: list(o.kernels), networks: list(o.networks), storages: list(o.storages), groups: list(o.groups) }
+  options: async (id: string, region = ''): Promise<HvOptions> => {
+    const o = await api.get<HvOptions>(`${hv(id)}/options${region ? `?region=${enc(region)}` : ''}`)
+    return { ...o, types: list(o.types), images: list(o.images), kernels: list(o.kernels), networks: list(o.networks), storages: list(o.storages), groups: list(o.groups), ...(o.sizes ? { sizes: list(o.sizes) } : {}) }
   },
   prepare: (id: string) => api.post<Job>(`${hv(id)}/prepare`),
   create: (id: string, s: HvSpec) => api.post<Job>(`${hv(id)}/machines`, s),
   get: async (m: Ref): Promise<HvDetail> => {
     const d = await api.get<HvDetail>(at(m))
-    return { ...d, addresses: list(d.addresses), disks: list(d.disks), nics: list(d.nics), actions: list(d.actions), snapshots: list(d.snapshots), can: list(d.can), nodes: list(d.nodes) }
+    return { ...d, addresses: list(d.addresses), disks: list(d.disks), nics: list(d.nics), actions: list(d.actions), snapshots: list(d.snapshots), can: list(d.can), nodes: list(d.nodes), ...(d.firewall ? { firewall: { on: d.firewall.on, rules: list(d.firewall.rules) } } : {}) }
   },
   hosts: async () => list((await api.get<{ hosts: HvHost[] }>('/api/v1/hypervisors/hosts')).hosts).map((h) => ({ ...h, nodes: list(h.nodes), stores: list(h.stores) })),
   detect: async (address: string) => list((await api.post<{ found: Found[] }>('/api/v1/hypervisors/detect', { address })).found),
@@ -218,7 +276,10 @@ export const hypervisors = {
   /** Puts VirtoMir itself on a KVM host, which joins the cluster. */
   install: (r: Omit<NewRemote, 'kind'>) => api.post<Job & { confirm?: Confirm }>('/api/v1/hypervisors/install', r),
   update: (id: string, r: { username?: string; password?: string; fingerprint?: string }) => api.put<Hypervisor & { confirm?: Confirm }>(`/api/v1/hypervisors/remotes/${enc(id)}`, r),
-  change: (m: Ref, c: HvChange) => api.put(`${at(m)}/hardware`, c),
+  change: (m: Ref, c: HvChange) => through(api.put(`${at(m)}/hardware`, c)),
+  allow: (m: Ref, r: Omit<CloudRule, 'id'>) => through(api.post(`${at(m)}/firewall`, r)),
+  revoke: (m: Ref, rule: string) => through(api.delete(`${at(m)}/firewall/${enc(rule)}`)),
+  fixAddress: (m: Ref, fixed: boolean) => through(api.put(`${at(m)}/address`, { fixed })),
   clone: (m: Ref, name: string) => api.post<Job>(`${at(m)}/clone`, { name }),
   migrate: (m: Ref, node: string) => api.post<Job>(`${at(m)}/migrate`, { node }),
   backup: (m: Ref) => api.post<Job>(`${at(m)}/backup`, {}),
@@ -228,11 +289,11 @@ export const hypervisors = {
   screenPath: (m: Ref) => `${at(m)}/screen`,
   history: (m: Ref, range: HistoryRange) => api.get<HvHistory>(`${at(m)}/history?range=${HOURS[range]}`),
   nodeHistory: (id: string, node: string, range: HistoryRange) => api.get<HvHistory>(`${hv(id)}/history?range=${HOURS[range]}&node=${enc(node)}`),
-  remove: (m: Ref) => api.delete(at(m)),
-  action: (m: Ref, a: HvAction) => api.post(`${at(m)}/actions/${a}`),
-  snapshot: (m: Ref, name: string) => api.post(`${at(m)}/snapshots`, { name }),
-  revert: (m: Ref, name: string) => api.post(`${at(m)}/snapshots/${enc(name)}/revert`),
-  removeSnapshot: (m: Ref, name: string) => api.delete(`${at(m)}/snapshots/${enc(name)}`),
+  remove: (m: Ref) => through(api.delete(at(m))),
+  action: (m: Ref, a: HvAction) => through(api.post(`${at(m)}/actions/${a}`)),
+  snapshot: (m: Ref, name: string) => through(api.post(`${at(m)}/snapshots`, { name })),
+  revert: (m: Ref, name: string) => through(api.post(`${at(m)}/snapshots/${enc(name)}/revert`)),
+  removeSnapshot: (m: Ref, name: string) => through(api.delete(`${at(m)}/snapshots/${enc(name)}`)),
   consolePath: (m: Ref) => `${at(m)}/console`,
   /** Copies a QEMU/KVM machine there, switched off. */
   copyTo: (uuid: string, hypervisor: string, to: HvPlace) => api.post<Job>(`/api/v1/domains/${enc(uuid)}/copy-to-hypervisor`, { hypervisor, ...to }),
@@ -264,15 +325,29 @@ export function hostNameFor(address: string, kind: string, taken: string[]): str
 export const hvRef = (m: Ref) => `${m.hypervisor}:${m.id}`
 export const hvKey = (m: Ref) => `${m.hypervisor}/${m.id}`
 export const hvHref = (m: Ref, tab = '') => `/hypervisors/${enc(m.hypervisor)}/${enc(m.id)}${tab ? '#' + tab : ''}`
-export const hvName = (h: Hypervisor) => (h.address && h.kind !== 'kubevirt' ? `${KIND_NAMES[h.kind]} · ${h.name}` : h.name)
+export const hvName = (h: Hypervisor) => (h.cloud ? `${h.name} · ${KIND_NAMES[h.kind]}` : h.address && h.kind !== 'kubevirt' ? `${KIND_NAMES[h.kind]} · ${h.name}` : h.name)
 
 /** What the row of a list offers first. */
 export function firstAction(state: HvMachine['state']): HvAction | null {
   return state === 'running' ? 'shutdown' : state === 'paused' ? 'resume' : state === 'stopped' || state === 'failed' ? 'start' : null
 }
 
-/** The images that fit the chosen type. */
-export const imagesFor = (o: HvOptions, type: string) => o.images.filter((i) => !i.types?.length || i.types.includes(type))
+/** The images that fit the chosen type, and the processors of the chosen size. */
+export const imagesFor = (o: HvOptions, type: string, size = '') => {
+  const arch = o.sizes?.find((s) => s.name === size)?.arch
+  return o.images.filter((i) => (!i.types?.length || i.types.includes(type)) && (!i.arch || !arch || i.arch === arch))
+}
+
+/** 3.49 EUR as people write it; '' when nobody knows the price. */
+export const price = (n: number | undefined, currency = 'USD') => (n ? new Intl.NumberFormat(lang, { style: 'currency', currency }).format(n) : '')
+
+/** What machines cost a month together, one sum per currency, and how many prices are unknown. */
+export function costOf(ms: HvMachine[]): { sums: string[]; unknown: number } {
+  const by = new Map<string, number>()
+  const paid = ms.filter((m) => m.currency)
+  for (const m of paid) by.set(m.currency!, (by.get(m.currency!) ?? 0) + (m.monthly ?? 0))
+  return { sums: [...by].filter(([, n]) => n).map(([c, n]) => price(n, c)), unknown: paid.filter((m) => !m.monthly).length }
+}
 
 /** A free name from the image: debian-13, debian-13-2, … */
 export function hvNameFor(label: string, taken: string[]): string {
@@ -287,8 +362,12 @@ export function hvProblem(s: HvSpec, o: HvOptions, taken: string[], host: { memo
   if (!/^[a-z0-9]([a-z0-9-]{0,28}[a-z0-9])?$/.test(s.name)) return 'name'
   if (taken.includes(s.name)) return 'taken'
   if (!s.image) return 'image'
-  if (!(s.vcpus >= 1) || (host.cpus && s.vcpus > host.cpus)) return 'cpus'
-  if (!(s.memoryMiB >= 64) || (host.memoryMiB && s.memoryMiB > host.memoryMiB)) return 'memory'
+  if (o.sizes) {
+    if (!o.sizes.some((x) => x.name === s.size)) return 'size'
+    if (o.chooseDisk && s.diskGiB < (o.minDiskGiB ?? 1)) return 'mindisk'
+    if (o.sshKeyNeeded && !s.sshKey.trim()) return 'nokey'
+  } else if (!(s.vcpus >= 1) || (host.cpus && s.vcpus > host.cpus)) return 'cpus'
+  if (!o.sizes && (!(s.memoryMiB >= 64) || (host.memoryMiB && s.memoryMiB > host.memoryMiB))) return 'memory'
   if (s.diskGiB < 0) return 'disk'
   if (s.sshKey.trim() && !/^(ssh-|ecdsa-|sk-)\S+ [A-Za-z0-9+/=]+( .*)?$/.test(s.sshKey.trim())) return 'key'
   if (o.networks.length && !s.network) return 'network'

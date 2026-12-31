@@ -955,7 +955,7 @@ describe('demo API', () => {
     vi.useFakeTimers()
     try {
       const hosts = call('GET', '/api/v1/hypervisors/hosts').json.hosts
-      expect(hosts.map((h: { kind: string }) => h.kind)).toEqual(['proxmox', 'vmware'])
+      expect(hosts.map((h: { kind: string }) => h.kind)).toEqual(['proxmox', 'vmware', 'hetzner'])
       expect(hosts[0].nodes[0].usage.cpuPercent).toBeGreaterThan(0)
       const hv = '/api/v1/hypervisors/proxmox%40pve-01'
       const at = `${hv}/machines/101`
@@ -973,6 +973,35 @@ describe('demo API', () => {
       expect(all.some((m) => m.name === 'mail-02')).toBe(true)
       for (const what of ['backup', 'import']) expect(call('POST', `${at}/${what}`, {}).status).toBe(422)
       for (const what of ['detect', 'scan', 'install']) expect(call('POST', `/api/v1/hypervisors/${what}`, {}).status).toBe(422)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('manages the machines of a cloud account', () => {
+    vi.useFakeTimers()
+    try {
+      const hv = '/api/v1/hypervisors/hetzner%40web-shop'
+      const o = call('GET', `${hv}/options?region=hel1`).json
+      expect(o).toMatchObject({ region: 'hel1', regional: true, sshKeyNeeded: true })
+      const spec = { name: 'rented', type: 'vm', image: '1', group: 'hel1', size: o.sizes[0].name, network: 'public', sshKey: 'ssh-ed25519 AAAA a', start: false }
+      expect(call('POST', `${hv}/machines`, spec).status).toBe(202)
+      vi.advanceTimersByTime(5000)
+      const made = call('GET', '/api/v1/hypervisors/machines').json.machines.find((m: { name: string }) => m.name === 'rented')
+      expect(made).toMatchObject({ monthly: 3.49, currency: 'EUR', node: 'hel1' })
+      const at = `${hv}/machines/${made.id}`
+      expect(call('PUT', `${at}/hardware`, { size: 'cx43' }).status).toBe(204)
+      expect(call('GET', at).json).toMatchObject({ vcpus: 8, firewall: { on: false } })
+      expect(call('POST', `${at}/firewall`, { protocol: 'tcp', ports: '443' }).status).toBe(204)
+      const rules = call('GET', at).json.firewall.rules as { id: string; ports: string }[]
+      expect(rules.map((r) => r.ports)).toEqual(['22', '', '443'])
+      expect(call('DELETE', `${at}/firewall/${rules[2].id}`).status).toBe(204)
+      expect(call('PUT', `${at}/address`, { fixed: true }).status).toBe(409)
+      expect(call('PUT', '/api/v1/clouds', { name: 'Lab', kind: 'vultr', region: '', secret: 'x' }).status).toBe(200)
+      const ids = () => call('GET', '/api/v1/hypervisors').json.hypervisors.map((h: { id: string }) => h.id)
+      expect(ids()).toContain('vultr@lab')
+      expect(call('DELETE', '/api/v1/clouds/Lab').status).toBe(204)
+      expect(ids()).not.toContain('vultr@lab')
     } finally {
       vi.useRealTimers()
     }

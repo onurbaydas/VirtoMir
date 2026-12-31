@@ -22,6 +22,8 @@ func init() {
 
 var remoteKinds = []string{"proxmox", "vmware", "hyperv", "xcpng", "kvm", "ovirt", "nutanix", "openstack", "incus", "xen", "bhyve", "ch"}
 
+var cloudKinds = []string{"aws", "azure", "gcp", "oci", "hetzner", "digitalocean", "vultr", "linode", "scaleway"}
+
 func hypervisorBody(p string) (map[string]any, bool) {
 	str := map[string]any{"type": "string"}
 	obj := func(props map[string]any) map[string]any {
@@ -46,7 +48,12 @@ func hypervisorBody(p string) (map[string]any, bool) {
 		return obj(map[string]any{}), true
 	case p == "/api/v1/hypervisors/{hv}/machines/{id}/hardware":
 		n := map[string]any{"type": "integer"}
-		return obj(map[string]any{"vcpus": n, "memoryMiB": n, "growDisk": str, "growToGiB": n, "addDiskGiB": n, "storage": str, "nic": str, "network": str}), true
+		return obj(map[string]any{"vcpus": n, "memoryMiB": n, "growDisk": str, "growToGiB": n, "addDiskGiB": n, "storage": str, "nic": str, "network": str,
+			"size": map[string]any{"type": "string", "description": "a cloud's machine: one of the sizes of its options, instead of vcpus and memoryMiB"}}), true
+	case p == "/api/v1/hypervisors/{hv}/machines/{id}/firewall":
+		return schemaRef("CloudRule"), true
+	case p == "/api/v1/hypervisors/{hv}/machines/{id}/address":
+		return obj(map[string]any{"fixed": map[string]any{"type": "boolean"}}), true
 	case p == "/api/v1/hypervisors/{hv}/machines/{id}/project":
 		return obj(map[string]any{"project": str}), true
 	case p == "/api/v1/hypervisors/{hv}/machines/{id}/clone":
@@ -88,7 +95,9 @@ func hypervisorSchemas() map[string]any {
 		"state": map[string]any{"type": "string", "enum": []string{"running", "paused", "stopped", "starting", "failed", "unknown"}},
 		"vcpus": integer, "memoryMiB": integer, "image": str, "addresses": strs, "autostart": boolean, "created": at,
 		"group": map[string]any{"type": "string", "description": "Incus project or Kubernetes namespace"},
-		"node":  str, "template": boolean, "project": str, "owner": str, "usage": schemaRef("HypervisorUsage")}
+		"node":  str, "template": boolean, "project": str, "owner": str, "usage": schemaRef("HypervisorUsage"),
+		"size": map[string]any{"type": "string", "description": "the cloud's name for its CPUs and memory"}, "currency": str,
+		"monthly": map[string]any{"type": "number", "description": "list price of a month without breaks, tax and traffic; missing: not known"}}
 	list := refs("HypervisorChoice")
 	num := map[string]any{"type": "number"}
 	return map[string]any{
@@ -101,19 +110,24 @@ func hypervisorSchemas() map[string]any {
 			"seen": at, "error": str, "machines": integer, "running": integer, "nodes": refs("HypervisorNode"), "stores": refs("HypervisorStore")}),
 		"HypervisorFound": obj(map[string]any{"kind": map[string]any{"type": "string", "description": "a kind of hypervisor, or virtomir"}, "address": str, "name": str, "sure": boolean, "added": boolean}),
 		"Hypervisor": obj(map[string]any{"id": str, "name": str, "address": str, "version": str, "message": str,
-			"kind": map[string]any{"type": "string", "enum": append([]string{"firecracker", "crosvm", "kubevirt"}, remoteKinds...)}, "product": str,
+			"kind": map[string]any{"type": "string", "enum": append(append([]string{"firecracker", "crosvm", "kubevirt"}, remoteKinds...), cloudKinds...)}, "product": str, "cloud": boolean,
 			"state": map[string]any{"type": "string", "enum": []string{"running", "stopped", "missing"}}}),
 		"HypervisorMachine":  obj(row),
 		"HypervisorDisk":     obj(map[string]any{"name": str, "source": str, "sizeBytes": integer, "readOnly": boolean}),
 		"HypervisorNIC":      obj(map[string]any{"name": str, "network": str, "mac": str}),
 		"HypervisorSnapshot": obj(map[string]any{"name": str, "created": at}),
 		"HypervisorMachineDetail": obj(row, map[string]any{"disks": refs("HypervisorDisk"), "nics": refs("HypervisorNIC"), "actions": strs, "console": boolean,
-			"canSnapshot": boolean, "nodes": strs, "can": map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"change", "clone", "migrate", "screen", "link", "backup", "import", "delete"}}}, "snapshots": refs("HypervisorSnapshot"),
+			"canSnapshot": boolean, "nodes": strs, "can": map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"change", "clone", "migrate", "screen", "link", "backup", "import", "delete", "firewall", "address"}}}, "firewall": schemaRef("CloudFirewall"), "fixedAddress": boolean, "snapshots": refs("HypervisorSnapshot"),
 			"definition": map[string]any{"type": "string", "description": "the hypervisor's own XML, YAML or JSON; for admins only"}}),
-		"HypervisorChoice": obj(map[string]any{"value": str, "label": str, "types": strs}),
+		"HypervisorChoice": obj(map[string]any{"value": str, "label": str, "types": strs, "arch": str}),
+		"HypervisorSize":   obj(map[string]any{"name": str, "vcpus": integer, "memoryMiB": integer, "diskGiB": integer, "arch": str, "monthly": num}),
+		"CloudRule": obj(map[string]any{"id": str, "protocol": map[string]any{"type": "string", "description": "tcp, udp or icmp; any in answers"}, "ports": map[string]any{"type": "string", "description": "22, 8000-8100, or empty for all"},
+			"source": map[string]any{"type": "string", "description": "an address or a network; empty: everybody"}, "note": str, "shared": map[string]any{"type": "boolean", "description": "other machines use it too: it cannot be removed here"}}),
+		"CloudFirewall": obj(map[string]any{"on": boolean, "rules": refs("CloudRule")}),
 		"HypervisorOptions": obj(map[string]any{"types": list, "images": list, "kernels": list, "networks": list, "storages": list, "groups": list,
-			"sshKey": boolean, "autostart": boolean, "missing": str, "download": str}),
+			"sshKey": boolean, "autostart": boolean, "missing": str, "download": str, "sshKeyNeeded": boolean,
+			"regional": map[string]any{"type": "boolean", "description": "the groups are regions; ask again with ?region= for another one"}, "region": str, "sizes": refs("HypervisorSize"), "currency": str, "chooseDisk": boolean, "minDiskGiB": integer}),
 		"HypervisorMachineSpec": obj(map[string]any{"name": str, "type": str, "image": str, "kernel": str, "vcpus": integer, "memoryMiB": integer, "diskGiB": integer,
-			"network": str, "storage": str, "group": str, "sshKey": str, "autostart": boolean, "start": boolean}),
+			"network": str, "storage": str, "group": str, "sshKey": str, "autostart": boolean, "start": boolean, "size": map[string]any{"type": "string", "description": "a cloud: one of the sizes of its options"}}),
 	}
 }

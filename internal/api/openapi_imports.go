@@ -59,7 +59,7 @@ func importsSchemas() map[string]any {
 		return map[string]any{"type": "object", "properties": props}
 	}
 	return map[string]any{"CloudAccount": obj(map[string]any{
-		"name": str, "kind": map[string]any{"type": "string", "enum": []string{"aws", "azure", "gcp", "oci"}}, "region": str,
+		"name": str, "kind": map[string]any{"type": "string", "enum": cloudKinds}, "region": str,
 		"id":      map[string]any{"type": "string", "description": "access key ID, client ID or user OCID"},
 		"tenant":  map[string]any{"type": "string", "description": "azure: directory ID; oci: tenancy OCID"},
 		"project": map[string]any{"type": "string", "description": "azure: subscription ID; oci: compartment OCID"},

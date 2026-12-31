@@ -44,6 +44,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
   - Roles, projects, quotas and rights on single machines, the activity log and the reports cover them; so do the [command line](cli.md), the Terraform data source `virtomir_platform_machines` and the Ansible module `virtomir_platform_machine`
   - **A KVM host can also get VirtoMir itself**: it is installed over SSH from the package repository and joins the cluster
   - Not possible: live migration between platforms, and changes on an ESXi with the free licence, whose API only reads
+- **Machines of public clouds** (experimental): add an account of **AWS, Azure, Google Cloud, Oracle Cloud, Hetzner, DigitalOcean, Vultr, Akamai (Linode) or Scaleway**, and its machines are in the same list as all the others, with **what they cost a month** at list prices and the sum per account. Make new ones by region, size and price, change the size, take snapshots, open ports in the cloud's firewall and keep a public address ([accounts, rights and limits](clouds.md)); tested against made-up answers of every cloud, not with real accounts yet
 - **A host that only manages others**: the packages no longer need libvirt or QEMU. `apt install --no-install-recommends virtomir`, `dnf install --setopt=install_weak_deps=False virtomir`, or `install.sh --manager-only`; the pages for local machines hide themselves until libvirt is there
 - **Other hypervisors** (Datacenter → Servers and platforms → Hypervisors): machines that do not run on this host's QEMU/KVM, on a page of their own, with the state, addresses, power, a console in the browser, create and delete. The hypervisor keeps the truth, so what its own tools do shows up by itself. QEMU/KVM stays the one with everything (backups, hardware changes, live migration)
   - **Incus**: its containers and virtual machines in every project, with snapshots; new ones from Incus' public images; also the Incus of another host, connected with a trust token *(not tested on a real remote one)*. Containers were tried on a real Incus, its virtual machines not yet
@@ -67,7 +68,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
   - VMware Workstation, Fusion and Player from the machine's folder on this host, split disks and snapshot chains included
   - **oVirt / RHV, Nutanix AHV, OpenStack, another libvirt host** (also HPE VM Essentials), and VirtualBox, Parallels and UTM folders, sent from your computer if need be
   - **Backup files**: Proxmox's `vzdump`, Xen's `.xva` and Hyper-V exports, without the old host
-  - **Public clouds**: AWS, Azure, Google Cloud and Oracle Cloud, and copies back to them as an image ([which rights it needs](clouds.md))
+  - **Public clouds** (copies): AWS, Azure, Google Cloud and Oracle Cloud, and copies back to them as an image ([which rights it needs](clouds.md))
   - **Copies to Incus and KubeVirt** connected here
   - Tried with a real SSH server, `qemu-nbd`, `qemu-img`, libvirt and PowerShell, and against stand-ins of every other platform's API; not yet against a real Proxmox, Xen, Hyper-V, oVirt, Nutanix or OpenStack, nor with a paid cloud account
 - **Snapshots** as a tree: take, revert, delete

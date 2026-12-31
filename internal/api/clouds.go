@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/onurbaydas/virtomir/internal/clouds"
 	"github.com/onurbaydas/virtomir/internal/dsbrowse"
 	"github.com/onurbaydas/virtomir/internal/hypervisors"
 	"github.com/onurbaydas/virtomir/internal/imports"
@@ -62,9 +63,23 @@ func (s *Server) putCloud(w http.ResponseWriter, r *http.Request) {
 		s.importsError(w, err)
 		return
 	}
+	if old, ok := st.Get(c.Name); ok && old.Kind != c.Kind {
+		s.writeError(w, &virt.InvalidError{Message: "There is already an account with this name in another cloud."})
+		return
+	}
+	if s.hypervisors.CloudTaken(c) {
+		s.writeError(w, &virt.InvalidError{Message: "Another account has nearly the same name; choose a different one."})
+		return
+	}
+	p, err := clouds.Open(c)
+	if err != nil {
+		s.importsError(w, err)
+		return
+	}
+	defer p.Close()
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
-	ms, err := imports.List(ctx, imports.Connection{Kind: c.Kind, Cloud: &c})
+	ms, err := p.Machines(ctx)
 	if err != nil {
 		s.importsError(w, err)
 		return
@@ -73,7 +88,8 @@ func (s *Server) putCloud(w http.ResponseWriter, r *http.Request) {
 		s.writeError(w, err)
 		return
 	}
-	s.writeJSON(w, http.StatusOK, map[string]any{"clouds": st.List(), "machines": len(ms)})
+	s.hypervisors.CloudsChanged(c.Name, c.Kind)
+	s.writeJSON(w, http.StatusOK, map[string]any{"clouds": st.List(), "machines": len(ms), "hypervisor": hypervisors.CloudID(c)})
 }
 
 func (s *Server) deleteCloud(w http.ResponseWriter, r *http.Request) {
@@ -81,6 +97,7 @@ func (s *Server) deleteCloud(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	old, _ := st.Get(r.PathValue("name"))
 	found, err := st.Delete(r.PathValue("name"))
 	switch {
 	case err != nil:
@@ -88,6 +105,9 @@ func (s *Server) deleteCloud(w http.ResponseWriter, r *http.Request) {
 	case !found:
 		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such account"})
 	default:
+		s.hypervisors.CloudsChanged(old.Name, old.Kind)
+		s.hypervisors.ForgetCloud(old)
+		s.forgetSchedules(hypervisors.CloudID(old))
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

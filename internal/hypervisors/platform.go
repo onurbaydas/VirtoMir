@@ -109,6 +109,8 @@ type Change struct {
 	// NIC names an adapter of Detail.NICs that moves to Network.
 	NIC     string `json:"nic,omitempty"`
 	Network string `json:"network,omitempty"`
+	// Size of a cloud (Options.Sizes) the machine gets.
+	Size string `json:"size,omitempty"`
 }
 
 // Changer can change the hardware of a machine.
@@ -163,6 +165,9 @@ const (
 	CanBackup  = "backup"
 	CanImport  = "import"
 	CanDelete  = "delete"
+	// Of a cloud: rules of the firewall in front of the machine, an address that stays.
+	CanFirewall = "firewall"
+	CanAddress  = "address"
 )
 
 // can lists what h does at all; the driver takes away what the machine cannot do now.
@@ -187,6 +192,8 @@ func can(h Hypervisor) []string {
 	add(ok, CanBackup)
 	_, ok = h.(Source)
 	add(ok, CanImport)
+	_, ok = h.(Firewaller)
+	add(ok, CanFirewall)
 	return out
 }
 

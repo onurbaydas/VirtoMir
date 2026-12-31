@@ -460,6 +460,9 @@ func NewServer(o Options) *Server {
 	if s.hypervisors == nil {
 		s.hypervisors, _ = hypervisors.Open("", s.log) // fails only on a broken settings file
 	}
+	if o.Clouds != nil {
+		s.hypervisors.SetClouds(o.Clouds)
+	}
 	if s.bmRunner == nil {
 		s.bmRunner = baremetal.Exec{}
 	}

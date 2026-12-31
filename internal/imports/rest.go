@@ -76,6 +76,8 @@ func (c *rest) send(ctx context.Context, method, path string, body any, extra ht
 	case nil:
 	case url.Values:
 		in, kind = strings.NewReader(b.Encode()), "application/x-www-form-urlencoded"
+	case Text:
+		in, kind = strings.NewReader(string(b)), "text/plain"
 	default:
 		raw, err := json.Marshal(b)
 		if err != nil {
