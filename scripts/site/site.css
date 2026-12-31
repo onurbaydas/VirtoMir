@@ -1,0 +1,58 @@
+/* The website: the app's colours (web/src/app.css) and square frames, but calm enough to read. */
+:root { color-scheme: light dark; --bg: #f4f1e8; --surface: #fff; --text: #111; --text-2: #4d483f; --border: #111; --line: #cfc8b8; --accent: #2343b8; --code: #e9e4d6; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1b1a18; --surface: #262421; --text: #ece6d8; --text-2: #b4ac9c; --border: #ece6d8; --line: #45403a; --accent: #8fa1ff; --code: #0f0e0d; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 17px/1.6 Arial, 'Helvetica Neue', Helvetica, 'Liberation Sans', sans-serif; background: var(--bg); color: var(--text); }
+a { color: var(--accent); text-underline-offset: .15em; }
+a:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+img { max-width: 100%; height: auto; }
+h1, h2, h3 { line-height: 1.2; text-wrap: balance; }
+h1 { font-size: clamp(1.9rem, 5vw, 2.8rem); margin: 0 0 1rem; }
+h2 { font-size: 1.5rem; margin: 2.2rem 0 .7rem; }
+h3 { font-size: 1.15rem; margin: 1.6rem 0 .5rem; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 1rem; top: 1rem; background: var(--surface); padding: .5rem; z-index: 2; }
+header, footer { padding: .8rem max(1rem, calc((100vw - 1180px) / 2)); }
+header { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: center; justify-content: space-between; border-bottom: 2px solid var(--border); }
+header nav { display: flex; gap: 1.4rem; }
+header a { color: var(--text); text-decoration: none; padding: .3rem 0; }
+header nav a:hover { text-decoration: underline; }
+.brand { display: flex; gap: .6rem; align-items: center; font-weight: 700; font-size: 1.15rem; }
+footer { border-top: 2px solid var(--border); margin-top: 4rem; color: var(--text-2); font-size: .95rem; }
+main { max-width: 46rem; margin: 0 auto; padding: 2rem 1rem; }
+main.wide { max-width: 1212px; }
+.lead { font-size: 1.25rem; max-width: 42rem; color: var(--text-2); margin: 0 0 1.5rem; }
+.hero h1 { max-width: 24ch; }
+.hero img, .grid img { border: 2px solid var(--border); display: block; }
+.actions { display: flex; flex-wrap: wrap; gap: .8rem; margin: 0 0 2rem; }
+.button { display: inline-block; padding: .7rem 1.2rem; border: 2px solid var(--border); background: var(--text); color: var(--bg); text-decoration: none; font-weight: 700; }
+.button.plain { background: transparent; color: var(--text); }
+.button:hover { background: var(--accent); color: var(--bg); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 2rem 1.6rem; margin: 3rem 0; }
+.grid h2 { font-size: 1.25rem; margin: .9rem 0 .3rem; }
+.grid p { margin: 0; color: var(--text-2); }
+pre { background: var(--code); padding: .9rem 1rem; overflow-x: auto; border-left: 4px solid var(--border); font-size: .88rem; line-height: 1.5; }
+code { font-family: ui-monospace, 'Courier New', monospace; font-size: .92em; }
+:not(pre) > code { background: var(--code); padding: .1em .3em; overflow-wrap: anywhere; }
+.table { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+th, td { text-align: left; vertical-align: top; padding: .5rem .7rem; border-bottom: 1px solid var(--line); min-width: 8rem; }
+th { border-bottom: 2px solid var(--border); }
+.doc { display: grid; grid-template-columns: 14rem minmax(0, 46rem); gap: 3rem; }
+aside h2 { font-size: .95rem; margin: 1.3rem 0 .3rem; }
+aside h2:first-child { margin-top: 0; }
+aside ul { list-style: none; margin: 0; padding: 0; }
+aside a { display: block; padding: .2rem 0; color: var(--text-2); text-decoration: none; }
+aside a:hover { text-decoration: underline; }
+aside a[aria-current] { color: var(--text); font-weight: 700; }
+.toc { border: 1px solid var(--line); padding: .8rem 1.1rem; margin-bottom: 1.8rem; font-size: .95rem; }
+.toc ul { margin: .3rem 0 0; padding-left: 1.1rem; }
+.edit { margin-top: 3rem; font-size: .95rem; }
+.search input { display: block; width: 100%; max-width: 34rem; font: inherit; padding: .6rem .8rem; border: 2px solid var(--border); background: var(--surface); color: var(--text); margin-top: .3rem; }
+#hits { padding-left: 1.2rem; }
+#hits li { margin: .7rem 0; }
+small { color: var(--text-2); font-size: .9rem; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0 2.5rem; }
+.cards ul { list-style: none; padding: 0; margin: 0; }
+.cards li { margin: .8rem 0; line-height: 1.4; }
+@media (max-width: 900px) { .doc { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; } aside { order: 2; border-top: 2px solid var(--border); padding-top: 1rem; } }

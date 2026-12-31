@@ -119,7 +119,7 @@ TEMPLATE = '''<p align="center"><img src="../brand/logo.svg" alt="VirtoMir logo"
 | {why_4} | ✅ | ❌ | ❌ | ❌ |
 | {why_5} | ✅ | ➖ | ❌ | ✅ |
 | {why_6} | ✅ | ➖ {why_snapshots} | ➖ {why_snapshots} | ✅ |
-| {why_7} | ✅ | ❌ | ➖ {why_migration} | ✅ |
+| {why_7} | ✅ | ➖ {why_migration} | ➖ {why_migration} | ✅ |
 
 {why_summary}
 

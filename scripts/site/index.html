@@ -1,0 +1,34 @@
+<section class="hero">
+<h1>A detailed control deck for virtual environments</h1>
+<p class="lead">VirtoMir is a web panel for KVM, QEMU and libvirt. It installs on the Linux you already run: one package, no database, no agents in your machines.</p>
+<p class="actions"><a class="button" href="demo/">Open the live demo</a> <a class="button plain" href="#install">Install it</a></p>
+<img src="img/tour.gif" alt="A tour of VirtoMir: overview, a machine, the new-machine wizard, storage, the cluster, high availability and backups" width="1440" height="900">
+</section>
+
+<section class="grid">
+<article><img loading="lazy" src="img/machine-performance.png" alt="A machine with live charts" width="1440" height="900"><h2>Machines, in depth</h2><p>A wizard that asks only what every machine needs, and behind it every setting libvirt has, with a diff before saving.</p></article>
+<article><img loading="lazy" src="img/timeline.png" alt="The timeline of a machine" width="1440" height="900"><h2>What changed, and when</h2><p>Every version of a machine is kept, also changes made with virsh. One click takes it back.</p></article>
+<article><img loading="lazy" src="img/backups.png" alt="Backups" width="1440" height="900"><h2>Backups that come back</h2><p>Live, scheduled and off-site with restic, Borg, Kopia, rclone or Proxmox Backup Server, and restore tests that prove a backup starts.</p></article>
+<article><img loading="lazy" src="img/ha.png" alt="High availability" width="1440" height="900"><h2>Several hosts, one view</h2><p>Join hosts with a one-time code. Live migration, load balancing, maintenance mode and high availability.</p></article>
+<article><img loading="lazy" src="img/storage.png" alt="Storage pools" width="1440" height="900"><h2>Storage and networks</h2><p>LVM, ZFS, btrfs, NFS, iSCSI, Ceph and LINSTOR; NAT, bridges, VLAN and VXLAN. Network changes undo themselves if you lose the connection.</p></article>
+<article><img loading="lazy" src="img/new-machine.png" alt="The wizard for a new machine" width="1440" height="900"><h2>More than KVM</h2><p>Proxmox VE and XCP-ng servers, containers and <a href="docs/servers.html">the operating systems inside</a>, on the same pages.</p></article>
+</section>
+
+<section id="install">
+<h2>Install</h2>
+<p>The package brings libvirt and QEMU if they are missing and starts the service. Then open <code>https://&lt;host&gt;:8420/</code> and sign in with your Linux account.</p>
+<h3>Debian, Ubuntu</h3>
+<pre><code>sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSL -o /etc/apt/keyrings/virtomir.asc {URL}/virtomir.asc
+echo "deb [signed-by=/etc/apt/keyrings/virtomir.asc] {URL}/apt stable main" | sudo tee /etc/apt/sources.list.d/virtomir.list
+sudo apt update &amp;&amp; sudo apt install virtomir</code></pre>
+<h3>Fedora, RHEL</h3>
+<pre><code>sudo curl -fsSL -o /etc/yum.repos.d/virtomir.repo {URL}/virtomir.repo
+sudo dnf install virtomir</code></pre>
+<p>Updates then come with <code>apt upgrade</code> or <code>dnf upgrade</code>. <a href="packages.html">The signing key and its fingerprint</a> · <a href="docs/try-in-a-vm.html">Try it in a throwaway VM</a> · <a href="docs/cli.html">The client for your own computer</a></p>
+</section>
+
+<section>
+<h2>Which one do I need?</h2>
+<p>VirtoMir next to <a href="compare/proxmox-ve.html">Proxmox VE</a>, <a href="compare/cockpit.html">Cockpit</a> and <a href="compare/virt-manager.html">virt-manager</a>, with what each does better.</p>
+</section>

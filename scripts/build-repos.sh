@@ -8,7 +8,7 @@
 #   <site>/apt/pool/main/*.deb              apt: deb [signed-by=…] <url>/apt stable main
 #   <site>/apt/dists/stable/{InRelease,Release,Release.gpg}, main/binary-{amd64,arm64}/Packages(.gz)
 #   <site>/rpm/*.rpm, <site>/rpm/repodata/  dnf: <url>/virtomir.repo (gpgcheck + repo_gpgcheck)
-#   <site>/index.html                       how to add the repository
+#   <site>/packages.html                    how to add the repository (index.html is the website's)
 # Environment:
 #   GPG_KEY_ID   key to sign with (must be in the keyring; a passphrase-less subkey is easiest
 #                in CI, or use GPG_PASSPHRASE)
@@ -120,7 +120,7 @@ touch "$SITE/.nojekyll" # served as plain files by GitHub Pages
 
 # ---- how to use it --------------------------------------------------------------------
 fpr=$(gpg --batch --with-colons --fingerprint "$GPG_KEY_ID" | awk -F: '/^fpr/ {print $10; exit}')
-cat >"$SITE/index.html" <<EOF
+cat >"$SITE/packages.html" <<EOF
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VirtoMir packages</title>
@@ -130,7 +130,7 @@ pre{background:#111;color:#eee;padding:12px 14px;overflow:auto;border-radius:4px
 <h1>VirtoMir packages</h1>
 <p>Signed repositories for <a href="https://github.com/onurbaydas/VirtoMir">VirtoMir</a>. Signing key fingerprint:
 <code>$fpr</code> (<a href="virtomir.asc">virtomir.asc</a>).</p>
-<p>Want to look around first? The <a href="demo/">online demo</a> runs the real interface on made-up hosts, in your browser.</p>
+<p>What VirtoMir is, its documentation and an online demo are on <a href="./">the start page</a>.</p>
 <h2>Debian / Ubuntu</h2>
 <pre>sudo install -d -m 0755 /etc/apt/keyrings
 sudo curl -fsSL -o /etc/apt/keyrings/virtomir.asc $REPO_URL/virtomir.asc

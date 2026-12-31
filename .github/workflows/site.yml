@@ -1,0 +1,61 @@
+name: Website
+
+# Builds the website (start page, documentation with search, comparisons, llms.txt, sitemap)
+# from README, docs/ and scripts/site, and publishes it to GitHub Pages next to the demo
+# (demo.yml) and the package repositories (repos.yml). Pull requests only build it, which also
+# finds links to files that do not exist.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'scripts/site/**'
+      - '.github/workflows/site.yml'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'scripts/site/**'
+      - '.github/workflows/site.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Shares the gh-pages lock with repos.yml and demo.yml so that they never push over each other.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && github.ref || 'gh-pages' }}
+  cancel-in-progress: false
+
+jobs:
+  site:
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the sitemap says when a page changed
+
+      - name: Build
+        run: |
+          python3 -m venv "$RUNNER_TEMP/py"
+          "$RUNNER_TEMP/py/bin/pip" install -q -r scripts/site/requirements.txt
+          mkdir built
+          "$RUNNER_TEMP/py/bin/python" scripts/site/build.py built \
+            --url "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+
+      - name: Publish to gh-pages
+        if: github.event_name != 'pull_request'
+        run: |
+          git fetch -q origin gh-pages
+          git worktree add site origin/gh-pages
+          # The package page used to be the start page; until the next release writes it anew.
+          if [ ! -e site/packages.html ]; then cp site/index.html site/packages.html; fi
+          rm -rf site/docs site/compare site/img
+          cp -r built/. site/
+          cd site
+          git add -A
+          if git diff --cached --quiet; then echo "The website is already up to date."; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Website from ${GITHUB_SHA::7}"
+          git push -q origin HEAD:gh-pages
