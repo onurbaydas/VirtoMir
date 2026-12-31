@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -47,11 +49,22 @@ func TestLabelForVMs(t *testing.T) {
 		t.Errorf("ran %q, want %q", ran, want)
 	}
 
-	ran, semanage = nil, false
-	LabelForVMs(log, "/srv/vms")
-	if last := ran[len(ran)-1]; last != "chcon -R -t virt_image_t /srv/vms" {
-		t.Errorf("without semanage the last command is %q, want chcon", last)
+	// Without semanage: what nothing claims is labelled, the disk of a running machine is not.
+	dir := t.TempDir()
+	for _, n := range []string{"new.qcow2", "running.qcow2", "other.qcow2"} {
+		if err := os.WriteFile(filepath.Join(dir, n), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
+	fileLabel = func(p string) string {
+		return "system_u:object_r:" + map[string]string{"running.qcow2": "svirt_image_t:s0:c340,c445", "other.qcow2": "virt_content_t:s0"}[filepath.Base(p)] + "default_t:s0"
+	}
+	ran, semanage = nil, false
+	LabelForVMs(log, dir)
+	if last, want := ran[len(ran)-1], "chcon -h -t virt_image_t -- "+dir+" "+dir+"/new.qcow2"; last != want {
+		t.Errorf("without semanage the last command is %q, want %q", last, want)
+	}
+	fileLabel = func(string) string { return "system_u:object_r:var_t:s0" }
 
 	ran = nil
 	LabelForVMs(log, "/srv/vm.s|x")

@@ -2,6 +2,7 @@ package virt
 
 import (
 	"context"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -47,7 +48,9 @@ func needsVMLabel(label string) bool {
 
 // LabelForVMs gives dir (and everything below it) the virt_image_t label when SELinux is on
 // and the folder does not have it yet: a persistent rule through semanage, then restorecon;
-// without semanage, chcon (lost on a full relabel, but correct until then). Errors are only
+// without semanage, chcon (lost on a full relabel, but correct until then). Files with another
+// label are left alone: the disk of a running machine is svirt_image_t, and taking that away
+// cuts the machine off from its disk (restorecon leaves them alone by itself). Errors are only
 // logged: the folder still works where SELinux allows it.
 func LabelForVMs(log *slog.Logger, dir string) {
 	if dir == "" || !filepath.IsAbs(dir) || !selinuxOn() {
@@ -75,13 +78,41 @@ func LabelForVMs(log *slog.Logger, dir string) {
 	if err == nil {
 		err = labelRunner(ctx, "restorecon", "-R", dir)
 	} else {
-		err = labelRunner(ctx, "chcon", "-R", "-t", "virt_image_t", dir)
+		err = chconUnclaimed(ctx, dir)
 	}
 	if err != nil {
 		log.Warn("could not give a folder the SELinux label for VM images", "dir", dir, "err", err)
 		return
 	}
 	log.Info("folder labelled for VM images (SELinux)", "dir", dir)
+}
+
+// chconUnclaimed labels dir and what lies below it, where nothing else claims it.
+func chconUnclaimed(ctx context.Context, dir string) error {
+	var paths []string
+	flush := func() error {
+		if len(paths) == 0 {
+			return nil
+		}
+		args := append([]string{"-h", "-t", "virt_image_t", "--"}, paths...)
+		paths = nil
+		return labelRunner(ctx, "chcon", args...)
+	}
+	err := filepath.WalkDir(dir, func(p string, _ fs.DirEntry, err error) error {
+		if err != nil {
+			return nil // gone meanwhile, or not ours to read
+		}
+		if needsVMLabel(fileLabel(p)) {
+			if paths = append(paths, p); len(paths) == 200 {
+				return flush()
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return flush()
 }
 
 // LabelDirPools labels the folders of this host's directory pools (see LabelForVMs).
