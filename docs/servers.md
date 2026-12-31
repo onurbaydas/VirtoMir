@@ -21,7 +21,7 @@ Two things need SSH even for a machine of this host:
   programs at all. VirtoMir says so and offers the sign-in.
 - **A terminal**: the guest agent runs commands, but has no terminal.
 
-**Windows** machines answer through the guest agent with services, processes, the event log and updates *(not tested on a real one)*.
+**Windows** machines answer through the guest agent with services, processes, the event log, updates and a shell; tried on Windows 11.
 
 ## What is there
 
@@ -61,4 +61,4 @@ machine or on the whole cluster do not reach inside.
 ## Tested on
 
 Debian 13 and Fedora 44 (SELinux enforcing), each over SSH, as the host itself, and Debian also through its guest agent. Not tested on real
-servers: openSUSE, Arch, Alpine, RHEL itself, Windows, MongoDB, Samba AD, OpenLDAP and certificates from Let's Encrypt.
+servers: openSUSE, Arch, Alpine, RHEL itself, Windows Server, MongoDB, Samba AD, OpenLDAP and certificates from Let's Encrypt.

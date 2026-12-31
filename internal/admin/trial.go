@@ -81,6 +81,9 @@ func (t trial) run(ctx context.Context, h Host, in []byte, apply string, args ..
 
 // TrialOf says whether a change waits. One whose timer went with a restart is undone now.
 func TrialOf(ctx context.Context, h Host) (Trial, error) {
+	if _, ok := h.(Windows); ok {
+		return Trial{}, nil // nothing there is tried first
+	}
 	out, err := sh(ctx, h, `d=`+trialDir+`; [ -e "$d/restore.sh" ] || exit 0
 if ! systemctl is-active -q virtomir-trial.timer && ! systemctl is-active -q virtomir-trial.service; then /bin/sh "$d/restore.sh" >/dev/null 2>&1; exit 0; fi
 date +%s; cat "$d/until" "$d/what"`)

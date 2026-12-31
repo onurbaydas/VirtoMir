@@ -2385,6 +2385,7 @@ export const tr: Record<string, string> = {
   "Management controller (from the HA fence agent)": "Yönetim denetleyicisi (HA fence agent'ından)",
   "Manager": "Yönetici",
   "Managing operating systems is turned off on this host.": "İşletim sistemi yönetimi bu hostta kapalı.",
+  "manual": "elle",
   "Manual (on-demand only)": "Manuel (yalnızca istek üzerine)",
   "Manual (Recommendations Only)": "Elle (yalnızca öneriler)",
   "Manual confirmation": "Elle onay",

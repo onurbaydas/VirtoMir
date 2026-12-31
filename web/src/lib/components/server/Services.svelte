@@ -88,7 +88,7 @@
           <tr>
             <td><a href={s.href('services/' + u.name)} onclick={router.link}><strong>{u.name}</strong></a><br /><span class="small muted">{u.description}</span></td>
             <td><span class="pill {color(u.active)}">{u.sub || u.active}</span></td>
-            <td class="small">{u.startup ?? ''}</td>
+            <td class="small">{(s.windows && { enabled: t('automatic'), disabled: t('manual'), masked: t('off') }[u.startup ?? '']) || u.startup || ''}</td>
             <td class="right-cell">
               {#if type === 'service' || type === 'timer' || type === 'socket'}
                 {#if u.active === 'active'}
@@ -110,7 +110,7 @@
       {#snippet children(d)}
         <div class="right">
           <span class="pill {color(d.active)}">{d.active} {d.sub}</span>
-          {#each d.active === 'active' ? ['restart', 'reload'] : ['start'] as a (a)}<button class="ui-btn sm" disabled={!!busy} onclick={() => act(d.name, a)}>{{ restart: t('Restart'), reload: t('Reload'), start: t('Start') }[a]}</button>{/each}
+          {#each d.active === 'active' ? (s.windows ? ['restart'] : ['restart', 'reload']) : ['start'] as a (a)}<button class="ui-btn sm" disabled={!!busy} onclick={() => act(d.name, a)}>{{ restart: t('Restart'), reload: t('Reload'), start: t('Start') }[a]}</button>{/each}
           {#if d.active === 'active' && !d.carrier}<ConfirmButton label={t('Stop')} confirm={t('Stop {name}', { name: d.name })} run={() => act(d.name, 'stop')} />{/if}
           {#if session.can('admin')}{#if d.startup === 'enabled'}{#if !d.carrier}<button class="ui-btn sm" onclick={() => act(d.name, 'disable')}>{t('Do not start by itself')}</button>{/if}
           {:else if d.startup === 'disabled'}<button class="ui-btn sm" onclick={() => act(d.name, 'enable')}>{t('Start by itself')}</button>{/if}

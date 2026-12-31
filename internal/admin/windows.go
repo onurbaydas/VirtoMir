@@ -33,7 +33,7 @@ func (w Windows) ps(ctx context.Context, into any, script string, args ...string
 	for i, a := range args {
 		quoted[i] = "'" + strings.NewReplacer("'", "''", "‘", "‘‘", "’", "’’").Replace(a) + "'"
 	}
-	full := "$ProgressPreference='SilentlyContinue';$ErrorActionPreference='Stop';[Console]::OutputEncoding=[Text.Encoding]::UTF8;$a=@(" + strings.Join(quoted, ",") + ")\ntry{\n" + script + "\n}catch{[Console]::Error.WriteLine($_.Exception.Message);exit 1}"
+	full := "$ProgressPreference='SilentlyContinue';$ErrorActionPreference='Stop';[Console]::OutputEncoding=[Text.Encoding]::UTF8;$a=@(" + strings.Join(quoted, ",") + ")\ntry{\n" + script + "\n}catch{[Console]::Error.WriteLine($_.Exception.GetBaseException().Message);exit 1}"
 	u := utf16.Encode([]rune(full))
 	b := make([]byte, 0, len(u)*2)
 	for _, x := range u {
@@ -154,6 +154,8 @@ ConvertTo-Json -Compress -InputObject @(Get-Process|?{$_.Id -ne 0}|%{$c=$u[$_.Id
 	return l, err
 }
 
+// journal leaves out what the guest agent writes: it notes every program VirtoMir starts
+// through it, also those that read the log.
 func (w Windows) journal(ctx context.Context, q LogQuery) (LogPage, error) {
 	if q.Lines <= 0 || q.Lines > 1000 {
 		q.Lines = 200
@@ -167,9 +169,11 @@ func (w Windows) journal(ctx context.Context, q LogQuery) (LogPage, error) {
 	if regexp.MustCompile(`^\d{1,20}$`).MatchString(q.After) {
 		after = q.After
 	}
-	err := w.ps(ctx, &p.Entries, winTime+`$lv=[int]$a[0];$f=@{LogName='System','Application'};if($lv -lt 4){$f.Level=1..$lv}
-$after=[int64]$a[3];if($after -gt 0){$f.StartTime=(New-Object DateTime $after,'Utc').ToLocalTime()}
-$e=@(Get-WinEvent -FilterHashtable $f -MaxEvents ([int]$a[1]*3) -ErrorAction SilentlyContinue|?{(-not $a[2]) -or "$($_.Message)".IndexOf($a[2],[StringComparison]::OrdinalIgnoreCase) -ge 0 -or $_.ProviderName -like ('*'+$a[2]+'*')}|?{$_.TimeCreated.ToUniversalTime().Ticks -gt $after}|Select-Object -First ([int]$a[1]))
+	err := w.ps(ctx, &p.Entries, winTime+`$lv=[int]$a[0];$w=@();if($lv -lt 4){$w+='('+((1..$lv|%{"Level=$_"}) -join ' or ')+')'}
+if($a[2] -notlike '*qemu*'){$w+="Provider[@Name!='qemu-ga']"}
+$after=[int64]$a[3];if($after -gt 0){$w+="TimeCreated[@SystemTime>='"+(New-Object DateTime $after,'Utc').ToString('o')+"']"}
+$x=$(if($w){'*[System['+($w -join ' and ')+']]'}else{'*'})
+$e=@(Get-WinEvent -LogName System,Application -FilterXPath $x -MaxEvents ([int]$a[1]*3) -ErrorAction SilentlyContinue|?{(-not $a[2]) -or "$($_.Message)".IndexOf($a[2],[StringComparison]::OrdinalIgnoreCase) -ge 0 -or $_.ProviderName -like ('*'+$a[2]+'*')}|?{$_.TimeCreated.ToUniversalTime().Ticks -gt $after}|Select-Object -First ([int]$a[1]))
 [array]::Reverse($e);$m=@{1=2;2=3;3=4;0=6;4=6;5=7}
 ConvertTo-Json -Compress -InputObject @($e|%{@{time=$_.TimeCreated.ToUniversalTime().ToString('o');priority=$m[[int]$_.Level];source=$_.ProviderName;unit=$_.LogName;pid=[int]$_.ProcessId;message="$($_.Message)"}})`,
 		strconv.Itoa(level), strconv.Itoa(q.Lines), q.Text, after)
@@ -183,12 +187,14 @@ ConvertTo-Json -Compress -InputObject @($e|%{@{time=$_.TimeCreated.ToUniversalTi
 // ticks counts as .NET does: 100 ns since the year 1.
 func ticks(t time.Time) int64 { return t.Unix()*1e7 + int64(t.Nanosecond())/100 + 621355968000000000 }
 
+// winUpdates looks for what is not installed. The download size Windows gives for its monthly
+// update counts every variant (97 GB and more), so sizes from 10 GB on are left out.
 const winUpdates = `$s=New-Object -ComObject Microsoft.Update.Session;$q=$s.CreateUpdateSearcher();$r=$q.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
 `
 
 func (w Windows) waiting(ctx context.Context) (Updates, error) {
 	u := Updates{Manager: "windows-update", Checked: time.Now().UTC(), Packages: []Package{}}
-	err := w.ps(ctx, &u.Packages, winUpdates+`ConvertTo-Json -Compress -InputObject @($r.Updates|%{$k=@($_.KBArticleIDs|%{"KB$_"}) -join ' ';@{name=$(if($k){$k}else{$_.Identity.UpdateID});summary=$_.Title;newVersion='';sizeBytes=[int64]$_.MaxDownloadSize;installed=$false;security=[bool](@($_.Categories|?{$_.CategoryID -eq '0fa1201d-4330-4fa8-8ae9-b877473b6441'}).Count -or $_.MsrcSeverity)}})`)
+	err := w.ps(ctx, &u.Packages, winUpdates+`ConvertTo-Json -Compress -InputObject @($r.Updates|%{$k=@($_.KBArticleIDs|%{"KB$_"}) -join ' ';@{name=$(if($k){$k}else{$_.Identity.UpdateID});summary=$_.Title;newVersion='';sizeBytes=$(if($_.MaxDownloadSize -lt 10GB){[int64]$_.MaxDownloadSize}else{0});installed=$false;security=[bool](@($_.Categories|?{$_.CategoryID -eq '0fa1201d-4330-4fa8-8ae9-b877473b6441'}).Count -or $_.MsrcSeverity)}})`)
 	if err == nil {
 		if y, e := w.look(ctx); e == nil {
 			u.Reboot = y.Reboot
