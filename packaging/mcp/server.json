@@ -1,0 +1,55 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.onurbaydas/virtomir",
+  "title": "VirtoMir",
+  "description": "Virtual machines (KVM, Proxmox VE, VMware, Hyper-V), containers and servers. Read-only by default.",
+  "version": "1.5.0",
+  "repository": {
+    "url": "https://github.com/onurbaydas/VirtoMir",
+    "source": "github"
+  },
+  "websiteUrl": "https://onurbaydas.github.io/VirtoMir/docs/mcp.html",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/onurbaydas/virtomir-cli:1.5.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "VIRTOMIR_URL",
+          "description": "Address of your VirtoMir",
+          "placeholder": "https://hv-01:8420",
+          "isRequired": true
+        },
+        {
+          "name": "VIRTOMIR_TOKEN",
+          "description": "API token (in VirtoMir: Account, API tokens). One with the viewer role can only look.",
+          "isRequired": true,
+          "isSecret": true
+        },
+        {
+          "name": "VIRTOMIR_FINGERPRINT",
+          "description": "SHA-256 fingerprint of VirtoMir's own certificate; not needed with a trusted one"
+        },
+        {
+          "name": "VIRTOMIR_MCP_ALLOW",
+          "description": "What tools may do besides looking: nothing, changes (start, stop, create, back up) or destructive (also delete and run commands)",
+          "default": "nothing",
+          "choices": [
+            "nothing",
+            "changes",
+            "destructive"
+          ]
+        }
+      ]
+    }
+  ]
+}

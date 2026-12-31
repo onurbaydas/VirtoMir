@@ -180,7 +180,8 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - **[`virtomir`](cli.md), a command-line client**: list, create, start, snapshot, back up and migrate machines of any host from a terminal or a script, with a serial console, JSON and YAML output and shell completion; for Linux, macOS and Windows
 - An **Ansible collection** (machines, networks, storage pools, projects, placement rules, snapshots; check mode and idempotent) in [`integrations/ansible`](../integrations/ansible)
 - A **Terraform provider** (machines, networks, pools, projects, placement rules) on the [Terraform Registry](https://registry.terraform.io/providers/onurbaydas/virtomir/latest) (`source = "onurbaydas/virtomir"`), developed in [`integrations/terraform-provider-virtomir`](../integrations/terraform-provider-virtomir)
-- **Client libraries** for TypeScript (npm), Java (Maven), .NET (NuGet) and Ruby (gem) on GitHub Packages, in [`sdk`](../sdk); the Kubernetes **CSI driver** and **operator** images on ghcr.io
+- **For AI assistants**: `virtomir mcp`, a server of the Model Context Protocol with tools for machines, containers and servers; it can only look until you allow changes, and never does more than your API token may ([how](mcp.md))
+- **Client libraries** for TypeScript (npm), Java (Maven), .NET (NuGet) and Ruby (gem) on GitHub Packages, in [`sdk`](../sdk); the Kubernetes **CSI driver** and **operator** images on ghcr.io and as Helm charts
 - **Bare metal**: a new host that boots from the network gets Debian or Ubuntu and VirtoMir, and joins the cluster by itself *(not tested on real hardware)*
 - For **Kubernetes** on VirtoMir machines: load balancers and node zones besides the volumes ([how](../integrations/virtomir-csi/README.md))
 - Under other platforms, such as Morpheus, ManageIQ, Foreman, CloudStack and OpenNebula: [what works today](platforms.md)

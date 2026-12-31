@@ -144,6 +144,8 @@ func (r Remote) tlsConfig() *tls.Config {
 type Client struct {
 	remote Remote
 	http   *http.Client
+	// patience is how long wait follows a job before it leaves it alone; 0: to its end.
+	patience time.Duration
 }
 
 func newClient(r Remote) *Client {
@@ -212,6 +214,10 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 			e.Error = "VirtoMir does not accept this API token (revoked or expired?)"
 		}
 		return &APIError{Status: resp.StatusCode, Message: e.Error, Code: e.Code, Fingerprint: e.Fingerprint}
+	}
+	if text, ok := out.(*string); ok { // plain text, like a log
+		*text = string(raw)
+		return nil
 	}
 	if out != nil && len(raw) > 0 {
 		if err := json.Unmarshal(raw, out); err != nil {
@@ -396,11 +402,14 @@ var jobPoll = time.Second
 
 // wait follows a job on member m to its end.
 func (c *Client) wait(ctx context.Context, m Member, j Job, progress func(string)) (Job, error) {
-	last := ""
+	last, start := "", time.Now()
 	for j.State == "running" || j.State == "queued" {
 		if j.Message != "" && j.Message != last {
 			last = j.Message
 			progress(last)
+		}
+		if c.patience > 0 && time.Since(start) > c.patience {
+			return j, &stillRunning{job: j, host: m.Name}
 		}
 		select {
 		case <-ctx.Done():

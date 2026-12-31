@@ -8,7 +8,16 @@ can do what the API token's role may do, and everything it does is in the activi
 
 The `.deb`, `.rpm` and tarball installs put it on the host next to `virtomird`. For your own computer, take
 `virtomir-cli_…` for Linux, macOS or Windows from the [releases](https://github.com/onurbaydas/VirtoMir/releases);
-it is one file without dependencies.
+it is one file without dependencies. Package managers have it too:
+
+```bash
+# Homebrew (macOS, Linux)
+brew tap onurbaydas/virtomir https://github.com/onurbaydas/VirtoMir && brew install virtomir
+# Scoop (Windows)
+scoop bucket add virtomir https://github.com/onurbaydas/VirtoMir; scoop install virtomir
+# Nix
+nix profile install github:onurbaydas/VirtoMir
+```
 
 ## Connect
 
@@ -64,6 +73,11 @@ virtomir server run web-1 web-2 -- uptime       # as root; exits with the highes
 - What cannot be undone asks first. Without a terminal it is refused unless you add `--yes`.
 
 `virtomir help` lists every command.
+
+## AI assistants
+
+`virtomir mcp` lets an assistant that speaks the Model Context Protocol use VirtoMir; without further flags it can
+only look. See [VirtoMir for AI assistants](mcp.md).
 
 ## Scripts
 
