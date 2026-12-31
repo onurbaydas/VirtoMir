@@ -66,7 +66,7 @@ VirtoMir probeert twee dingen tegelijk te zijn:
 
 Eén binary met de webinterface ingebouwd: geen eigen distributie, geen database, geen agents in je machines. Installeer het op een host met KVM, open `https://<host>:8420/` en log in met je Linux-account.
 
-> **Status: 1.2.** Getest op Ubuntu 26.04 en Fedora 44, op losse hosts en kleine clusters. Het draait ook in productie op een fysieke Ubuntu 22.04-server (libvirt 8.0, QEMU 6.2, gebundelde netwerkkaarten) met vier productiemachines. Hoge beschikbaarheid is nog niet op echte BMC-hardware geprobeerd en de VMware-import is experimenteel. Sinds 1.0 komen er geen nieuwe functies bij: het werk gaat naar dagelijks gebruik op één host dat solide is. Test het voordat je er productie aan toevertrouwt en meld in [#1](https://github.com/onurbaydas/VirtoMir/issues/1) wat er misgaat.
+> **Status: 1.4.0.** Getest op Ubuntu 26.04 en Fedora 44, op losse hosts en kleine clusters. Het draait ook in productie op een fysieke Ubuntu 22.04-server (libvirt 8.0, QEMU 6.2, gebundelde netwerkkaarten) met vier productiemachines. Hoge beschikbaarheid is nog niet op echte BMC-hardware geprobeerd en de VMware-import is experimenteel. Sinds 1.4 beheert het ook servers van andere platforms: Proxmox VE, XCP-ng en gewone KVM-hosts zijn op echte servers geprobeerd; VMware, Hyper-V, oVirt, Nutanix en OpenStack zijn experimenteel. Test het voordat je er productie aan toevertrouwt en meld in [#1](https://github.com/onurbaydas/VirtoMir/issues/1) wat er misgaat.
 
 > [!TIP]
 > **Bevalt de richting? Geef een ⭐.** VirtoMir wordt door één persoon gebouwd: via sterren vinden anderen het, en ze houden het project gaande. Voor nieuwe versies: **Watch → Custom → Releases**.
@@ -141,7 +141,7 @@ Inloggen met Linux-accounts (PAM), LDAP/AD of OpenID Connect, tweestapsverificat
 </tr>
 </table>
 
-Al het andere, van meldingen en rapporten tot Kubernetes-clusters en de VMware-import, staat in de **[volledige functielijst](../features.md)** (Engels).
+Al het andere, van het beheer van servers met Proxmox VE en andere platforms op dezelfde pagina, meldingen en rapporten tot Kubernetes-clusters en de VMware-import, staat in de **[volledige functielijst](../features.md)** (Engels).
 
 ## Hoe het werkt
 

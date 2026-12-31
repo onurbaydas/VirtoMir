@@ -66,7 +66,7 @@ VirtoMir essaie d'être deux choses à la fois :
 
 Un seul binaire avec l'interface web intégrée : pas de distribution dédiée, pas de base de données, pas d'agents dans vos machines. Installez-le sur un hôte qui fait tourner KVM, ouvrez `https://<hôte>:8420/` et connectez-vous avec votre compte Linux.
 
-> **État : 1.2.** Testé sur Ubuntu 26.04 et Fedora 44, sur des hôtes seuls et de petits clusters. Il tourne aussi en production sur un serveur physique Ubuntu 22.04 (libvirt 8.0, QEMU 6.2, cartes réseau agrégées) avec quatre machines de production. La haute disponibilité n'a pas encore été essayée sur du vrai matériel BMC, et l'import VMware est expérimental. Depuis la 1.0, aucune nouvelle fonctionnalité n'est ajoutée : le travail sert à rendre l'usage quotidien sur un hôte solide. Testez-le avant de lui confier la production, et signalez ce qui casse dans [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
+> **État : 1.4.0.** Testé sur Ubuntu 26.04 et Fedora 44, sur des hôtes seuls et de petits clusters. Il tourne aussi en production sur un serveur physique Ubuntu 22.04 (libvirt 8.0, QEMU 6.2, cartes réseau agrégées) avec quatre machines de production. La haute disponibilité n'a pas encore été essayée sur du vrai matériel BMC, et l'import VMware est expérimental. Depuis la 1.4, il gère aussi les serveurs d'autres plateformes : Proxmox VE, XCP-ng et de simples hôtes KVM ont été essayés sur de vrais serveurs ; VMware, Hyper-V, oVirt, Nutanix et OpenStack sont expérimentaux. Testez-le avant de lui confier la production, et signalez ce qui casse dans [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
 
 > [!TIP]
 > **Vous aimez la direction ? Laissez une ⭐.** VirtoMir est construit par une seule personne : les étoiles permettent aux autres de le trouver et le font vivre. Pour être prévenu des nouvelles versions : **Watch → Custom → Releases**.
@@ -141,7 +141,7 @@ Connexion avec les comptes Linux (PAM), LDAP/AD ou OpenID Connect, connexion en 
 </tr>
 </table>
 
-Tout le reste, des alertes et rapports aux clusters Kubernetes et à l'import VMware, se trouve dans la **[liste complète des fonctionnalités](../features.md)** (en anglais).
+Tout le reste, de la gestion des serveurs Proxmox VE et d'autres plateformes sur la même page aux alertes, aux rapports, aux clusters Kubernetes et à l'import VMware, se trouve dans la **[liste complète des fonctionnalités](../features.md)** (en anglais).
 
 ## Fonctionnement
 

@@ -65,7 +65,7 @@ VirtoMir tries to be two things at once:
 
 It is a single binary with the web UI built in: no dedicated distribution, no database, no agents inside your machines. Install it on a host that runs KVM, open `https://<host>:8420/`, and sign in with your Linux account.
 
-> **Status: 1.2.** Tested on Ubuntu 26.04 and Fedora 44, on single hosts and small clusters. It also runs in production on a bare-metal Ubuntu 22.04 server (libvirt 8.0, QEMU 6.2, bonded NICs) with four production machines. High availability has not been tried on real BMC hardware yet, and the VMware import is experimental. From 1.0 on no new features are added: the work goes into making everyday single-host use solid. Test it before you trust it with production, and tell us what breaks in [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
+> **Status: 1.4.0.** Tested on Ubuntu 26.04 and Fedora 44, on single hosts and small clusters. It also runs in production on a bare-metal Ubuntu 22.04 server (libvirt 8.0, QEMU 6.2, bonded NICs) with four production machines. High availability has not been tried on real BMC hardware yet, and the VMware import is experimental. Since 1.4 it also manages servers of other platforms: Proxmox VE, XCP-ng and plain KVM hosts were tried on real servers; VMware, Hyper-V, oVirt, Nutanix and OpenStack are experimental. Test it before you trust it with production, and tell us what breaks in [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
 
 > [!TIP]
 > **Like where this is going? Give it a ⭐.** VirtoMir is built by one person: stars are how other people find it, and they keep it going. To hear about new versions, click **Watch → Custom → Releases**.
@@ -324,9 +324,9 @@ Not on GitHub? Read-only mirrors on [GitLab](https://gitlab.com/onurbaydas/Virto
 
 ## Roadmap
 
-The feature set is complete; **no new features are being added**. The work goes into the everyday single-host features: data safety (nothing in use is ever deleted, refusals before anything is changed), clear everyday flows with plain errors, advanced features one click deeper, and tests for the risky paths.
+**Making what exists solid** comes first, above all the everyday single-host features: data safety (nothing in use is ever deleted, refusals before anything is changed), clear everyday flows with plain errors, advanced features one click deeper, and tests for the risky paths.
 
-These arrived last and need the most real-world testing: Kubernetes clusters on VirtoMir machines and a CSI driver, bare-metal host onboarding over iPXE, the Packer builder and Kubernetes operator, hyper-converged Ceph, SR-IOV, IP pools and dynamic DNS. Reports in [#1](https://github.com/onurbaydas/VirtoMir/issues/1) help the most.
+These arrived last and need the most real-world testing: servers of VMware, Hyper-V, oVirt, Nutanix and OpenStack, Kubernetes clusters on VirtoMir machines and a CSI driver, bare-metal host onboarding over iPXE, the Packer builder and Kubernetes operator, hyper-converged Ceph, SR-IOV, IP pools and dynamic DNS. Reports in [#1](https://github.com/onurbaydas/VirtoMir/issues/1) help the most.
 
 ## Thanks
 

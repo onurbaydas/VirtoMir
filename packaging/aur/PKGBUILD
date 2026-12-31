@@ -28,7 +28,7 @@ package() {
     cd "${srcdir}/virtomir_v${pkgver}_linux_${goarch}"
 
     install -Dm755 virtomird "${pkgdir}/usr/bin/virtomird"
-    # The command-line client (in tarballs after 1.4.0).
+    # The command-line client (older tarballs do not have it).
     [ ! -f virtomir ] || install -Dm755 virtomir "${pkgdir}/usr/bin/virtomir"
     # The tarball's unit is for install.sh (/usr/local/bin); the package lives in /usr/bin.
     sed 's|/usr/local/bin/virtomird|/usr/bin/virtomird|' virtomird.service |

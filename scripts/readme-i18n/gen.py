@@ -10,6 +10,9 @@ import importlib.util, pathlib, sys
 
 sys.dont_write_bytecode = True
 
+# The release workflow bumps this and the install lines below.
+VERSION = "1.4.0"
+
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(HERE))
@@ -251,6 +254,7 @@ def render(code, T):
     fb = f"{head}**{first} ({NO_ACCOUNT[code]})**{rest} " + GITHUB_ALT[code].replace("{g}", github)
     extra = dict(star_tip=tip, star_footer=footer, contribute=contribute, feedback=fb,
                  **{f"s{i}": v for i, v in enumerate(stats)})
+    T = dict(T, status_t=T["status_t"].replace("{version}", VERSION))
     body = TEMPLATE.format(langbar=langbar(code), **T, **extra)
     if code == "ar":
         body = '<div dir="rtl">\n\n' + body + '\n</div>\n'

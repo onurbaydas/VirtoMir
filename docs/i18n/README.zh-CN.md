@@ -66,7 +66,7 @@ VirtoMir 想同时做到两件事：
 
 一个内置 Web 界面的单一二进制文件：不需要专用发行版，没有数据库，虚拟机里也不装代理。在运行 KVM 的主机上安装，打开 `https://<主机>:8420/`，用你的 Linux 账户登录即可。
 
-> **状态：1.2。** 已在 Ubuntu 26.04 和 Fedora 44 上测试，包括单台主机和小型集群。它还在一台物理服务器（Ubuntu 22.04、libvirt 8.0、QEMU 6.2、绑定网卡）上的生产环境中运行，管理四台生产虚拟机。高可用尚未在真实的 BMC 硬件上验证，VMware 导入仍属实验性质。从 1.0 起不再添加新功能：精力都放在让单主机的日常使用更可靠。投入生产前请先测试，并在 [#1](https://github.com/onurbaydas/VirtoMir/issues/1) 中告诉我们哪里出了问题。
+> **状态：1.4.0。** 已在 Ubuntu 26.04 和 Fedora 44 上测试，包括单台主机和小型集群。它还在一台物理服务器（Ubuntu 22.04、libvirt 8.0、QEMU 6.2、绑定网卡）上的生产环境中运行，管理四台生产虚拟机。高可用尚未在真实的 BMC 硬件上验证，VMware 导入仍属实验性质。从 1.4 起它还能管理其他平台的服务器：Proxmox VE、XCP-ng 和普通 KVM 主机已在真实服务器上试过；VMware、Hyper-V、oVirt、Nutanix 和 OpenStack 仍属实验性质。投入生产前请先测试，并在 [#1](https://github.com/onurbaydas/VirtoMir/issues/1) 中告诉我们哪里出了问题。
 
 > [!TIP]
 > **喜欢这个方向？点个 ⭐ 吧。** VirtoMir 由一个人开发：Star 能让更多人发现它，也让项目持续下去。想收到新版本通知，请点 **Watch → Custom → Releases**。
@@ -141,7 +141,7 @@ VirtoMir 介于两者之间：像 Cockpit 一样简单，又像原始 libvirt XM
 </tr>
 </table>
 
-其余所有功能，从告警、报表到 Kubernetes 集群和 VMware 导入，请看**[完整功能列表](../features.md)**（英文）。
+其余所有功能，从在同一页面管理 Proxmox VE 等其他平台的服务器、告警、报表到 Kubernetes 集群和 VMware 导入，请看**[完整功能列表](../features.md)**（英文）。
 
 ## 工作原理
 
