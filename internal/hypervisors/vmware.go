@@ -86,12 +86,17 @@ func (v *vmware) signIn(ctx context.Context) (*govmomi.Client, error) {
 }
 
 // certificateOf is the SHA-256 fingerprint of what a server shows, for a person to compare.
+// The certificate is checked as always: one that nobody vouches for comes with the refusal.
 func certificateOf(ctx context.Context, host string) string {
 	if !strings.Contains(strings.TrimSuffix(host[strings.LastIndex(host, "]")+1:], "]"), ":") {
 		host += ":443"
 	}
-	d := tls.Dialer{Config: &tls.Config{InsecureSkipVerify: true}} //nolint:gosec // only to show what is there; nothing is sent
+	d := tls.Dialer{Config: &tls.Config{MinVersion: tls.VersionTLS12}}
 	c, err := d.DialContext(ctx, "tcp", host)
+	var refused *tls.CertificateVerificationError
+	if errors.As(err, &refused) && len(refused.UnverifiedCertificates) > 0 {
+		return imports.Fingerprint(refused.UnverifiedCertificates[0])
+	}
 	if err != nil {
 		return ""
 	}

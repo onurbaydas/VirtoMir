@@ -992,9 +992,9 @@ func (x *xcpng) Screen(ctx context.Context, id string) (Screen, error) {
 		host = net.JoinHostPort(u.Hostname(), "443")
 	}
 	// The master was checked when it was added. Its other hosts have certificates of their own,
-	// which the pool vouches for by naming the address: they are compared with what it says.
+	// so the one shown is compared with what the pool says this host has.
 	conf := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true, VerifyConnection: func(cs tls.ConnectionState) error { //nolint:gosec // see above
-		return x.vouched(ctx, imports.Fingerprint(cs.PeerCertificates[0]))
+		return x.vouched(ctx, v.Host, imports.Fingerprint(cs.PeerCertificates[0]))
 	}}
 	c, err := (&tls.Dialer{Config: conf, NetDialer: &net.Dialer{Timeout: 8 * time.Second}}).DialContext(ctx, "tcp", host)
 	if err != nil {
@@ -1024,13 +1024,25 @@ func (x *xcpng) Screen(ctx context.Context, id string) (Screen, error) {
 	}
 }
 
-// vouched looks for a fingerprint among the pool's certificates.
-func (x *xcpng) vouched(ctx context.Context, print string) error {
+// vouched says whether print is the fingerprint of a certificate of that host of the pool;
+// another host's does not do. The one recognised when the pool was added is the master's.
+func (x *xcpng) vouched(ctx context.Context, host, print string) error {
 	bare := func(s string) string { return strings.ToLower(strings.ReplaceAll(s, ":", "")) }
 	if bare(print) == bare(x.r.Fingerprint) {
-		return nil
+		pools, err := xcpAll[struct {
+			Master string `json:"master"`
+		}](ctx, x, "pool")
+		if err != nil {
+			return err
+		}
+		for _, p := range pools {
+			if p.Master == host {
+				return nil
+			}
+		}
 	}
 	certs, err := xcpAll[struct {
+		Host        string `json:"host"`
 		Fingerprint string `json:"fingerprint"`
 		SHA256      string `json:"fingerprint_sha256"`
 	}](ctx, x, "Certificate")
@@ -1038,7 +1050,7 @@ func (x *xcpng) vouched(ctx context.Context, print string) error {
 		return err
 	}
 	for _, c := range certs {
-		if bare(c.Fingerprint) == bare(print) || bare(c.SHA256) == bare(print) {
+		if c.Host == host && (bare(c.Fingerprint) == bare(print) || bare(c.SHA256) == bare(print)) {
 			return nil
 		}
 	}

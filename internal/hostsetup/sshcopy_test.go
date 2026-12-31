@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"golang.org/x/crypto/ssh"
@@ -25,6 +26,10 @@ type sshServer struct {
 	ec   ssh.PublicKey // servers have a key of every kind
 	mu   sync.Mutex
 	cmds []string
+	// ended has the outcome of each handshake, nil once somebody signed in; asked counts the
+	// sign-ins that were tried.
+	ended chan error
+	asked atomic.Int32
 }
 
 func newSSHServer(t *testing.T) *sshServer {
@@ -34,7 +39,8 @@ func newSSHServer(t *testing.T) *sshServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := &ssh.ServerConfig{PasswordCallback: func(m ssh.ConnMetadata, p []byte) (*ssh.Permissions, error) {
+	srv := &sshServer{ended: make(chan error, 16)}
+	cfg := &ssh.ServerConfig{AuthLogCallback: func(ssh.ConnMetadata, string, error) { srv.asked.Add(1) }, PasswordCallback: func(m ssh.ConnMetadata, p []byte) (*ssh.Permissions, error) {
 		if m.User() == "root" && string(p) == "secret" {
 			return nil, nil
 		}
@@ -52,7 +58,7 @@ func newSSHServer(t *testing.T) *sshServer {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ln.Close() })
-	srv := &sshServer{addr: ln.Addr().String(), key: signer.PublicKey(), ec: ec.PublicKey()}
+	srv.addr, srv.key, srv.ec = ln.Addr().String(), signer.PublicKey(), ec.PublicKey()
 	go func() {
 		for {
 			nc, err := ln.Accept()
@@ -67,6 +73,10 @@ func newSSHServer(t *testing.T) *sshServer {
 
 func (srv *sshServer) serve(nc net.Conn, cfg *ssh.ServerConfig) {
 	_, chans, reqs, err := ssh.NewServerConn(nc, cfg)
+	select {
+	case srv.ended <- err:
+	default:
+	}
 	if err != nil {
 		return
 	}
@@ -143,6 +153,9 @@ func TestConfirmedHostKey(t *testing.T) {
 	fp, known, err := s.HostKey(ctx, srv.addr)
 	if err != nil || known || fp != ssh.FingerprintSHA256(srv.key) {
 		t.Fatalf("%s %v %v", fp, known, err)
+	}
+	if err := <-srv.ended; err == nil || srv.asked.Load() != 0 {
+		t.Fatalf("asking for the identity went on to sign in: %v, %d tries", err, srv.asked.Load())
 	}
 	if err := s.Trust(ctx, srv.addr, "SHA256:other"); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("trusted another key: %v", err)

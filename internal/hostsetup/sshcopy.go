@@ -171,6 +171,10 @@ func (s *Setup) knows(addr string, key ssh.PublicKey) (bool, error) {
 	return err == nil, err
 }
 
+// errSeen ends a handshake once the host has shown its key: nobody has accepted that key yet,
+// so nothing goes further, not even a user name.
+var errSeen = errors.New("only the SSH identity was asked for")
+
 func (s *Setup) hostKey(ctx context.Context, host string) (key ssh.PublicKey, addr string, err error) {
 	addr = host
 	if _, _, err := net.SplitHostPort(host); err != nil {
@@ -178,12 +182,12 @@ func (s *Setup) hostKey(ctx context.Context, host string) (key ssh.PublicKey, ad
 	}
 	c, err := signIn(ctx, addr, &ssh.ClientConfig{User: "virtomir", Timeout: 15 * time.Second,
 		HostKeyAlgorithms: s.hostKeyAlgorithms(addr),
-		HostKeyCallback:   func(_ string, _ net.Addr, k ssh.PublicKey) error { key = k; return nil }})
+		HostKeyCallback:   func(_ string, _ net.Addr, k ssh.PublicKey) error { key = k; return errSeen }})
 	if err == nil {
 		c.Close()
 	}
 	if key != nil {
-		return key, addr, nil // it refused to sign in "virtomir", as it should
+		return key, addr, nil
 	}
 	return nil, addr, fmt.Errorf("cannot reach %s over SSH: %w", host, err)
 }
