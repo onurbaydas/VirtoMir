@@ -123,6 +123,12 @@ scripts/install.sh   ← installer shipped in release tarballs; build-release.sh
 sdk/                 ← API client libraries (TypeScript, Java, .NET, Ruby) published to GitHub Packages with the CSI and
                        operator images by .github/workflows/packages.yml on v* tags
 docs/platforms.md    ← VirtoMir under Morpheus, ManageIQ, Foreman, CloudStack …; clouds.md, backup-api.md, backup-products.md, machine-archive.md: one topic each
+cmd/virtomir/mcp.go  ← `virtomir mcp`: MCP server over stdio for AI assistants (ADR-0088); tools call the client's own commands; read-only unless
+                       started with --allow-changes / --allow-destructive. docs/mcp.md, packaging/mcp/server.json (registry entry)
+Formula/, bucket/, flake.nix, packaging/{winget,nix,mcp}/ ← the client in package managers, written by scripts/pin-packages.py on every release
+integrations/charts/ ← Helm charts of the CSI driver and operator; scripts/build-charts.sh makes their templates from the deploy manifests
+scripts/site/        ← the website on GitHub Pages (start page, docs with search, comparisons, llms.txt): `python3 scripts/site/build.py OUT`;
+                       a new page in docs/ has to be named in PAGES there. .github/workflows/site.yml publishes it
 docs/features.md     ← the full feature list (the README keeps the short version and links here)
 docs/i18n/           ← README.<lang>.md: the README front page in 15 languages, generated: edit the template and
                        texts in scripts/readme-i18n/ (gen.py, <lang>.py, extra.py) and run `python3 scripts/readme-i18n/gen.py`;

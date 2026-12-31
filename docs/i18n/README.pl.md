@@ -96,7 +96,7 @@ Pakiet doinstaluje libvirt i QEMU/KVM, jeśli ich brakuje, otworzy port 8420 i u
 | Historia każdej zmiany, przywracanie jednym kliknięciem | ✅ | ❌ | ❌ | ❌ |
 | Wykresy na żywo i 30 dni historii w zestawie | ✅ | ➖ | ❌ | ✅ |
 | Migawki, zaplanowane kopie, kopie poza siedzibą | ✅ | ➖ migawki | ➖ migawki | ✅ |
-| Wiele hostów, migracja na żywo, wysoka dostępność | ✅ | ❌ | ➖ migracja | ✅ |
+| Wiele hostów, migracja na żywo, wysoka dostępność | ✅ | ➖ migracja | ➖ migracja | ✅ |
 
 VirtoMir jest pośrodku: tak prosty jak Cockpit, tak dokładny jak surowy XML libvirt.
 

@@ -95,7 +95,7 @@ The package pulls in libvirt and QEMU/KVM if they are missing, opens port 8420 a
 | History of every change, with one-click restore | ✅ | ❌ | ❌ | ❌ |
 | Live charts and 30 days of history built in | ✅ | ➖ | ❌ | ✅ |
 | Snapshots, scheduled backups, off-site copies | ✅ | ➖ snapshots | ➖ snapshots | ✅ |
-| Several hosts, live migration, high availability | ✅ | ❌ | ➖ migration | ✅ |
+| Several hosts, live migration, high availability | ✅ | ➖ migration | ➖ migration | ✅ |
 
 VirtoMir sits in the middle: as straightforward as Cockpit, as thorough as raw libvirt XML.
 

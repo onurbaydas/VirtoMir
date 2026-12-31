@@ -96,7 +96,7 @@ El paquete instala libvirt y QEMU/KVM si faltan, abre el puerto 8420 y arranca e
 | Historial de cada cambio, restauración con un clic | ✅ | ❌ | ❌ | ❌ |
 | Gráficas en vivo y 30 días de historial incluidos | ✅ | ➖ | ❌ | ✅ |
 | Snapshots, copias programadas, copias externas | ✅ | ➖ snapshots | ➖ snapshots | ✅ |
-| Varios hosts, migración en vivo, alta disponibilidad | ✅ | ❌ | ➖ migración | ✅ |
+| Varios hosts, migración en vivo, alta disponibilidad | ✅ | ➖ migración | ➖ migración | ✅ |
 
 VirtoMir está en el medio: tan sencillo como Cockpit, tan completo como el XML de libvirt en bruto.
 

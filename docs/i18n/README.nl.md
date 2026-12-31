@@ -96,7 +96,7 @@ Het pakket installeert libvirt en QEMU/KVM als ze ontbreken, opent poort 8420 en
 | Geschiedenis van elke wijziging, herstellen met één klik | ✅ | ❌ | ❌ | ❌ |
 | Live grafieken en 30 dagen geschiedenis ingebouwd | ✅ | ➖ | ❌ | ✅ |
 | Snapshots, geplande back-ups, externe kopieën | ✅ | ➖ snapshots | ➖ snapshots | ✅ |
-| Meerdere hosts, live migratie, hoge beschikbaarheid | ✅ | ❌ | ➖ migratie | ✅ |
+| Meerdere hosts, live migratie, hoge beschikbaarheid | ✅ | ➖ migratie | ➖ migratie | ✅ |
 
 VirtoMir zit in het midden: zo eenvoudig als Cockpit, zo grondig als ruwe libvirt-XML.
 

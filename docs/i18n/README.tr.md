@@ -96,7 +96,7 @@ Paket eksikse libvirt ve QEMU/KVM'i kendisi kurar, 8420 portunu açar ve servisi
 | Her değişikliğin geçmişi, tek tıkla geri alma | ✅ | ❌ | ❌ | ❌ |
 | Canlı grafikler ve 30 günlük geçmiş hazır gelir | ✅ | ➖ | ❌ | ✅ |
 | Snapshot, zamanlanmış yedek, uzak kopya | ✅ | ➖ snapshot | ➖ snapshot | ✅ |
-| Birden çok host, canlı taşıma, yüksek erişilebilirlik | ✅ | ❌ | ➖ taşıma | ✅ |
+| Birden çok host, canlı taşıma, yüksek erişilebilirlik | ✅ | ➖ taşıma | ➖ taşıma | ✅ |
 
 VirtoMir ortada durur: Cockpit kadar kolay, ham libvirt XML'i kadar eksiksiz.
 

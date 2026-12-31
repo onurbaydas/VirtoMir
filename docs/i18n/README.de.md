@@ -96,7 +96,7 @@ Das Paket installiert libvirt und QEMU/KVM, falls sie fehlen, öffnet Port 8420 
 | Verlauf jeder Änderung, Wiederherstellung mit einem Klick | ✅ | ❌ | ❌ | ❌ |
 | Live-Diagramme und 30 Tage Verlauf eingebaut | ✅ | ➖ | ❌ | ✅ |
 | Snapshots, geplante Backups, Kopien außer Haus | ✅ | ➖ Snapshots | ➖ Snapshots | ✅ |
-| Mehrere Hosts, Live-Migration, Hochverfügbarkeit | ✅ | ❌ | ➖ Migration | ✅ |
+| Mehrere Hosts, Live-Migration, Hochverfügbarkeit | ✅ | ➖ Migration | ➖ Migration | ✅ |
 
 VirtoMir liegt in der Mitte: so einfach wie Cockpit, so gründlich wie rohes libvirt-XML.
 
