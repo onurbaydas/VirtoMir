@@ -1,20 +1,50 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>VirtoMir packages</title>
-<style>body{font:15px/1.5 system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;color:#1b1b1b;background:#f6f4ef}
-pre{background:#111;color:#eee;padding:12px 14px;overflow:auto;border-radius:4px}code{font-family:ui-monospace,monospace}
-@media (prefers-color-scheme:dark){body{background:#151515;color:#e8e6e1}}</style></head><body>
-<h1>VirtoMir packages</h1>
-<p>Signed repositories for <a href="https://github.com/onurbaydas/VirtoMir">VirtoMir</a>. Signing key fingerprint:
-<code>F54B0716A240B22E947B8DC6E410753BFE33A9F0</code> (<a href="virtomir.asc">virtomir.asc</a>).</p>
-<p>Want to look around first? The <a href="demo/">online demo</a> runs the real interface on made-up hosts, in your browser.</p>
-<h2>Debian / Ubuntu</h2>
-<pre>sudo install -d -m 0755 /etc/apt/keyrings
+<title>VirtoMir: a web panel for KVM and libvirt on the Linux you already run</title>
+<meta name="description" content="VirtoMir is a web control panel for KVM, QEMU and libvirt that installs on the Linux you already run. One package, no database, no agents. It also manages Proxmox VE and other platforms, containers and the operating systems of servers.">
+<link rel="canonical" href="https://onurbaydas.github.io/VirtoMir/">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<link rel="alternate" type="text/plain" href="llms.txt" title="This site as plain text">
+<meta property="og:type" content="website"><meta property="og:title" content="VirtoMir: a web panel for KVM and libvirt on the Linux you already run"><meta property="og:description" content="VirtoMir is a web control panel for KVM, QEMU and libvirt that installs on the Linux you already run. One package, no database, no agents. It also manages Proxmox VE and other platforms, containers and the operating systems of servers.">
+<meta property="og:url" content="https://onurbaydas.github.io/VirtoMir/"><meta property="og:image" content="https://onurbaydas.github.io/VirtoMir/img/social-preview.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="site.css"><script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "VirtoMir", "description": "VirtoMir is a web control panel for KVM, QEMU and libvirt that installs on the Linux you already run. One package, no database, no agents. It also manages Proxmox VE and other platforms, containers and the operating systems of servers.", "applicationCategory": "Virtualization", "operatingSystem": "Linux", "url": "https://onurbaydas.github.io/VirtoMir/", "image": "https://onurbaydas.github.io/VirtoMir/img/social-preview.png", "license": "https://www.gnu.org/licenses/agpl-3.0.html", "downloadUrl": "https://github.com/onurbaydas/VirtoMir/releases/latest", "sameAs": ["https://github.com/onurbaydas/VirtoMir"], "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script></head>
+<body><a class="skip" href="#main">Skip to the text</a>
+<header><a class="brand" href="index.html"><img src="img/logo.svg" alt="" width="28" height="28">VirtoMir</a>
+<nav aria-label="Site"><a href="docs/index.html">Docs</a><a href="demo/">Demo</a><a href="https://github.com/onurbaydas/VirtoMir">GitHub</a></nav></header>
+<main id="main" class="wide"><section class="hero">
+<h1>A detailed control deck for virtual environments</h1>
+<p class="lead">VirtoMir is a web panel for KVM, QEMU and libvirt. It installs on the Linux you already run: one package, no database, no agents in your machines.</p>
+<p class="actions"><a class="button" href="demo/">Open the live demo</a> <a class="button plain" href="#install">Install it</a></p>
+<img src="img/tour.gif" alt="A tour of VirtoMir: overview, a machine, the new-machine wizard, storage, the cluster, high availability and backups" width="1440" height="900">
+</section>
+
+<section class="grid">
+<article><img loading="lazy" src="img/machine-performance.png" alt="A machine with live charts" width="1440" height="900"><h2>Machines, in depth</h2><p>A wizard that asks only what every machine needs, and behind it every setting libvirt has, with a diff before saving.</p></article>
+<article><img loading="lazy" src="img/timeline.png" alt="The timeline of a machine" width="1440" height="900"><h2>What changed, and when</h2><p>Every version of a machine is kept, also changes made with virsh. One click takes it back.</p></article>
+<article><img loading="lazy" src="img/backups.png" alt="Backups" width="1440" height="900"><h2>Backups that come back</h2><p>Live, scheduled and off-site with restic, Borg, Kopia, rclone or Proxmox Backup Server, and restore tests that prove a backup starts.</p></article>
+<article><img loading="lazy" src="img/ha.png" alt="High availability" width="1440" height="900"><h2>Several hosts, one view</h2><p>Join hosts with a one-time code. Live migration, load balancing, maintenance mode and high availability.</p></article>
+<article><img loading="lazy" src="img/storage.png" alt="Storage pools" width="1440" height="900"><h2>Storage and networks</h2><p>LVM, ZFS, btrfs, NFS, iSCSI, Ceph and LINSTOR; NAT, bridges, VLAN and VXLAN. Network changes undo themselves if you lose the connection.</p></article>
+<article><img loading="lazy" src="img/new-machine.png" alt="The wizard for a new machine" width="1440" height="900"><h2>More than KVM</h2><p>Proxmox VE and XCP-ng servers, containers and <a href="docs/servers.html">the operating systems inside</a>, on the same pages.</p></article>
+</section>
+
+<section id="install">
+<h2>Install</h2>
+<p>The package brings libvirt and QEMU if they are missing and starts the service. Then open <code>https://&lt;host&gt;:8420/</code> and sign in with your Linux account.</p>
+<h3>Debian, Ubuntu</h3>
+<pre><code>sudo install -d -m 0755 /etc/apt/keyrings
 sudo curl -fsSL -o /etc/apt/keyrings/virtomir.asc https://onurbaydas.github.io/VirtoMir/virtomir.asc
 echo "deb [signed-by=/etc/apt/keyrings/virtomir.asc] https://onurbaydas.github.io/VirtoMir/apt stable main" | sudo tee /etc/apt/sources.list.d/virtomir.list
-sudo apt update &amp;&amp; sudo apt install virtomir</pre>
-<h2>Fedora / RHEL (experimental)</h2>
-<pre>sudo curl -fsSL -o /etc/yum.repos.d/virtomir.repo https://onurbaydas.github.io/VirtoMir/virtomir.repo
-sudo dnf install virtomir</pre>
-<p>Updates then come with <code>apt upgrade</code> / <code>dnf upgrade</code>.</p>
+sudo apt update &amp;&amp; sudo apt install virtomir</code></pre>
+<h3>Fedora, RHEL</h3>
+<pre><code>sudo curl -fsSL -o /etc/yum.repos.d/virtomir.repo https://onurbaydas.github.io/VirtoMir/virtomir.repo
+sudo dnf install virtomir</code></pre>
+<p>Updates then come with <code>apt upgrade</code> or <code>dnf upgrade</code>. <a href="packages.html">The signing key and its fingerprint</a> · <a href="docs/try-in-a-vm.html">Try it in a throwaway VM</a> · <a href="docs/cli.html">The client for your own computer</a></p>
+</section>
+
+<section>
+<h2>Which one do I need?</h2>
+<p>VirtoMir next to <a href="compare/proxmox-ve.html">Proxmox VE</a>, <a href="compare/cockpit.html">Cockpit</a> and <a href="compare/virt-manager.html">virt-manager</a>, with what each does better.</p>
+</section>
+</main>
+<footer><p>VirtoMir is free software under the AGPL-3.0. <a href="https://github.com/onurbaydas/VirtoMir/issues">Report a problem</a> · <a href="https://github.com/onurbaydas/VirtoMir/security/policy">Security</a> · <a href="llms.txt">Plain text</a></p></footer>
 </body></html>

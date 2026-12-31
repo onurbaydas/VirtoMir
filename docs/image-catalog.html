@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The image catalogue · VirtoMir</title>
+<meta name="description" content="Cloud images and your own entries.">
+<link rel="canonical" href="https://onurbaydas.github.io/VirtoMir/docs/image-catalog.html">
+<link rel="icon" href="../img/logo.svg" type="image/svg+xml">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="This site as plain text">
+<meta property="og:type" content="website"><meta property="og:title" content="The image catalogue · VirtoMir"><meta property="og:description" content="Cloud images and your own entries.">
+<meta property="og:url" content="https://onurbaydas.github.io/VirtoMir/docs/image-catalog.html"><meta property="og:image" content="https://onurbaydas.github.io/VirtoMir/img/social-preview.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css"></head>
+<body><a class="skip" href="#main">Skip to the text</a>
+<header><a class="brand" href="../index.html"><img src="../img/logo.svg" alt="" width="28" height="28">VirtoMir</a>
+<nav aria-label="Site"><a href="../docs/index.html">Docs</a><a href="../demo/">Demo</a><a href="https://github.com/onurbaydas/VirtoMir">GitHub</a></nav></header>
+<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html">All features</a></li><li><a href="../docs/try-in-a-vm.html">Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/clouds.html">Public clouds</a></li><li><a href="../docs/wifi-bridge.html">Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html" aria-current=page>Image catalogue</a></li><li><a href="../docs/platforms.html">Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html">Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html">virt-manager</a></li></ul></nav></aside><article><h1 id="the-image-catalogue">The image catalogue</h1>
+<p><strong>New machine → Cloud image</strong> lists the official cloud images of Debian, Ubuntu, Fedora, AlmaLinux, Rocky Linux,
+Alpine, Arch and openSUSE by name. Pick one and create the machine: the host asks the distribution for the newest
+build, downloads it into the machine's storage pool, checks it and copies it for the machine. The file is kept, so the
+next machine is ready in seconds; when a newer build comes out it replaces the kept one.</p>
+<ul>
+<li><strong>Checked.</strong> Every image is compared with the SHA-256 or SHA-512 checksum its distribution publishes, and refused if it
+  differs. Ubuntu also signs its checksums, and VirtoMir verifies that signature with Ubuntu's key, which is built in.</li>
+<li><strong>Offline.</strong> If the distribution cannot be reached, the build the pool already has is used. <em>Storage → Upload image →
+  Official image</em> fetches one ahead of time.</li>
+<li>The list shows what exists for the host's architecture (x86-64 or ARM64).</li>
+</ul>
+<p>In the API, Terraform, Ansible and the <a href="../docs/cli.html">command line</a>, <code>catalog:&lt;id&gt;</code> stands where the path of a cloud image
+would: <code>"baseImage": "catalog:debian-13"</code>. <code>GET /api/v1/images</code> lists the IDs.</p>
+<h2 id="your-own-images-or-a-mirror">Your own images, or a mirror</h2>
+<p><code>-image-catalog</code> names a JSON file or an https:// address with more entries. They come first, and one with the same
+ID replaces the built-in entry, for example to point <code>debian-13</code> at a mirror in your network:</p>
+<pre><code class="language-json">[
+  {
+    &quot;id&quot;: &quot;debian-13&quot;,
+    &quot;name&quot;: &quot;Debian 13 (our mirror)&quot;,
+    &quot;sources&quot;: {
+      &quot;amd64&quot;: {
+        &quot;dir&quot;: &quot;https://mirror.example.com/debian/trixie/latest/&quot;,
+        &quot;sums&quot;: &quot;SHA512SUMS&quot;,
+        &quot;file&quot;: &quot;debian-13-genericcloud-amd64.qcow2&quot;
+      }
+    }
+  }
+]
+</code></pre>
+<p><code>sums</code> is the checksum file in <code>dir</code>; it is required. When a name changes with every build, write a regular expression
+that starts with <code>^</code>: the highest version that matches is taken, <code>sums</code> from the directory's listing and <code>file</code> from the
+checksum file. <a href="https://github.com/onurbaydas/VirtoMir/blob/main/internal/images/catalog.json"><code>internal/images/catalog.json</code></a> has examples of every form.</p><p class="edit"><a href="https://github.com/onurbaydas/VirtoMir/edit/main/docs/image-catalog.md">Improve this page on GitHub</a></p></article></div></main>
+<footer><p>VirtoMir is free software under the AGPL-3.0. <a href="https://github.com/onurbaydas/VirtoMir/issues">Report a problem</a> · <a href="https://github.com/onurbaydas/VirtoMir/security/policy">Security</a> · <a href="../llms.txt">Plain text</a></p></footer>
+</body></html>

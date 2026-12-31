@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bridging machines to Wi-Fi · VirtoMir</title>
+<meta name="description" content="How machines get addresses of a wireless network.">
+<link rel="canonical" href="https://onurbaydas.github.io/VirtoMir/docs/wifi-bridge.html">
+<link rel="icon" href="../img/logo.svg" type="image/svg+xml">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="This site as plain text">
+<meta property="og:type" content="website"><meta property="og:title" content="Bridging machines to Wi-Fi · VirtoMir"><meta property="og:description" content="How machines get addresses of a wireless network.">
+<meta property="og:url" content="https://onurbaydas.github.io/VirtoMir/docs/wifi-bridge.html"><meta property="og:image" content="https://onurbaydas.github.io/VirtoMir/img/social-preview.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css"></head>
+<body><a class="skip" href="#main">Skip to the text</a>
+<header><a class="brand" href="../index.html"><img src="../img/logo.svg" alt="" width="28" height="28">VirtoMir</a>
+<nav aria-label="Site"><a href="../docs/index.html">Docs</a><a href="../demo/">Demo</a><a href="https://github.com/onurbaydas/VirtoMir">GitHub</a></nav></header>
+<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html">All features</a></li><li><a href="../docs/try-in-a-vm.html">Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/clouds.html">Public clouds</a></li><li><a href="../docs/wifi-bridge.html" aria-current=page>Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html">Image catalogue</a></li><li><a href="../docs/platforms.html">Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html">Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html">virt-manager</a></li></ul></nav></aside><article><h1 id="bridging-machines-to-wi-fi">Bridging machines to Wi-Fi</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#how-it-works">How it works</a></li><li><a href="#what-to-expect">What to expect</a></li><li><a href="#the-safety-net">The safety net</a></li><li><a href="#troubleshooting">Troubleshooting</a></li></ul></nav>
+<p>VirtoMir can put machines straight on the LAN of a <strong>Wi-Fi card</strong>, the way VirtualBox and
+VMware Workstation do: in <strong>Networks → New network</strong>, choose <em>Bridged</em> and pick the Wi-Fi
+interface. The machines then sit next to your laptop and phone on the same network. This page
+explains how that works, because it is not the same as bridging to a wired card, and what it
+means for you.</p>
+<h2 id="how-it-works">How it works</h2>
+<p>A wired bridge passes every machine's frames on unchanged. A Wi-Fi access point does not
+allow that: it only accepts frames from the MAC address of the card that joined it. So
+VirtoMir translates:</p>
+<ul>
+<li>Frames <strong>leaving</strong> a machine go out with the <strong>host's MAC address</strong> as their sender (also
+  inside ARP). Frames <strong>coming back</strong> are delivered to the right machine by their <strong>IP
+  address</strong>, which VirtoMir learns from what each machine sends.</li>
+<li>Machines get their addresses from the <strong>LAN's own DHCP server</strong> (your router), as on a
+  wired bridge. A DHCP request carries the machine's own MAC inside it, and VirtoMir sends it
+  with the broadcast flag set so the router's answer reaches the host.</li>
+<li>The host itself can reach every machine: each address it learns gets a route into the bridge.</li>
+</ul>
+<p>Under the hood a bridge (<code>wbr0</code>, <code>wbr1</code>, …) holds the machines, and a small relay in
+virtomird copies frames between it and the Wi-Fi card. The bridges are saved in
+<code>/var/lib/virtomir/wifibridges.json</code> and come back after a restart or a reboot.</p>
+<h2 id="what-to-expect">What to expect</h2>
+<ul>
+<li><strong>One MAC for all machines on the air.</strong> An IP scan, or your router's list of connected
+  devices / ARP table, shows the <strong>host's</strong> MAC address for every machine.</li>
+<li><strong>DHCP still knows each machine.</strong> Leases and reservations on the router stay keyed on each
+  machine's <strong>own</strong> MAC, because the DHCP request carries it. A fixed address reserved for a
+  machine in the router keeps working.</li>
+<li><strong>IPv4 only.</strong> IPv6 is not passed on yet: it would need neighbour discovery to be
+  translated too. Machines get no IPv6 address over a Wi-Fi bridge.</li>
+<li><strong>One Wi-Fi card per bridge.</strong> Each Wi-Fi bridge uses one card. Put the machines that should
+  share a LAN on the same bridged network; two Wi-Fi bridges on one card are not tested.</li>
+<li><strong>Protocols other than IPv4 and ARP</strong> (for example IPX, or raw Ethernet tools) do not pass.</li>
+<li>VirtoMir remembers up to 1024 machines and 1024 addresses per bridge, so a machine that
+  makes up senders cannot exhaust the host.</li>
+</ul>
+<h2 id="the-safety-net">The safety net</h2>
+<p>Translating the host's own Wi-Fi traffic wrongly could cut the host off the network, and you
+off the host. So while a bridge runs, the host pings its own <strong>default gateway</strong> through the
+Wi-Fi card every 5 seconds. If three pings in a row get no answer, VirtoMir <strong>removes the
+bridge</strong> to give the host its connection back, and logs:</p>
+<blockquote>
+<p>the host stopped reaching its gateway while the Wi-Fi bridge ran; the bridge was taken down
+to give the host its connection back</p>
+</blockquote>
+<p>Addresses that are never a machine's (the host's own, its gateway, anything outside the
+card's networks) are never learned, whoever claims them.</p>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<p><strong>A machine gets no address.</strong>
+- Check that the router's DHCP server is on and has free addresses. VirtoMir does not hand out
+  addresses on a Wi-Fi bridge; the router does.
+- Some access points (guest networks, "client isolation", enterprise Wi-Fi with 802.1X) drop
+  traffic between clients or limit how many addresses one client may have. Try a normal home
+  network or ask the network's admin.
+- As a test, set a fixed address of the LAN inside the machine's operating system: if that
+  works, the problem is DHCP, not the bridge.
+- <code>journalctl -u virtomird</code> shows <code>wifi bridge: machine on the LAN</code> with the address as each
+  machine is learned.</p>
+<p><strong>A machine has an address and answers ping, but DNS and web pages time out.</strong>
+- VirtoMir 1.3.1 and earlier passed on frames from machines with a <strong>virtio</strong> network card with
+  unfinished checksums, and the LAN dropped them. Update VirtoMir; saved bridges are corrected
+  when virtomird starts.
+- The correction needs <code>ethtool</code> on the host. If it is missing or fails, <code>journalctl -u virtomird</code>
+  shows <code>wifi bridge: could not turn off offloads</code>. Install the <code>ethtool</code> package, then run
+  <code>sudo systemctl restart virtomird</code>.
+- Until you can update, run <code>sudo ethtool -K wbr0-p tx off</code> on the host (with your bridge's name
+  in place of <code>wbr0</code>). It lasts until the host reboots.</p>
+<p><strong>The bridge disappeared.</strong> The safety net took it down because the host stopped reaching its
+gateway (look for the message above in <code>journalctl -u virtomird</code>). Fix the Wi-Fi connection,
+then create the network again.</p>
+<p><strong>Removing a bridge.</strong> Delete the network in <strong>Networks</strong>. Its bridge, relay and firewall set
+are taken down, and it is no longer started after a reboot.</p><p class="edit"><a href="https://github.com/onurbaydas/VirtoMir/edit/main/docs/wifi-bridge.md">Improve this page on GitHub</a></p></article></div></main>
+<footer><p>VirtoMir is free software under the AGPL-3.0. <a href="https://github.com/onurbaydas/VirtoMir/issues">Report a problem</a> · <a href="https://github.com/onurbaydas/VirtoMir/security/policy">Security</a> · <a href="../llms.txt">Plain text</a></p></footer>
+</body></html>

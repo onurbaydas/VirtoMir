@@ -1,0 +1,40 @@
+# VirtoMir
+
+> VirtoMir is a web control panel for KVM, QEMU and libvirt that installs on the Linux you already run. One package, no database, no agents. It also manages Proxmox VE and other platforms, containers and the operating systems of servers.
+
+Source code, releases and issues: https://github.com/onurbaydas/VirtoMir. License: AGPL-3.0. Try it without installing: https://onurbaydas.github.io/VirtoMir/demo/
+Install on Debian or Ubuntu with the signed apt repository, on Fedora, RHEL or openSUSE with dnf or Copr; the commands are on the start page.
+
+## Start
+
+- [All features](https://onurbaydas.github.io/VirtoMir/docs/features.html): Everything VirtoMir does, in one list
+- [Try it in a VM](https://onurbaydas.github.io/VirtoMir/docs/try-in-a-vm.html): A throwaway host with VirtoMir inside, with one command
+- [Command line](https://onurbaydas.github.io/VirtoMir/docs/cli.html): The virtomir client: install, connect, use in scripts
+- [AI assistants (MCP)](https://onurbaydas.github.io/VirtoMir/docs/mcp.html): Let an assistant look at your machines and servers, read-only unless you allow more
+
+## Guides
+
+- [Operating systems](https://onurbaydas.github.io/VirtoMir/docs/servers.html): Services, updates, disks, users and more inside hosts, machines and servers
+- [Public clouds](https://onurbaydas.github.io/VirtoMir/docs/clouds.html): AWS, Azure, Google Cloud and Oracle Cloud
+- [Bridge to Wi-Fi](https://onurbaydas.github.io/VirtoMir/docs/wifi-bridge.html): How machines get addresses of a wireless network
+- [Image catalogue](https://onurbaydas.github.io/VirtoMir/docs/image-catalog.html): Cloud images and your own entries
+- [Below other platforms](https://onurbaydas.github.io/VirtoMir/docs/platforms.html): VirtoMir under Terraform, Morpheus, ManageIQ, Foreman and others
+
+## Backups
+
+- [With other backup software](https://onurbaydas.github.io/VirtoMir/docs/backup-products.html): Which products can back up VirtoMir machines, and how
+- [Backup API](https://onurbaydas.github.io/VirtoMir/docs/backup-api.html): Changed blocks and disks over NBD and HTTP
+- [Machine archive](https://onurbaydas.github.io/VirtoMir/docs/machine-archive.html): The format of a whole machine as one file
+
+## Compare
+
+- [Proxmox VE](https://onurbaydas.github.io/VirtoMir/compare/proxmox-ve.html): Which one for which server
+- [Cockpit](https://onurbaydas.github.io/VirtoMir/compare/cockpit.html): VirtoMir and Cockpit Machines
+- [virt-manager](https://onurbaydas.github.io/VirtoMir/compare/virt-manager.html): Browser and desktop
+
+## Machine-readable
+
+- [Everything above as one file](https://onurbaydas.github.io/VirtoMir/llms-full.txt)
+- [MCP server](https://onurbaydas.github.io/VirtoMir/docs/mcp.html): `virtomir mcp`, from version 1.6; read-only by default
+- REST API: every installation serves its OpenAPI description at /api/v1/openapi.json
+- [Terraform provider](https://registry.terraform.io/providers/onurbaydas/virtomir/latest)

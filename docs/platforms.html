@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VirtoMir below other platforms · VirtoMir</title>
+<meta name="description" content="VirtoMir under Terraform, Morpheus, ManageIQ, Foreman and others.">
+<link rel="canonical" href="https://onurbaydas.github.io/VirtoMir/docs/platforms.html">
+<link rel="icon" href="../img/logo.svg" type="image/svg+xml">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="This site as plain text">
+<meta property="og:type" content="website"><meta property="og:title" content="VirtoMir below other platforms · VirtoMir"><meta property="og:description" content="VirtoMir under Terraform, Morpheus, ManageIQ, Foreman and others.">
+<meta property="og:url" content="https://onurbaydas.github.io/VirtoMir/docs/platforms.html"><meta property="og:image" content="https://onurbaydas.github.io/VirtoMir/img/social-preview.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css"></head>
+<body><a class="skip" href="#main">Skip to the text</a>
+<header><a class="brand" href="../index.html"><img src="../img/logo.svg" alt="" width="28" height="28">VirtoMir</a>
+<nav aria-label="Site"><a href="../docs/index.html">Docs</a><a href="../demo/">Demo</a><a href="https://github.com/onurbaydas/VirtoMir">GitHub</a></nav></header>
+<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html">All features</a></li><li><a href="../docs/try-in-a-vm.html">Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/clouds.html">Public clouds</a></li><li><a href="../docs/wifi-bridge.html">Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html">Image catalogue</a></li><li><a href="../docs/platforms.html" aria-current=page>Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html">Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html">virt-manager</a></li></ul></nav></aside><article><h1 id="virtomir-below-other-platforms">VirtoMir below other platforms</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#what-to-connect">What to connect</a></li><li><a href="#the-calls-a-platform-needs">The calls a platform needs</a></li><li><a href="#hpe-morpheus-hpe-vm-essentials">HPE Morpheus, HPE VM Essentials</a></li><li><a href="#manageiq-red-hat-cloudforms">ManageIQ, Red Hat CloudForms</a></li><li><a href="#foreman-red-hat-satellite">Foreman, Red Hat Satellite</a></li><li><a href="#apache-cloudstack-opennebula">Apache CloudStack, OpenNebula</a></li><li><a href="#writing-a-plugin">Writing a plugin</a></li></ul></nav>
+<p>Cloud management platforms and provisioning tools can drive VirtoMir through what it offers to
+everybody: one REST API over HTTPS, described at <code>/api/v1/openapi.json</code> (OpenAPI 3.1).</p>
+<h2 id="what-to-connect">What to connect</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Terraform, OpenTofu</td>
+<td>the <a href="https://github.com/onurbaydas/VirtoMir/tree/main/integrations/terraform-provider-virtomir">provider</a></td>
+</tr>
+<tr>
+<td>Ansible, AWX</td>
+<td>the <a href="https://github.com/onurbaydas/VirtoMir/tree/main/integrations/ansible">collection</a></td>
+</tr>
+<tr>
+<td>Packer</td>
+<td>the <a href="https://github.com/onurbaydas/VirtoMir/tree/main/integrations/packer-plugin-virtomir">plugin</a></td>
+</tr>
+<tr>
+<td>Kubernetes</td>
+<td>the <a href="https://github.com/onurbaydas/VirtoMir/tree/main/integrations/virtomir-csi">CSI driver, load balancers and node zones</a> and the <a href="https://github.com/onurbaydas/VirtoMir/tree/main/integrations/virtomir-operator">operator</a></td>
+</tr>
+<tr>
+<td>a program of your own</td>
+<td>the <a href="https://github.com/onurbaydas/VirtoMir/tree/main/sdk">client libraries</a>, or one generated from the OpenAPI document</td>
+</tr>
+<tr>
+<td>a shell script</td>
+<td>the <a href="../docs/cli.html">command line</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>Give each of them an API token of its own (<strong>Account → API tokens</strong>), limited to what it manages: a token
+can be narrowed to a project, a network, a storage pool or single machines, and it can expire. In a cluster
+any host answers for all of them; <code>/api/v1/hosts/{host}/…</code> is the same endpoint on another member.</p>
+<h2 id="the-calls-a-platform-needs">The calls a platform needs</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Inventory</td>
+<td><code>GET /cluster</code>, <code>/domains</code>, <code>/storage/pools</code>, <code>/networks</code>, and <code>/stream</code>, live values once a second (server-sent events)</td>
+</tr>
+<tr>
+<td>Create</td>
+<td><code>POST /domains</code> from an image, an ISO, a template or an empty disk</td>
+</tr>
+<tr>
+<td>Power</td>
+<td><code>POST /domains/{uuid}/actions/{action}</code></td>
+</tr>
+<tr>
+<td>Snapshots</td>
+<td><code>GET</code>, <code>POST /domains/{uuid}/snapshots</code>, <code>POST …/{name}/revert</code>, <code>DELETE …/{name}</code></td>
+</tr>
+<tr>
+<td>Long work</td>
+<td>answers 202 with a job: ask <code>GET /jobs/{id}</code> until its <code>state</code> is <code>succeeded</code> or <code>failed</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Errors are always <code>{"error": "…"}</code> with a sentence that can be shown to people. 422 means that the request
+does not make sense, 409 that it is refused as things are now.</p>
+<h2 id="hpe-morpheus-hpe-vm-essentials">HPE Morpheus, HPE VM Essentials</h2>
+<ul>
+<li><strong>Morpheus over VirtoMir</strong>: there is no cloud plugin yet. Morpheus runs Terraform and Ansible as tasks and
+  in catalogue items; with the provider or the collection above it orders and removes machines here.</li>
+<li><strong>Away from VM Essentials</strong>: its hosts run KVM and libvirt. <em>Machines → Import → Another platform → KVM / libvirt</em>
+  reads the machines over SSH and copies them.</li>
+</ul>
+<h2 id="manageiq-red-hat-cloudforms">ManageIQ, Red Hat CloudForms</h2>
+<p>There is no provider plugin yet. Use the Ansible collection in ManageIQ's embedded Ansible, or a catalogue
+item of type Terraform.</p>
+<h2 id="foreman-red-hat-satellite">Foreman, Red Hat Satellite</h2>
+<p>Foreman's own <strong>Libvirt</strong> compute resource works with the libvirt of a VirtoMir host
+(<code>qemu+ssh://root@host/system</code>). Machines that Foreman makes appear in VirtoMir at once, because both read
+the same libvirt; its networks and pools are the ones you see in VirtoMir. What VirtoMir adds, such as
+projects, quotas and permissions, does not bind Foreman, which goes to libvirt directly.</p>
+<h2 id="apache-cloudstack-opennebula">Apache CloudStack, OpenNebula</h2>
+<p>Both manage KVM hosts by themselves and keep their own record of every machine. Two rules:</p>
+<ul>
+<li><strong>One owner for each host.</strong> Do not add a host with machines of yours to CloudStack: its agent rewrites
+  libvirt's settings and it expects to be alone. Run VirtoMir on other hosts.</li>
+<li><strong>VirtoMir may watch.</strong> Installed on such a host it shows the platform's machines with charts, alerts and
+  their console. Do not change them there: the platform does not learn of it, and puts back or loses the
+  change. Sign in with the viewer role to be safe, and leave VirtoMir's high availability off.</li>
+</ul>
+<p>Machines leave both platforms through <em>Machines → Import → Another platform →
+KVM / libvirt</em>, once they are stopped there.</p>
+<h2 id="writing-a-plugin">Writing a plugin</h2>
+<p>A plugin for one of these platforms lives in a repository of its own, in the platform's language, and needs a
+running instance of the platform to be tested. VirtoMir's side is ready: the calls above, tokens with a
+narrow scope, and names that do not change within <code>/api/v1</code>. Open an issue if a call is missing.</p><p class="edit"><a href="https://github.com/onurbaydas/VirtoMir/edit/main/docs/platforms.md">Improve this page on GitHub</a></p></article></div></main>
+<footer><p>VirtoMir is free software under the AGPL-3.0. <a href="https://github.com/onurbaydas/VirtoMir/issues">Report a problem</a> · <a href="https://github.com/onurbaydas/VirtoMir/security/policy">Security</a> · <a href="../llms.txt">Plain text</a></p></footer>
+</body></html>

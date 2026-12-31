@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VirtoMir and virt-manager · VirtoMir</title>
+<meta name="description" content="Browser and desktop.">
+<link rel="canonical" href="https://onurbaydas.github.io/VirtoMir/compare/virt-manager.html">
+<link rel="icon" href="../img/logo.svg" type="image/svg+xml">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="This site as plain text">
+<meta property="og:type" content="website"><meta property="og:title" content="VirtoMir and virt-manager · VirtoMir"><meta property="og:description" content="Browser and desktop.">
+<meta property="og:url" content="https://onurbaydas.github.io/VirtoMir/compare/virt-manager.html"><meta property="og:image" content="https://onurbaydas.github.io/VirtoMir/img/social-preview.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css"></head>
+<body><a class="skip" href="#main">Skip to the text</a>
+<header><a class="brand" href="../index.html"><img src="../img/logo.svg" alt="" width="28" height="28">VirtoMir</a>
+<nav aria-label="Site"><a href="../docs/index.html">Docs</a><a href="../demo/">Demo</a><a href="https://github.com/onurbaydas/VirtoMir">GitHub</a></nav></header>
+<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html">All features</a></li><li><a href="../docs/try-in-a-vm.html">Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/clouds.html">Public clouds</a></li><li><a href="../docs/wifi-bridge.html">Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html">Image catalogue</a></li><li><a href="../docs/platforms.html">Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html">Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html" aria-current=page>virt-manager</a></li></ul></nav></aside><article><h1 id="virtomir-and-virt-manager">VirtoMir and virt-manager</h1>
+<p><a href="https://virt-manager.org/">virt-manager</a> is the classic desktop application for libvirt. It runs on your computer and
+connects to libvirt locally or over SSH. VirtoMir runs on the server and is used in a browser. Both work on the same
+libvirt machines, so you can use one next to the other.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>VirtoMir</th>
+<th>virt-manager</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Runs</td>
+<td>On the server, used in any browser, also on a phone</td>
+<td>On a Linux desktop</td>
+</tr>
+<tr>
+<td>Needs on the server</td>
+<td>One service</td>
+<td>Nothing but libvirt</td>
+</tr>
+<tr>
+<td>Machine settings</td>
+<td>Every libvirt setting, with an XML diff before saving</td>
+<td>Most, with an XML editor</td>
+</tr>
+<tr>
+<td>Several users</td>
+<td>Linux accounts, LDAP, OpenID Connect, roles, rights on single machines</td>
+<td>Whoever may use libvirt</td>
+</tr>
+<tr>
+<td>History of changes</td>
+<td>Yes, with restore</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Backups and schedules</td>
+<td>Yes</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Metrics</td>
+<td>30 days</td>
+<td>A live graph</td>
+</tr>
+<tr>
+<td>High availability</td>
+<td>Yes</td>
+<td>No</td>
+</tr>
+<tr>
+<td>API, Terraform, Ansible</td>
+<td>A REST API of its own</td>
+<td>libvirt's API</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="choose-virt-manager-when">Choose virt-manager when</h2>
+<ul>
+<li>the machines run on the desktop you sit at;</li>
+<li>you are the only one who uses them;</li>
+<li>you do not want another service on the server.</li>
+</ul>
+<h2 id="choose-virtomir-when">Choose VirtoMir when</h2>
+<ul>
+<li>the server has no desktop, or you want to reach it from anywhere;</li>
+<li>several people share it and should not all be root;</li>
+<li>you want backups, alerts and history without putting them together yourself.</li>
+</ul><p class="edit"><a href="https://github.com/onurbaydas/VirtoMir/edit/main/docs/compare/virt-manager.md">Improve this page on GitHub</a></p></article></div></main>
+<footer><p>VirtoMir is free software under the AGPL-3.0. <a href="https://github.com/onurbaydas/VirtoMir/issues">Report a problem</a> · <a href="https://github.com/onurbaydas/VirtoMir/security/policy">Security</a> · <a href="../llms.txt">Plain text</a></p></footer>
+</body></html>

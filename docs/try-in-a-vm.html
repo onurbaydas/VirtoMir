@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Try VirtoMir without touching your servers · VirtoMir</title>
+<meta name="description" content="A throwaway host with VirtoMir inside, with one command.">
+<link rel="canonical" href="https://onurbaydas.github.io/VirtoMir/docs/try-in-a-vm.html">
+<link rel="icon" href="../img/logo.svg" type="image/svg+xml">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="This site as plain text">
+<meta property="og:type" content="website"><meta property="og:title" content="Try VirtoMir without touching your servers · VirtoMir"><meta property="og:description" content="A throwaway host with VirtoMir inside, with one command.">
+<meta property="og:url" content="https://onurbaydas.github.io/VirtoMir/docs/try-in-a-vm.html"><meta property="og:image" content="https://onurbaydas.github.io/VirtoMir/img/social-preview.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css"></head>
+<body><a class="skip" href="#main">Skip to the text</a>
+<header><a class="brand" href="../index.html"><img src="../img/logo.svg" alt="" width="28" height="28">VirtoMir</a>
+<nav aria-label="Site"><a href="../docs/index.html">Docs</a><a href="../demo/">Demo</a><a href="https://github.com/onurbaydas/VirtoMir">GitHub</a></nav></header>
+<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html">All features</a></li><li><a href="../docs/try-in-a-vm.html" aria-current=page>Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/clouds.html">Public clouds</a></li><li><a href="../docs/wifi-bridge.html">Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html">Image catalogue</a></li><li><a href="../docs/platforms.html">Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html">Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html">virt-manager</a></li></ul></nav></aside><article><h1 id="try-virtomir-without-touching-your-servers">Try VirtoMir without touching your servers</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#1-online-demo">1. Online demo</a></li><li><a href="#2-multipass-one-command">2. Multipass (one command)</a></li><li><a href="#3-vagrant">3. Vagrant</a></li><li><a href="#4-any-other-vm">4. Any other VM</a></li><li><a href="#nested-virtualization">Nested virtualization</a></li><li><a href="#what-to-try">What to try</a></li><li><a href="#tell-us-how-it-went">Tell us how it went</a></li></ul></nav>
+<p>VirtoMir runs as root next to libvirt, so it is reasonable not to install it on a hypervisor you
+care about just to have a look. Pick one of these, from no effort to the real thing:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Way</th>
+<th>Time</th>
+<th>What you get</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#1-online-demo">Online demo</a></td>
+<td>0 min</td>
+<td>The real interface on made-up hosts, in your browser. Nothing to install.</td>
+</tr>
+<tr>
+<td><a href="#2-multipass-one-command">Multipass</a></td>
+<td>~5 min</td>
+<td>A throwaway Ubuntu VM with VirtoMir and KVM inside.</td>
+</tr>
+<tr>
+<td><a href="#3-vagrant">Vagrant</a></td>
+<td>~5 min</td>
+<td>The same, with Vagrant (libvirt or VirtualBox).</td>
+</tr>
+<tr>
+<td><a href="#4-any-other-vm">Any VM you already have</a></td>
+<td>~5 min</td>
+<td>Proxmox, Hyper-V, a cloud VM… one script.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Everything below happens inside a VM you can delete afterwards. Your own machines are never touched.</p>
+<h2 id="1-online-demo">1. Online demo</h2>
+<p><strong>https://onurbaydas.github.io/VirtoMir/demo/</strong></p>
+<p>The same interface VirtoMir ships, talking to a pretend cluster of three hosts in your browser.
+Start and stop machines, open the serial console, take snapshots, look at the cluster, HA and
+history pages. Nothing leaves your browser, and a reload starts over. Things that need a real
+host (the screen console, uploads, packet capture) say so.</p>
+<h2 id="2-multipass-one-command">2. Multipass (one command)</h2>
+<p><a href="https://canonical.com/multipass/install">Multipass</a> runs Ubuntu VMs on Linux, Windows and macOS.</p>
+<pre><code class="language-sh">git clone https://github.com/onurbaydas/VirtoMir &amp;&amp; cd VirtoMir
+sh dev/try/try.sh
+</code></pre>
+<p>It creates the VM <code>virtomir-try</code> (4 vCPUs, 6 GiB, 40 GiB disk; change with <code>--cpus</code>, <code>--memory</code>,
+<code>--disk</code>), installs KVM, libvirt and VirtoMir in it, creates the user <code>virtomir</code> with a random
+password, a storage pool, a network and a tiny CirrOS test image, then prints the address and the
+password. Open the address, accept the self-signed certificate once and sign in.</p>
+<p>Done? <code>sh dev/try/try.sh --delete</code> removes the VM and everything in it.</p>
+<h2 id="3-vagrant">3. Vagrant</h2>
+<pre><code class="language-sh">cd dev/try
+vagrant up                                          # libvirt or VirtualBox provider
+vagrant ssh -c 'sudo cat /root/virtomir-try-password'
+</code></pre>
+<p>VirtoMir is forwarded to <strong>https://localhost:8420/</strong>, user <code>virtomir</code>. <code>vagrant destroy -f</code> when done.</p>
+<h2 id="4-any-other-vm">4. Any other VM</h2>
+<p>A fresh Debian 13, Ubuntu 24.04, Fedora or RHEL 10 (Rocky, Alma) VM (help us test on these distributions — see <a href="https://github.com/onurbaydas/VirtoMir/issues/1">issue #1</a>) with nested virtualization (see below), then inside it:</p>
+<pre><code class="language-sh">curl -fsSLO https://raw.githubusercontent.com/onurbaydas/VirtoMir/main/dev/try/provision.sh
+less provision.sh            # read it first: it runs as root
+sudo sh provision.sh
+</code></pre>
+<p>It does what the Multipass route does and prints the address and password at the end.
+On Windows with Hyper-V, <code>dev/hyperv/New-VirtoMirDevHost.ps1</code> builds a complete Debian dev host
+with nested KVM in one command (that one is meant for development, not just trying).</p>
+<h2 id="nested-virtualization">Nested virtualization</h2>
+<p>VirtoMir starts real KVM machines, so the test VM needs virtualization inside it. Without it the
+UI works but new machines will not start; the scripts warn when <code>/dev/kvm</code> is missing.</p>
+<ul>
+<li><strong>Linux host (Multipass, Vagrant libvirt, virt-manager)</strong>: check
+  <code>cat /sys/module/kvm_intel/parameters/nested</code> (or <code>kvm_amd</code>). <code>Y</code> or <code>1</code> means on (recent kernels usually have it on already). To turn it on:
+  <code>sh
+  echo "options kvm_intel nested=1" | sudo tee /etc/modprobe.d/kvm-nested.conf   # kvm_amd on AMD
+  sudo modprobe -r kvm_intel &amp;&amp; sudo modprobe kvm_intel                          # with no VMs running</code></li>
+<li><strong>Windows / Hyper-V</strong>: with the VM off,
+  <code>Set-VMProcessor -VMName &lt;name&gt; -ExposeVirtualizationExtensions $true</code>.</li>
+<li><strong>Proxmox VE</strong>: set the VM's CPU type to <code>host</code>, and check the node's <code>nested</code> parameter as for a Linux host above.</li>
+<li><strong>VirtualBox</strong>: 6.1 or newer, <code>VBoxManage modifyvm &lt;name&gt; --nested-hw-virt on</code> (the Vagrantfile does this).</li>
+<li><strong>macOS</strong>: Apple Silicon Macs cannot run x86 KVM guests in a VM. Use the online demo, or a
+  Linux machine or cloud VM.</li>
+<li><strong>Cloud VMs</strong>: support differs by provider and instance type; many only offer it on certain
+  families or on bare metal. Check your provider's documentation for "nested virtualization".</li>
+</ul>
+<h2 id="what-to-try">What to try</h2>
+<p>A good first hour, roughly in this order:</p>
+<ol>
+<li>The first-run page: does it find what the host has and offer what it lacks?</li>
+<li>Create a machine from the CirrOS image (<strong>New machine → Existing disk</strong>), start it, open the console.</li>
+<li>Take a snapshot, change something, revert.</li>
+<li>Change vCPUs or memory in <strong>Settings</strong>, look at the XML diff before saving.</li>
+<li>Back it up, restore it as a new machine.</li>
+<li>Watch <strong>Overview</strong> and the machine's charts for a while; switch to the 1 h range.</li>
+<li>Break something on purpose: stop libvirt (<code>sudo systemctl stop libvirtd</code>) and see what the UI says.</li>
+</ol>
+<h2 id="tell-us-how-it-went">Tell us how it went</h2>
+<p>Whatever happened — it worked, something was confusing, something broke — please open a
+<strong><a href="https://github.com/onurbaydas/VirtoMir/issues/new?template=test_report.yml">test report</a></strong> or report your findings in
+<strong><a href="https://github.com/onurbaydas/VirtoMir/issues/1">issue #1 (Testers wanted)</a></strong>.
+It takes two minutes and asks for exactly what helps: your distribution, libvirt version and what
+you tried. Questions and ideas are welcome in
+<a href="https://github.com/onurbaydas/VirtoMir/discussions">Discussions</a>.</p><p class="edit"><a href="https://github.com/onurbaydas/VirtoMir/edit/main/docs/try-in-a-vm.md">Improve this page on GitHub</a></p></article></div></main>
+<footer><p>VirtoMir is free software under the AGPL-3.0. <a href="https://github.com/onurbaydas/VirtoMir/issues">Report a problem</a> · <a href="https://github.com/onurbaydas/VirtoMir/security/policy">Security</a> · <a href="../llms.txt">Plain text</a></p></footer>
+</body></html>

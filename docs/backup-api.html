@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The backup API · VirtoMir</title>
+<meta name="description" content="Changed blocks and disks over NBD and HTTP.">
+<link rel="canonical" href="https://onurbaydas.github.io/VirtoMir/docs/backup-api.html">
+<link rel="icon" href="../img/logo.svg" type="image/svg+xml">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="This site as plain text">
+<meta property="og:type" content="website"><meta property="og:title" content="The backup API · VirtoMir"><meta property="og:description" content="Changed blocks and disks over NBD and HTTP.">
+<meta property="og:url" content="https://onurbaydas.github.io/VirtoMir/docs/backup-api.html"><meta property="og:image" content="https://onurbaydas.github.io/VirtoMir/img/social-preview.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css"></head>
+<body><a class="skip" href="#main">Skip to the text</a>
+<header><a class="brand" href="../index.html"><img src="../img/logo.svg" alt="" width="28" height="28">VirtoMir</a>
+<nav aria-label="Site"><a href="../docs/index.html">Docs</a><a href="../demo/">Demo</a><a href="https://github.com/onurbaydas/VirtoMir">GitHub</a></nav></header>
+<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html">All features</a></li><li><a href="../docs/try-in-a-vm.html">Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/clouds.html">Public clouds</a></li><li><a href="../docs/wifi-bridge.html">Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html">Image catalogue</a></li><li><a href="../docs/platforms.html">Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html" aria-current=page>Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html">virt-manager</a></li></ul></nav></aside><article><h1 id="the-backup-api">The backup API</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#sign-in">Sign in</a></li><li><a href="#back-up">Back up</a></li><li><a href="#restore">Restore</a></li><li><a href="#limits">Limits</a></li></ul></nav>
+<p>For those who write backup software: how to read a machine's disks from VirtoMir, only what
+changed since the last time if you like, and how to bring a machine back. It is plain HTTPS and
+JSON. Users of a finished product look at <a href="../docs/backup-products.html">backup-products.md</a> instead.</p>
+<p>Everything is also in the machine-readable description of the API (<code>GET /api/v1/openapi.json</code>).</p>
+<h2 id="sign-in">Sign in</h2>
+<p>An administrator creates a token on the <strong>Backups</strong> page (<em>Other backup software</em>), or with
+<code>POST /api/v1/tokens {"name": "acme-backup", "role": "backup"}</code>. It may use what this page
+describes, and list the names of machines, pools and networks; nothing else. Send it as
+<code>Authorization: Bearer vmt_…</code>. The token's name identifies your product: checkpoints belong to it.</p>
+<p>In a cluster, put <code>/api/v1/hosts/&lt;host id&gt;/…</code> in front of a path for a machine of another member;
+<code>GET /api/v1/hosts/&lt;host id&gt;/domains</code> lists that host's machines. The address bar shows the ID when you open
+that host in the UI.</p>
+<h2 id="back-up">Back up</h2>
+<pre><code>POST /api/v1/domains/{uuid}/backup-sessions        {&quot;from&quot;: &quot;&lt;checkpoint of last time&gt;&quot;}
+</code></pre>
+<p><code>from</code> is optional. The answer holds the session's <code>id</code> and:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>disks</code></td>
+<td><code>target</code> (vda) and <code>sizeBytes</code> of each disk</td>
+</tr>
+<tr>
+<td><code>domainXml</code></td>
+<td>the machine's definition; store it, a restore needs it</td>
+</tr>
+<tr>
+<td><code>incremental</code></td>
+<td>the extents list only what changed since <code>from</code>. <strong>Always check it</strong>: when the record of changes is gone, everything has to be read, and <code>fullReason</code> says why</td>
+</tr>
+<tr>
+<td><code>checkpoint</code></td>
+<td>pass this as <code>from</code> next time. Missing when the machine is off or has disks that are not qcow2 (<code>checkpointNote</code>); then keep using the old one</td>
+</tr>
+<tr>
+<td><code>consistency</code></td>
+<td><code>frozen</code>: the guest agent paused the file systems; <code>crash</code>: like after a power cut</td>
+</tr>
+</tbody>
+</table></div>
+<p>The disks show the moment the session began, while the machine goes on running. For each disk:</p>
+<pre><code>GET /api/v1/domains/{uuid}/backup-sessions/{id}/disks/{target}/extents?offset=0
+→ {&quot;extents&quot;: [{&quot;offset&quot;: 0, &quot;length&quot;: 1048576}, {&quot;offset&quot;: 1048576, &quot;length&quot;: 65536, &quot;zero&quot;: true}], &quot;next&quot;: 8589934592}
+
+GET /api/v1/domains/{uuid}/backup-sessions/{id}/disks/{target}/data
+Range: bytes=0-1048575
+</code></pre>
+<ul>
+<li>Go on with <code>?offset=&lt;next&gt;</code> until <code>next</code> is missing.</li>
+<li><code>zero</code> parts read as zeros. Record them, but do not fetch them.</li>
+<li>What an incremental session does not list has not changed.</li>
+</ul>
+<pre><code>DELETE /api/v1/domains/{uuid}/backup-sessions/{id}?result=ok
+</code></pre>
+<p><code>result=ok</code> (the default) says that you have <strong>stored</strong> everything: your older checkpoints go. With
+<code>result=failed</code> the new checkpoint goes and the old one stays, so the next session can start from it.</p>
+<p>A session ends by itself, as failed, 30 minutes after the last request. While it is open the
+machine cannot be moved, cloned or deleted, and one that is off cannot be started. What the guest
+overwrites meanwhile is kept next to its disks, so do not leave a session open for days.</p>
+<p><code>GET /api/v1/domains/{uuid}/checkpoints</code> lists the checkpoints of all clients, and
+<code>DELETE …/checkpoints/{name}</code> removes one: do that when a machine leaves your product.</p>
+<h2 id="restore">Restore</h2>
+<p>A restore makes a new machine; it never writes into an existing one.</p>
+<pre><code>POST /api/v1/restore-sessions
+{&quot;domainXml&quot;: &quot;…&quot;, &quot;disks&quot;: [{&quot;target&quot;: &quot;vda&quot;, &quot;sizeBytes&quot;: 42949672960}], &quot;pool&quot;: &quot;default&quot;,
+ &quot;name&quot;: &quot;web-01-restored&quot;, &quot;networks&quot;: {&quot;network:lan&quot;: &quot;bridge:br0&quot;}, &quot;keepIdentity&quot;: false}
+</code></pre>
+<p><code>pool</code> and <code>networks</code> are this host's (<code>GET /api/v1/storage/pools</code>, <code>GET /api/v1/networks</code>). A network
+that exists by the same name needs no entry; <code>none</code> leaves the adapter out. <code>keepIdentity</code> keeps the
+machine's UUID and MAC addresses, for when the original is gone.</p>
+<p>The new disks are empty: they read as zeros. Write the pieces in any order, the full backup first,
+then the incremental ones:</p>
+<pre><code>PUT /api/v1/restore-sessions/{id}/disks/{target}/data
+Content-Range: bytes 0-1048575/*
+
+POST /api/v1/restore-sessions/{id}/disks/{target}/zero   {&quot;offset&quot;: 1048576, &quot;length&quot;: 65536}
+</code></pre>
+<p>The zeros of an incremental backup matter: they replace what the full one wrote there. Then</p>
+<pre><code>POST /api/v1/restore-sessions/{id}/finish    → {&quot;uuid&quot;: &quot;…&quot;, &quot;name&quot;: &quot;web-01-restored&quot;, &quot;notes&quot;: [&quot;…&quot;]}
+DELETE /api/v1/restore-sessions/{id}         gives up and deletes the disks
+</code></pre>
+<p>The machine is not started. <code>notes</code> say what did not come along: passed-through devices, shared
+folders and other things of the old host. The contents of a TPM and the UEFI boot entries are not part
+of this API; VirtoMir's own backups and <a href="../docs/machine-archive.html">machine archives</a> have them.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>Containers have no backup sessions, only VirtoMir's own backups.</li>
+<li>One session per machine at a time, and none while VirtoMir backs the machine up: you get <code>409</code>. Try later.</li>
+<li>Requests to one disk are answered one after the other; read several disks in parallel for speed.</li>
+<li>Errors are <code>{"error": "…"}</code> with a sentence for people. <code>422</code> is a mistake in the request, <code>409</code> a
+  machine that is busy, <code>404</code> a session that ended.</li>
+<li><code>contrib/bareos/BareosFdPluginVirtoMir.py</code> is a complete client in 400 lines of Python.</li>
+</ul><p class="edit"><a href="https://github.com/onurbaydas/VirtoMir/edit/main/docs/backup-api.md">Improve this page on GitHub</a></p></article></div></main>
+<footer><p>VirtoMir is free software under the AGPL-3.0. <a href="https://github.com/onurbaydas/VirtoMir/issues">Report a problem</a> · <a href="https://github.com/onurbaydas/VirtoMir/security/policy">Security</a> · <a href="../llms.txt">Plain text</a></p></footer>
+</body></html>

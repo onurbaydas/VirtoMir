@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VirtoMir features · VirtoMir</title>
+<meta name="description" content="Everything VirtoMir does, in one list.">
+<link rel="canonical" href="https://onurbaydas.github.io/VirtoMir/docs/features.html">
+<link rel="icon" href="../img/logo.svg" type="image/svg+xml">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="This site as plain text">
+<meta property="og:type" content="website"><meta property="og:title" content="VirtoMir features · VirtoMir"><meta property="og:description" content="Everything VirtoMir does, in one list.">
+<meta property="og:url" content="https://onurbaydas.github.io/VirtoMir/docs/features.html"><meta property="og:image" content="https://onurbaydas.github.io/VirtoMir/img/social-preview.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css"></head>
+<body><a class="skip" href="#main">Skip to the text</a>
+<header><a class="brand" href="../index.html"><img src="../img/logo.svg" alt="" width="28" height="28">VirtoMir</a>
+<nav aria-label="Site"><a href="../docs/index.html">Docs</a><a href="../demo/">Demo</a><a href="https://github.com/onurbaydas/VirtoMir">GitHub</a></nav></header>
+<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html" aria-current=page>All features</a></li><li><a href="../docs/try-in-a-vm.html">Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/clouds.html">Public clouds</a></li><li><a href="../docs/wifi-bridge.html">Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html">Image catalogue</a></li><li><a href="../docs/platforms.html">Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html">Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html">virt-manager</a></li></ul></nav></aside><article><h1 id="virtomir-features">VirtoMir features</h1>
+<p>Everything VirtoMir does, in one list. The <a href="https://github.com/onurbaydas/VirtoMir/blob/main/README.md">README</a> has the short version, screenshots and how to install it.</p>
+<h2 id="how-the-interface-is-organised">How the interface is organised</h2>
+<p>What you use every day on one host is always in front: <strong>Overview, Machines, Storage, Networks, Backups, Alerts and Hardware</strong>. Everything else is one click deeper, never gone:</p>
+<ul>
+<li>The sidebar's <strong>Operations</strong> group (insights, reports, compliance, content library, activity), <strong>Datacenter</strong> group (cluster, Ceph, SDN, physical network, Kubernetes, bare metal; open by default once hosts are joined) and <strong>Self-service</strong> group (projects, catalog) fold open on demand. Experimental pages are marked <em>beta</em>. The command palette (Ctrl+K) reaches every page.</li>
+<li>A machine has six tabs: <strong>Overview, Console, Settings, Hardware, Snapshots, Backups</strong>. Its firewall, change history, timeline and XML are under <strong>Advanced</strong>.</li>
+<li>The new-machine wizard asks only what every machine needs. Projects, resource pools, GPU pools, SDN subnets, IP pools and storage policies appear when they are set up.</li>
+<li>Host-wide settings (updates, sign-in with LDAP/OIDC, quotas, integrations, the host setup) are on <strong>Host settings</strong>, the gear in the sidebar footer (admins only). Your own role, two-step sign-in and API tokens are on <strong>Account</strong>.</li>
+</ul>
+<h2 id="features">Features</h2>
+<h3 id="machines">Machines</h3>
+<ul>
+<li>Live overview of host and machines, updated every second</li>
+<li><strong>Nothing to install by hand</strong>: a feature that needs a tool the host lacks (restic, FRR, dnsmasq + iPXE, cephadm + podman) shows an <strong>Install it</strong> button (in a cluster: <strong>Install on every host</strong>, on each member that lacks it); VirtoMir runs apt or dnf itself and shows the progress as a task</li>
+<li>New-machine wizard: install from an ISO, start from a <strong>cloud image with cloud-init</strong> (user, password, SSH keys), or boot an existing disk. Linux, Windows (UEFI + Secure Boot + TPM 2.0) and "other" profiles with sensible defaults</li>
+<li>Start, shut down, reboot, pause, force off, hard reset, <strong>save to disk</strong> (resume exactly where it was) — one by one or <strong>in bulk</strong></li>
+<li>Rename, <strong>clone</strong> (full copies, new identity, runs in the background), delete (optionally with its own disks — never shared ones)</li>
+<li><strong>Templates</strong>: turn a machine into a template — a running one with the guest agent is made anonymous (machine ID and SSH host keys, or sysprep on Windows), shut down and converted by VirtoMir itself — and create new machines from it in seconds — <strong>linked clones</strong> (store only their own changes) or full copies, with optional cloud-init</li>
+<li><strong>Inside a running machine</strong>, through the QEMU guest agent: its system, addresses, users and disk usage, a new password, <strong>run a command</strong> and see its output, and <strong>copy a file in or out</strong> (up to 256 MiB). Administrators only, always written to the activity log with the command or path, and <code>-guest-exec=false</code> turns commands and files off for the whole host</li>
+<li><strong>Console in the browser</strong>: graphical over VNC (noVNC) or <strong>SPICE</strong> (spice-html5: resolution follows the window, shared clipboard with the guest agent) and serial, also full-screen</li>
+<li><strong>Settings form</strong> for CPU (topology, model), memory (balloon), boot order, firmware — with a <strong>"review changes" XML diff</strong> before saving; vCPUs and memory are applied live where possible</li>
+<li><strong>Tuning</strong>: CPU and emulator pinning, huge pages, NUMA memory policy</li>
+<li><strong>XML editor</strong> for everything else, validated by libvirt</li>
+<li><strong>Configuration history</strong>: every version of a machine's definition, recorded from libvirt's events — also changes made with <code>virsh</code>, live-only changes on running machines, and a warning when <code>/etc/libvirt/qemu/*.xml</code> was edited but not loaded — with a diff and one-click restore</li>
+<li><strong>Timeline</strong>: everything that happened to a machine in one list — what was done through VirtoMir and by whom, changes made outside it, when it started, stopped, crashed or was paused and why (a full pool, a kernel panic, a shutdown from inside the guest), its snapshots, backups and alerts — with a jump to the exact change. The answer to "it worked yesterday: what changed?"</li>
+<li><strong>Hardware</strong>: add/remove disks and network adapters (hot-plug), insert/eject ISOs, <strong>grow disks</strong></li>
+<li><strong>Storage QoS &amp; SLAs</strong>: guarantee and cap I/O bandwidth (<code>read_bytes_sec</code>, <code>write_bytes_sec</code>) and IOPS (<code>read_iops_sec</code>, <code>write_iops_sec</code>, burst ceilings) per virtual disk using QEMU <code>&lt;iotune&gt;</code>, applied live without guest downtime</li>
+<li><strong>Confidential Computing</strong>: machines with encrypted memory (<strong>AMD SEV / SEV-SNP</strong>, <strong>Intel TDX</strong>) on hosts whose CPU and firmware offer it; VirtoMir reads what the host supports from libvirt and only offers that</li>
+<li><strong>System Containers</strong>: Linux system containers on libvirt LXC next to the virtual machines — Debian, Ubuntu or Alpine from images.linuxcontainers.org (checked against SHA-256), unprivileged (container root is an unprivileged user on the host), on the same virtual networks, with live CPU and memory, the text console, start, shut down, reboot and delete (needs <code>libvirt-daemon-driver-lxc</code>). Snapshots and backups, a cold move to another host, CPU and disk weights, a graphics card shared with the host <em>(not tested on a real card)</em>, and nesting (Docker inside) when an admin allows it</li>
+<li><strong>Containers from registry images</strong> without Docker: name an image of Docker Hub, GHCR or another registry (<code>nginx</code>, <code>ghcr.io/owner/app:1.2</code>) and it runs as a container next to the machines, on the same networks, with its variables, command, output and restart rule. Every layer is checked against its digest</li>
+<li><strong>Profiles</strong>: settings that many machines share (CPU, memory, networks, extra disks, firewall, high availability, cloud-init). Change the profile, see what differs on each machine, apply it to all; running machines take what they can at once. A disk is never taken away</li>
+<li><strong>Application containers (Docker, Podman, containerd)</strong>: the engines a host already has, on one Containers page next to its LXC containers. VirtoMir keeps nothing of its own: it asks the engine, so what you do with <code>docker</code>, <code>podman</code>, <code>nerdctl</code> or Compose shows up by itself. Start, stop, restart, pause; a new container from just an image name (ports, volumes, host folders, variables, limits and network from lists); live CPU and memory, the log, a shell in the browser; images, volumes and networks with who uses them; Compose projects started and stopped as one; clean-up of what is unused. Docker and Podman are installed with one click. Reading is for viewers (the values of environment variables are hidden from everyone but admins), start/stop and logs for operators, creating, deleting and shells for admins. Ceph daemons and Kubernetes pods are shown but not changed from here. containerd needs <code>nerdctl</code> for changes (without it containers are only listed); Podman before 5 cannot keep changed limits and says so. Rootless engines of single users are not shown.</li>
+<li><strong>Servers of other platforms</strong> (Datacenter → Servers and platforms → <em>Add server</em>): give an address, a user and a password; VirtoMir finds out what runs there and manages it, next to this host's own machines. A scan finds the servers of the network<ul>
+<li><strong>Proxmox VE 9.3</strong>, <strong>XCP-ng 8.3</strong> and plain <strong>KVM/libvirt hosts</strong> were tried on real installations of one host each; <strong>VMware vSphere/ESXi</strong>, <strong>Hyper-V</strong>, <strong>oVirt</strong>, <strong>Nutanix AHV</strong> and <strong>OpenStack</strong> are experimental: tried against stand-ins of their API only</li>
+<li>The certificate or SSH key is shown before the password goes anywhere, and a changed one is refused. Proxmox VE's password is exchanged for an API token of its own; over SSH it is used once, to leave a key. What is kept is encrypted. A vCenter, a Proxmox VE cluster or an XCP-ng pool brings all its hosts</li>
+<li>One list with search and a filter by platform. A server that does not answer keeps its last known machines, marked, and raises an alert</li>
+<li>What each platform can do: power, create, clone, change CPU, memory, disks and network, snapshots, the screen or a text console in the browser, charts, move to another host of the same cluster. What it cannot is not offered</li>
+<li>Backups by hand or on the same schedules, with the same retention and off-site copies; a backup opens as a new KVM machine. <em>Copy here</em> and <em>Copy to</em> move machines between the platforms and KVM without typing the sign-in again</li>
+<li>Roles, projects, quotas and rights on single machines, the activity log and the reports cover them; so do the <a href="../docs/cli.html">command line</a>, the Terraform data source <code>virtomir_platform_machines</code> and the Ansible module <code>virtomir_platform_machine</code></li>
+<li><strong>A KVM host can also get VirtoMir itself</strong>: it is installed over SSH from the package repository and joins the cluster</li>
+<li>Not possible: live migration between platforms, and changes on an ESXi with the free licence, whose API only reads</li>
+</ul>
+</li>
+<li><strong>A host that only manages others</strong>: the packages no longer need libvirt or QEMU. <code>apt install --no-install-recommends virtomir</code>, <code>dnf install --setopt=install_weak_deps=False virtomir</code>, or <code>install.sh --manager-only</code>; the pages for local machines hide themselves until libvirt is there</li>
+<li><strong>Other hypervisors</strong> (Datacenter → Servers and platforms → Hypervisors): machines that do not run on this host's QEMU/KVM, on a page of their own, with the state, addresses, power, a console in the browser, create and delete. The hypervisor keeps the truth, so what its own tools do shows up by itself. QEMU/KVM stays the one with everything (backups, hardware changes, live migration)<ul>
+<li><strong>Incus</strong>: its containers and virtual machines in every project, with snapshots; new ones from Incus' public images; also the Incus of another host, connected with a trust token <em>(not tested on a real remote one)</em>. Containers were tried on a real Incus, its virtual machines not yet</li>
+<li><strong>Cloud Hypervisor</strong> (experimental): through libvirt's <code>ch</code> driver, on KVM or, where the host is the root partition of Microsoft's hypervisor (<code>/dev/mshv</code>), on that</li>
+<li><strong>Firecracker</strong> (experimental): microVMs from a kernel and a root file system; VirtoMir downloads Firecracker and its Ubuntu image (pinned by SHA-256) and runs each machine in its own locked-down systemd unit. They live in <code>/var/lib/virtomir-microvm</code> and stay when VirtoMir is removed</li>
+<li><strong>crosvm</strong> (experimental): the same, with a <code>crosvm</code> you installed</li>
+<li><strong>KubeVirt</strong> (experimental): the machines of a Kubernetes cluster, through this host's own (k3s, RKE2, kubeadm) or a kubeconfig you paste; new ones from KubeVirt's container disks, on a data volume</li>
+<li><strong>Xen</strong> and <strong>bhyve</strong> (experimental): through libvirt, usually on a host of their own (bhyve needs FreeBSD), reached over SSH with this host's root key</li>
+</ul>
+</li>
+<li><strong>PCI/USB passthrough</strong> with an IOMMU group view and safety checks (devices the host needs are refused, with the reason); when the IOMMU is off, one click puts it on the kernel command line of this host or of every host (GRUB, grubby or systemd-boot; VirtoMir checks the generated boot entry before it asks for the reboot), then a reboot; a host whose kernel has it on already is left alone</li>
+<li>More devices from the Hardware tab: <strong>shared folders</strong> (virtiofs), <strong>vGPU slices</strong> (mediated devices, created on the Hardware page), <strong>clipboard sharing</strong>, video model and <strong>up to 4 monitors</strong>, watchdog, TPM 2.0, random number generator — hot-plugged where possible, otherwise from the next start (and it says which)</li>
+<li>Expert <strong>QEMU command line</strong> (extra arguments and environment), clearly marked as such</li>
+<li><strong>Import</strong>: OVA appliances, a libvirt domain XML, or a disk image already on the host</li>
+<li><strong>The whole machine as one file</strong>: export disks, firmware settings, TPM and definition as <code>.vm.tar.zst</code>, also while it runs, and import it here or elsewhere (<a href="../docs/machine-archive.html">the format</a>); or copy it straight to <strong>another VirtoMir</strong> outside the cluster</li>
+<li><strong>From VMware</strong> (experimental): read the inventory of a vCenter or a standalone ESXi host and convert its machines with <code>virt-v2v</code> — not tested on real VMware hardware yet, only against VMware's API simulator<ul>
+<li><strong>Running machines</strong>: the disks are copied while they work; at the switch-over, right away or at a time you choose, they are shut down there (VMware Tools must run in them), the last changes are copied and they start here. Needs Changed Block Tracking and room for the disks twice until it is done; not from vSAN or vVols, and not with snapshots</li>
+<li><strong>Templates and content libraries</strong> of vCenter become templates here</li>
+</ul>
+</li>
+<li><strong>From Proxmox VE, XCP-ng / XenServer, Hyper-V and VMware Workstation, Fusion or Player</strong> (experimental): lists the machines, says what stands in the way of each (running, checkpoints, paravirtualized, on another node) and copies the switched-off ones you tick: disks, processors, memory, BIOS or UEFI, Secure Boot, TPM and adapters with their MAC addresses, onto the networks or bridges you choose. The source is only read<ul>
+<li>Proxmox VE over SSH, from any storage it has (LVM-thin, ZFS, Ceph, files, linked clones), with the UEFI boot entries</li>
+<li>XCP-ng, XenServer and Citrix Hypervisor through their own API; the password is not kept, and an unknown certificate is shown for you to compare</li>
+<li>Hyper-V over the SSH server of Windows (VHD and VHDX)</li>
+<li>VMware Workstation, Fusion and Player from the machine's folder on this host, split disks and snapshot chains included</li>
+<li><strong>oVirt / RHV, Nutanix AHV, OpenStack, another libvirt host</strong> (also HPE VM Essentials), and VirtualBox, Parallels and UTM folders, sent from your computer if need be</li>
+<li><strong>Backup files</strong>: Proxmox's <code>vzdump</code>, Xen's <code>.xva</code> and Hyper-V exports, without the old host</li>
+<li><strong>Public clouds</strong>: AWS, Azure, Google Cloud and Oracle Cloud, and copies back to them as an image (<a href="../docs/clouds.html">which rights it needs</a>)</li>
+<li><strong>Copies to Incus and KubeVirt</strong> connected here</li>
+<li>Tried with a real SSH server, <code>qemu-nbd</code>, <code>qemu-img</code>, libvirt and PowerShell, and against stand-ins of every other platform's API; not yet against a real Proxmox, Xen, Hyper-V, oVirt, Nutanix or OpenStack, nor with a paid cloud account</li>
+</ul>
+</li>
+<li><strong>Snapshots</strong> as a tree: take, revert, delete</li>
+<li><strong>Backups</strong>: live (no downtime) or offline, restore as a new machine; <strong>automatic snapshots and backups</strong> on a schedule with retention; the Backups page lists the machines without automatic backups (one click protects them) and the automatic backups whose last run failed<ul>
+<li><strong>Consistent</strong>: with the QEMU guest agent in the machine, its file systems are flushed and frozen for the moment a live backup begins (Windows does it through VSS, so SQL Server and the like write out too). Every backup says whether that worked, and why not if it did not</li>
+<li><strong>Scripts before and after</strong>: the guest agent runs them itself. On Linux put executables into <code>/etc/qemu/fsfreeze-hook.d/</code> (called with <code>freeze</code> before and <code>thaw</code> after, for example to lock and unlock a MySQL server) and turn them on in <code>/etc/qemu/qemu-ga.conf</code>: <code>[general]</code>, then <code>fsfreeze-hook=/etc/qemu/fsfreeze-hook</code>. Snapshots need none of this: they keep the memory too</li>
+</ul>
+</li>
+<li><strong>Off-site copies</strong> with <strong>restic, Borg, Kopia, Proxmox Backup Server or rclone</strong> — to S3 (or MinIO, Wasabi, Ceph RGW …), Backblaze B2, Azure, Google Cloud Storage, SFTP, a REST server, a Borg server or a disk, and with rclone to Google Drive, OneDrive and 70 others; every scheduled backup can be copied right after it is made, with its own retention, and brought back with one click. All but plain rclone remotes are encrypted<ul>
+<li><strong>Locked copies</strong>: on S3 with Object Lock nobody can delete a copy for the days you choose, not even with this host's keys; append-only repositories are respected</li>
+<li>Proxmox Backup Server was only tried against a stand-in of its client so far. Its encryption key is made on this host: download it and keep it elsewhere</li>
+</ul>
+</li>
+<li><strong>Restore tests</strong>: on a schedule the newest backup is restored, started without a network, checked and deleted again; a backup that does not come up raises an alert</li>
+<li><strong>Backup API</strong> for other backup software: whole disks or only what changed since the last time, over HTTPS with a token that can do nothing else (<a href="../docs/backup-api.html">the API</a>, <a href="../docs/backup-products.html">which products</a>); with a plug-in for <strong>Bareos</strong></li>
+<li><strong>Firewall per machine</strong>: in/out rules by protocol, port and IPv4/IPv6 address, default policies and anti-spoofing — enforced on the host (libvirt network filters), so the guest cannot switch it off; applied live</li>
+<li><strong>As code</strong>: the new-machine form shows its exact API request (curl, Ansible) and an equivalent <code>virt-install</code></li>
+</ul>
+<h3 id="monitoring">Monitoring</h3>
+<ul>
+<li>Per machine: CPU, per-vCPU load, disk throughput / IOPS / latency, network traffic, guest-reported memory</li>
+<li>Host CPU, memory, physical disk and network throughput</li>
+<li><strong>History</strong> for 1 h, 6 h, 24 h, 7 days and 30 days — kept by VirtoMir itself, no Prometheus needed</li>
+<li>…and a <strong>Prometheus endpoint</strong> (<code>/api/v1/metrics</code>) for those who have one, with ready-made <strong>Grafana dashboards</strong> (host overview, one machine; also on grafana.com as <a href="https://grafana.com/grafana/dashboards/26096-virtomir-overview/">26096</a> and <a href="https://grafana.com/grafana/dashboards/26097-virtomir-machine/">26097</a>) and <strong>Prometheus alert rules</strong> in <a href="https://github.com/onurbaydas/VirtoMir/blob/main/contrib/README.md"><code>contrib/</code></a>; the whole API is described by <strong>OpenAPI</strong> (<code>/api/v1/openapi.json</code>)</li>
+<li><strong>SNMP</strong> for LibreNMS, PRTG, SolarWinds and the like: host, machines, pools and cluster members below the host's own <code>snmpd</code>, with a <a href="https://github.com/onurbaydas/VirtoMir/tree/main/contrib/snmp">MIB</a>, and alerts as traps (v2c, or v3 signed and encrypted). The MIB uses a placeholder enterprise number until VirtoMir has one of its own from IANA</li>
+<li><strong>Alerts</strong> with sensible defaults (host overloaded, machine crashed, pool filling up, BGP neighbour lost, libvirt down) — to a webhook, Slack, Discord, ntfy, e-mail or as an SNMP trap</li>
+<li><strong>Host hardware</strong>: vendor, model, BIOS, temperatures, fans and power from the host's own sensors; GPUs with load, memory, temperature and power (NVIDIA, AMD)</li>
+<li><strong>Busiest machines</strong> right now, and "would N more machines fit?" from live numbers (with an N+1 check in a cluster)</li>
+<li><strong>Reports</strong>: capacity, machine inventory and backup compliance over the whole cluster — HTML (prints to PDF), CSV or JSON, on demand or on a schedule</li>
+<li><strong>Insights</strong>: capacity forecasts (when a host or pool runs full), right-sizing suggestions for machines that ask for more than they use, and alerts when a machine's metrics leave their usual range</li>
+<li><strong>Compliance</strong>: security checks of every host (sVirt confinement, SSH root login, host firewall, kernel pointer hiding, core dumps, time sync) with the FIPS mode shown, and a tamper-evident activity log that can be verified</li>
+<li><strong>Transparent Memory Deduplication (KSM)</strong>: monitor and control Kernel Samepage Merging (<code>/sys/kernel/mm/ksm</code>), automatically sharing identical memory pages across virtual machines and displaying live saved GiB</li>
+<li><strong>Log forwarding</strong>: every entry of the activity log also goes to syslog / a SIEM (<strong>RFC 5424</strong> over UDP, TCP or TLS: Splunk, QRadar, rsyslog), <strong>Graylog</strong> (GELF), <strong>Grafana Loki</strong> or <strong>Elasticsearch / OpenSearch</strong>, with host, user, action and machine as searchable fields</li>
+<li><strong>Uptime checks</strong>: <code>GET /readyz</code> (no sign-in) says whether libvirt answers, the state directory is writable and, with high availability, whether there is quorum; a heartbeat to <strong>Healthchecks.io</strong>, <strong>Better Stack</strong> or <strong>Uptime Kuma</strong> every minute lets them notice a dead host that nothing can reach</li>
+<li><strong>OpenTelemetry</strong>: <code>-otel-endpoint</code> pushes the metrics, the activity log, alerts, and traces of API requests and background jobs (a slow migration or backup shows in Jaeger or Tempo) to any OTLP/HTTP collector; a Zabbix template and configs for Telegraf, Netdata, Datadog, New Relic, Elastic and Grafana Cloud are in <a href="https://github.com/onurbaydas/VirtoMir/blob/main/contrib/README.md"><code>contrib/</code></a></li>
+</ul>
+<h3 id="storage--networks">Storage &amp; networks</h3>
+<ul>
+<li><strong>Image catalogue</strong>: pick Debian, Ubuntu, Fedora, AlmaLinux, Rocky Linux, Alpine, Arch or openSUSE by name; the host downloads the newest official build, checks it against the published checksum and keeps it (<a href="../docs/image-catalog.html">details</a>)</li>
+<li>Storage pools and volumes, <strong>ISO / cloud image upload</strong> with progress, grow volumes</li>
+<li><strong>Bridged networks on any host interface</strong> (wired, Wi-Fi, bonds, VLANs, internal bridges): a wired port gets a bridge made for it; on <strong>Wi-Fi</strong> machines are bridged the way VirtualBox and VMware Workstation do it: they get their address from the LAN's own DHCP server and are seen on the LAN by it, while their frames go out with the host's MAC address (IPv4 only; the host watches its gateway and removes the bridge if it ever loses it)</li>
+<li>Virtual networks (NAT, isolated, routed, bridged) with <strong>IPv4 and IPv6</strong> (SLAAC, DHCPv6, NAT66), DHCP leases with machine names, <strong>reserved addresses</strong></li>
+<li><strong>Port forwards</strong>: a port of the host leads to a machine, and follows it when its address changes</li>
+<li><strong>DNS for the machines' names</strong>: <code>web1.vms.example.com</code> for every machine of the cluster, answered by VirtoMir; your DNS server delegates or copies the zone</li>
+<li><strong>Shared firewall rule sets</strong>: written once, given to many machines, in effect on all of them at once</li>
+<li><strong>Cross-Host VXLAN Overlay (SDN)</strong>: one layer-2 network spanning several hosts, tunnelled over their existing network (UDP 4789) without switch changes; created cluster-wide, every member gets the others as peers and one host is the gateway (NAT, DHCP); VirtoMir keeps the tunnel devices in place, also after a reboot. The traffic between the hosts can be <strong>encrypted with WireGuard</strong>, keys included <em>(not tested on real hosts yet)</em></li>
+<li><strong>Software-defined networking on OVN</strong> <em>(experimental; tried with a real OVN on one host, not on a cluster)</em>: per-project <strong>VPCs</strong> with subnets (IPv4, IPv6 or both), OVN-native DHCP and a distributed router, static routes, an <strong>external gateway</strong> with SNAT, <strong>floating IPs</strong>, <strong>security groups</strong> (stateful rules, default deny, rules between groups), <strong>load balancers</strong> with TCP/UDP health checks and <strong>IPsec</strong> for the Geneve tunnels; a machine's adapter can be put on a VPC subnet when it is created or later</li>
+<li><strong>Asynchronous ZFS Storage Replication</strong>: datasets and zvols replicated to another host on a schedule with incremental <code>zfs send -i | ssh … zfs receive</code>, old replication snapshots pruned on both sides; a copy of the data elsewhere without a SAN. VirtoMir sets up the root SSH key on the target itself: over the cluster for a member, with root's password there (asked once, never kept) for any other host. If the source dies, its machines <strong>start from the last copy</strong> on the target, and replicate back when it returns <em>(not tested on real ZFS hosts yet)</em></li>
+<li><strong>Host wiring</strong> at a glance: physical ports, bonds, VLANs, bridges and which machines are plugged in</li>
+<li><strong>Create bridges, bonds and VLAN interfaces on the host</strong> — through netplan, NetworkManager or systemd-networkd, whichever the host uses; a bridge can take over the host's own address. Every change must be confirmed within two minutes, or the host undoes it by itself (so a change that cuts you off heals itself)</li>
+<li><strong>Packet capture</strong> on any host interface (tcpdump): watch it live or download a <code>.pcap</code> for Wireshark</li>
+<li><strong>Download images from a URL</strong> straight into a pool, verified against a SHA-256; find <strong>unused disk images</strong></li>
+<li><strong>NFS, iSCSI and Ceph RBD storage</strong>, and one pool on every host of a cluster in a single step</li>
+<li><strong>btrfs, CephFS and LINSTOR/DRBD pools</strong>: copying a machine is instant on btrfs; LINSTOR writes every disk to two or three hosts at once <em>(CephFS and LINSTOR not tested on real clusters)</em></li>
+<li><strong>S3 buckets for projects</strong> on a Ceph gateway, MinIO or another S3 server, each with its own key and size limit</li>
+<li><strong>Network storage found by itself</strong>: NFS exports, SMB shares and iSCSI targets on the LAN, Fibre Channel ports and SAN LUNs (multipath switched on when a LUN has several paths) are listed; one click connects them (iSCSI CHAP, SMB sign-in, mounts that survive a reboot) and makes a pool</li>
+<li><strong>Pools of a chosen size from free space</strong>: carved from an empty disk, a volume group's free extents or a zpool (a dataset with a quota), formatted and mounted below <code>/srv/virtomir</code>; removing the pool gives the space back</li>
+<li><strong>Datastore browser</strong> for every pool of files: browse, upload, download, copy, move, rename and delete, never outside the pool, and never a file a machine uses</li>
+<li><strong>Content library</strong>: ISO images, cloud images and templates kept in versions, synced to the other hosts and deployed as new machines from there</li>
+<li><strong>LVM and ZFS</strong>: use an existing volume group or zpool, or build a new volume group from empty disks (a disk with data on it is refused, never overwritten); <strong>LVM thin pools</strong>, whose volumes only take what is written, with the real free space watched</li>
+<li><strong>VLANs</strong> on Open vSwitch bridges (per network or per adapter), and one network on every host in a single step</li>
+<li><strong>Hyper-converged Ceph</strong> <em>(experimental)</em>: bootstrap a Ceph cluster on the VirtoMir hosts with cephadm, add members and their disks as OSDs (only empty disks: anything with partitions, a file system, an LVM/ZFS/RAID label, held open by the kernel or used by a storage pool is refused), watch health, capacity, placement groups and the OSD tree, create replicated or erasure-coded RBD pools that become storage pools on every host, and set <code>noout</code> while a host is serviced; Ceph health raises alerts</li>
+<li><strong>Storage policies</strong>: name the pool new disks go to by intent ("fast", "cold"), with a cluster-wide default</li>
+<li><strong>Storage efficiency</strong>: what ZFS and Ceph compression and deduplication save, and their settings (dedup only after confirming its memory cost); compact a stopped machine's disk image (virt-sparsify); new disks pass the guest's TRIM to the host</li>
+<li><strong>Storage tiers</strong>: label pools NVMe, SSD or HDD and move a disk to a tier, live</li>
+<li><strong>NVMe over TCP</strong> <em>(experimental)</em>: discover and connect storage targets (reconnected after a reboot) and turn their namespaces into pools</li>
+<li><strong>IP pools</strong>: fixed addresses for machines made from cloud images (set through cloud-init), the same pools on every host so addresses never collide, reservations for anything else; an address that something on the network already uses is never given out, and shown</li>
+<li><strong>Dynamic DNS</strong>: machines with a pool address get A/AAAA and PTR records (RFC 2136 updates signed with TSIG — BIND, Knot, PowerDNS, Windows DNS), removed when the machine is deleted</li>
+<li><strong>BGP and EVPN through FRR</strong> <em>(experimental)</em>: announce a host's networks to your routers, and its VXLAN overlays with EVPN; VirtoMir writes only its own section of FRR's configuration and shows the sessions. It fills in what it can see (neighbours, networks), lets FRR check the change first, and puts the old settings back if FRR does not take them</li>
+<li><strong>SR-IOV</strong> <em>(experimental)</em>: set the virtual functions of a network card (kept across reboots) and make a network of it, where every machine gets its own virtual function</li>
+</ul>
+<h3 id="operating-systems">Operating systems</h3>
+<p><em>Beta.</em> The <a href="../docs/servers.html">operating systems</a> of this host, of its machines and of any Linux server over SSH, managed from one place without installing anything in them: services, processes, logs, packages, users, schedules, files and a shell; disks, network, firewall and security; containers and Compose projects inside machines; web servers, databases, shared folders, VPN, DNS, mail and directories. Changes that could cut a server off undo themselves unless they are confirmed. Tried on Debian, Fedora, AlmaLinux, openSUSE, Arch and Alpine; Windows 11 and Windows Server 2025 answer through the guest agent with services, processes, logs, updates and a shell.</p>
+<h3 id="several-hosts">Several hosts</h3>
+<ul>
+<li>Install VirtoMir on each host and join them with a <strong>one-time join code</strong> — no shared database, no extra services; if one host is down, the others carry on</li>
+<li>Manage every host from any of them: <strong>cluster overview</strong> with live host cards and all machines in one list, host switcher, consoles and live charts of any host</li>
+<li><strong>Single-Pane Fleet Deck &amp; DRS</strong>: every machine of the cluster in one list, and a Distributed Resource Scheduler that measures the load skew, honours affinity/anti-affinity rules, recommends live migrations you apply with one click — or, fully automated, carries them out itself — and suggests the best host for a new machine</li>
+<li><strong>Move machines between hosts</strong>: stopped ones are copied, running ones are <strong>live-migrated</strong> — without copying disks on shared NFS storage, or copying them live</li>
+<li>Alerts, activity and backups of all hosts in one place, history charts of every host side by side; roles apply on every host</li>
+<li>Alert rules, notifications and the backup location saved <strong>the same on every host</strong> in one step</li>
+<li>A <strong>CPU model every host supports</strong>, so machines can live-migrate between different CPUs</li>
+<li><strong>High availability</strong>: protected machines are restarted on another host when theirs dies — with quorum (and an optional witness; for two hosts a lease witness, <code>virtomird -witness :8421</code> on a third machine, which votes for one side only when the hosts lose sight of each other), and only after the dead host is certainly off: through its BMC (IPMI or Redfish), its watchdog (VirtoMir loads the kernel's software watchdog where there is no hardware one), or an admin's confirmation. Priorities, preferred hosts, a "what if this host died" preview</li>
+<li><strong>Maintenance</strong>: move every running machine off a host in one go</li>
+<li><strong>Rolling cluster upgrade</strong>: pre-checks (quorum, room to evacuate, versions), then one host at a time — machines live-migrate away, VirtoMir (and optionally the OS packages, with a reboot) is updated, the host comes back and takes its machines again; pause, resume or abort between steps</li>
+<li><strong>GPU pools</strong>: the cluster's GPUs grouped by how machines get them (whole card by passthrough, a vGPU type, a MIG profile); a new machine asks for "2 of l40s" and is placed on the member that has them free, within its project's GPU quota</li>
+<li><strong>Resource pools</strong>: nested limits on vCPUs, memory and disk space per storage pool, enforced on every create, resize and move</li>
+<li><strong>Placement rules</strong>: keep machines together or apart, or on hosts with a label (rack, zone) — as a must or a should; checked on create, move, DRS and HA</li>
+<li><strong>Disaster recovery</strong> <em>(experimental)</em>: protection groups replicated to another host, recovery plans with boot order, test failover on clones, real failover and failback</li>
+</ul>
+<h3 id="projects--self-service">Projects &amp; self-service</h3>
+<ul>
+<li><strong>Projects</strong>: tenants with members and roles, limits on machines, vCPUs, memory, disk and GPUs, and the pools and networks they may use; operators of a project manage only its machines</li>
+<li><strong>Self-service catalog</strong>: blueprints people order machines from, with approval, leases that expire (and can be extended) and showback prices</li>
+</ul>
+<h3 id="security">Security</h3>
+<ul>
+<li>Sign in with your Linux account (<strong>PAM</strong>); only root and members of the <code>libvirt</code> group</li>
+<li><strong>Roles</strong> from Linux groups: admin (<code>libvirt</code>), operator (<code>virtomir-operator</code>: run machines, console, snapshots, backups) and viewer (<code>virtomir-viewer</code>)</li>
+<li><strong>Permissions on single things</strong>: one machine, pool, network, project or operating system for one user or group (view, console, operate, edit, delete, back up), also for people without any other role; they find what they may use under <em>My machines</em></li>
+<li><strong>LDAP / Active Directory</strong> and <strong>OpenID Connect</strong> ("Sign in with …") besides local accounts, roles from directory groups</li>
+<li><strong>Two-step sign-in</strong> with any authenticator app (TOTP), with recovery codes; admins can reset it</li>
+<li><strong>Quotas and self-service</strong>: operators create and manage their own machines within a limit on machines, vCPUs, memory and disk space</li>
+<li><strong>API tokens</strong> for scripts and automation, limited to their owner's role, or narrowed to single machines, pools, networks or projects</li>
+<li>HTTPS by default (self-signed certificate created on first start, or your own)</li>
+<li>Session timeouts, lockout after failed sign-ins, CSRF protection, <strong>activity log</strong> of every change (CSV export)</li>
+<li><strong>Updates</strong> in the UI (Host settings → Updates): from the GitHub releases, or from <code>main</code> (the rolling <code>edge</code> build of every push); downloaded, checked against the published SHA-256 and its OpenPGP signature, and installed with apt or dnf. Automatic updates can be switched off; "Check for updates" asks now, and the Update button lights up when there is one</li>
+</ul>
+<h3 id="automation">Automation</h3>
+<ul>
+<li>The whole <strong>REST API</strong>, described by OpenAPI, with API tokens</li>
+<li><strong><a href="../docs/cli.html"><code>virtomir</code></a>, a command-line client</strong>: list, create, start, snapshot, back up and migrate machines of any host from a terminal or a script, with a serial console, JSON and YAML output and shell completion; for Linux, macOS and Windows</li>
+<li>An <strong>Ansible collection</strong> (machines, networks, storage pools, projects, placement rules, snapshots; check mode and idempotent) in <a href="https://github.com/onurbaydas/VirtoMir/tree/main/integrations/ansible"><code>integrations/ansible</code></a></li>
+<li>A <strong>Terraform provider</strong> (machines, networks, pools, projects, placement rules) on the <a href="https://registry.terraform.io/providers/onurbaydas/virtomir/latest">Terraform Registry</a> (<code>source = "onurbaydas/virtomir"</code>), developed in <a href="https://github.com/onurbaydas/VirtoMir/tree/main/integrations/terraform-provider-virtomir"><code>integrations/terraform-provider-virtomir</code></a></li>
+<li><strong>For AI assistants</strong>: <code>virtomir mcp</code>, a server of the Model Context Protocol with tools for machines, containers and servers; it can only look until you allow changes, and never does more than your API token may (<a href="../docs/mcp.html">how</a>)</li>
+<li><strong>Client libraries</strong> for TypeScript (npm), Java (Maven), .NET (NuGet) and Ruby (gem) on GitHub Packages, in <a href="https://github.com/onurbaydas/VirtoMir/tree/main/sdk"><code>sdk</code></a>; the Kubernetes <strong>CSI driver</strong> and <strong>operator</strong> images on ghcr.io and as Helm charts</li>
+<li><strong>Bare metal</strong>: a new host that boots from the network gets Debian or Ubuntu and VirtoMir, and joins the cluster by itself <em>(not tested on real hardware)</em></li>
+<li>For <strong>Kubernetes</strong> on VirtoMir machines: load balancers and node zones besides the volumes (<a href="https://github.com/onurbaydas/VirtoMir/blob/main/integrations/virtomir-csi/README.md">how</a>)</li>
+<li>Under other platforms, such as Morpheus, ManageIQ, Foreman, CloudStack and OpenNebula: <a href="../docs/platforms.html">what works today</a></li>
+</ul>
+<h3 id="languages">Languages</h3>
+<ul>
+<li><strong>English and Turkish</strong> (Türkçe) user interface — the browser's language by default, switchable in the sidebar and on the Account page; the main pages also in <strong>German, Spanish, French, Brazilian Portuguese and Russian</strong>, the rest there in English for now</li>
+</ul><p class="edit"><a href="https://github.com/onurbaydas/VirtoMir/edit/main/docs/features.md">Improve this page on GitHub</a></p></article></div></main>
+<footer><p>VirtoMir is free software under the AGPL-3.0. <a href="https://github.com/onurbaydas/VirtoMir/issues">Report a problem</a> · <a href="https://github.com/onurbaydas/VirtoMir/security/policy">Security</a> · <a href="../llms.txt">Plain text</a></p></footer>
+</body></html>
