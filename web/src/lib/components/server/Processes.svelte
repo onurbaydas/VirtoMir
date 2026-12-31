@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { session } from '../../session.svelte'
   import { formatBytes } from '../../format'
   import { t } from '../../i18n.svelte'
   import { list } from '../../reply'
@@ -36,7 +37,7 @@
       <tbody>
         {#each shown.slice(0, 300) as p (p.pid)}
           <tr>
-            <td><button class="ui-btn sm ghost mono" onclick={() => ((one = p), (nice = p.nice))}>{p.pid}</button></td>
+            <td>{#if session.can('admin')}<button class="ui-btn sm ghost mono" onclick={() => ((one = p), (nice = p.nice))}>{p.pid}</button>{:else}<span class="mono">{p.pid}</span>{/if}</td>
             <td class="small">{p.user}</td><td class="mono small">{p.cpuPercent.toFixed(1)}%</td><td class="mono small">{formatBytes(p.memoryBytes)}</td>
             <td class="small">{span(p.seconds)}</td><td class="mono small cmd" title={p.command}>{p.command}</td>
           </tr>

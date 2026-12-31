@@ -9,6 +9,7 @@
   import Wait from './Wait.svelte'
   let { s, reload }: { s: Srv; reload: () => void } = $props()
   let view = $state<'updates' | 'installed' | 'search' | 'sources'>('updates')
+  let operates = $derived(session.operatesServer(s.id))
   let fresh = false
   const updates = new Ask(() => s.get<Updates>(`/packages/updates${fresh ? '?refresh=true' : ''}`))
   const installed = new Ask(async () => list((await s.get<{ packages: Package[] }>('/packages')).packages))
@@ -46,8 +47,8 @@
         </div>
         <div class="right">
           <button class="ui-btn sm" disabled={updates.busy} onclick={refresh}><RefreshCw size={13} /> {updates.busy ? t('Looking…') : t('Look again')}</button>
-          {#if u.packages.some((p) => p.security)}<ConfirmButton label={t('Only security')} confirm={t('Install the security updates')} run={() => job('security', [], t('Security updates installed'))} />{/if}
-          {#if u.packages.length}<ConfirmButton label={t('Update all')} confirm={t('Install {n} updates', { n: u.packages.length })} run={() => job('upgrade', [], t('Updated'))} />{/if}
+          {#if operates && u.packages.some((p) => p.security)}<ConfirmButton label={t('Only security')} confirm={t('Install the security updates')} run={() => job('security', [], t('Security updates installed'))} />{/if}
+          {#if operates && u.packages.length}<ConfirmButton label={t('Update all')} confirm={t('Install {n} updates', { n: u.packages.length })} run={() => job('upgrade', [], t('Updated'))} />{/if}
         </div>
       </div>
       {#if u.automatic && session.can('admin')}
@@ -61,11 +62,11 @@
           {#each u.packages as p (p.name)}
             <tr><td><strong>{p.name}</strong> {#if p.security}<span class="tag danger">{t('security')}</span>{/if}{#if p.summary}<br /><span class="small muted">{p.summary}</span>{/if}</td>
               <td class="mono small">{p.version ?? ''} {p.newVersion ? `→ ${p.newVersion}` : ''}</td>
-              <td class="right-cell"><button class="ui-btn sm" onclick={() => job('upgrade', [p.name], t('{name} updated', { name: p.name }))}>{t('Update')}</button></td></tr>
+              <td class="right-cell">{#if operates}<button class="ui-btn sm" onclick={() => job('upgrade', [p.name], t('{name} updated', { name: p.name }))}>{t('Update')}</button>{/if}</td></tr>
           {/each}
         </tbody></table></div>
       {/if}
-      {#if !s.windows}<div class="right"><ConfirmButton label={t('Remove what nothing needs')} confirm={t('Remove packages that nothing needs any more')} run={() => job('autoremove', [], t('Cleaned up'))} /><ConfirmButton label={t('Empty the download cache')} confirm={t('Delete downloaded packages')} run={() => job('clean', [], t('Cleaned up'))} /></div>{/if}
+      {#if !s.windows && session.can('admin')}<div class="right"><ConfirmButton label={t('Remove what nothing needs')} confirm={t('Remove packages that nothing needs any more')} run={() => job('autoremove', [], t('Cleaned up'))} /><ConfirmButton label={t('Empty the download cache')} confirm={t('Delete downloaded packages')} run={() => job('clean', [], t('Cleaned up'))} /></div>{/if}
     {/snippet}
   </Wait>
 {:else if view === 'installed'}

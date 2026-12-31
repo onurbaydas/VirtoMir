@@ -24,12 +24,13 @@
   const detail = new Ask(() => s.get<UnitDetail>(`/units/${encodeURIComponent(open)}`))
   let shownOf = $state('')
   $effect(() => {
-    if (open && open !== shownOf) {
+    if (open && operates && open !== shownOf) {
       shownOf = open
       detail.data = null
       void detail.load()
     }
   })
+  let operates = $derived(session.operatesServer(s.id))
   let busy = $state('')
   async function act(name: string, action: string) {
     busy = name
@@ -86,11 +87,12 @@
       <tbody>
         {#each shown.slice(0, 400) as u (u.name)}
           <tr>
-            <td><a href={s.href('services/' + u.name)} onclick={router.link}><strong>{u.name}</strong></a><br /><span class="small muted">{u.description}</span></td>
+            <td>{#if operates}<a href={s.href('services/' + u.name)} onclick={router.link}><strong>{u.name}</strong></a>{:else}<strong>{u.name}</strong>{/if}<br /><span class="small muted">{u.description}</span></td>
             <td><span class="pill {color(u.active)}">{u.sub || u.active}</span></td>
             <td class="small">{(s.windows && { enabled: t('automatic'), disabled: t('manual'), masked: t('off') }[u.startup ?? '']) || u.startup || ''}</td>
             <td class="right-cell">
-              {#if type === 'service' || type === 'timer' || type === 'socket'}
+              {#if !operates}<!-- only looks -->
+              {:else if type === 'service' || type === 'timer' || type === 'socket'}
                 {#if u.active === 'active'}
                   <button class="ui-btn sm" disabled={busy === u.name} onclick={() => act(u.name, 'restart')}>{t('Restart')}</button>
                   {#if !u.carrier}<ConfirmButton label={t('Stop')} confirm={t('Stop {name}', { name: u.name })} run={() => act(u.name, 'stop')} />{/if}
@@ -104,7 +106,7 @@
   {/snippet}
 </Wait>
 
-<Dialog open={!!open} title={open} subtitle={detail.data?.description} width={860} onclose={() => go('')}>
+<Dialog open={!!open && operates} title={open} subtitle={detail.data?.description} width={860} onclose={() => go('')}>
   <div class="deck">
     <Wait ask={detail}>
       {#snippet children(d)}

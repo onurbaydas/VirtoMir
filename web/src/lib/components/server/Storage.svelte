@@ -86,6 +86,7 @@
   {#snippet children(d)}
     <section class="ui-panel card">
       <h3>{t('Disks and partitions')}</h3>
+      {#if !list(d.tools).includes('lsblk')}<p>{t('This server has no lsblk, the program that lists disks.')} <button class="ui-btn sm" onclick={() => s.job('/packages/install', { names: ['lsblk'] }, t('Done'), () => void all.load())}>{t('Install')}</button></p>{/if}
       <table class="t"><thead><tr><th>{t('Device')}</th><th>{t('Size')}</th><th>{t('File system')}</th><th>{t('Mounted on')}</th><th></th></tr></thead><tbody>{#each list(d.blocks) as b (b.path)}{@render block(b, 0)}{/each}</tbody></table>
     </section>
     <section class="ui-panel card">

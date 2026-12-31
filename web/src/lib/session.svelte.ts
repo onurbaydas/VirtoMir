@@ -70,6 +70,11 @@ class SessionStore {
     return this.role !== 'admin' && !!this.access?.rules?.some((r) => r.object.kind === 'server')
   }
 
+  /** Start and stop services, install updates, read logs and processes on one server. */
+  operatesServer(id: string): boolean {
+    return this.role === 'admin' || !!this.access?.rules?.some((r) => r.object.kind === 'server' && r.object.id === id && r.relations.includes('can_operate'))
+  }
+
   can(need: Role): boolean {
     if (RANK[this.role] >= RANK[need]) return true
     return !!this.shown && need !== 'admin' && this.may(this.shown, need === 'operator' ? 'can_operate' : 'can_view')

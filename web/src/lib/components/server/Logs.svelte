@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { session } from '../../session.svelte'
   import { formatBytes } from '../../format'
   import { t } from '../../i18n.svelte'
   import { list } from '../../reply'
@@ -60,13 +61,13 @@
   })
   const size = new Ask(async () => (await s.get<{ text: string }>('/journal/size')).text)
   $effect(() => {
-    if (!s.windows) void size.load()
+    if (!s.windows && session.can('admin')) void size.load()
   })
 </script>
 
 <div class="bar">
   <div class="right">
-    {#if !s.windows}<select class="ui-input" bind:value={from} aria-label={t('Source')}><option value="journal">{t('Journal')}</option><option value="files">{t('Files in /var/log')}</option></select>{/if}
+    {#if !s.windows && session.can('admin')}<select class="ui-input" bind:value={from} aria-label={t('Source')}><option value="journal">{t('Journal')}</option><option value="files">{t('Files in /var/log')}</option></select>{/if}
     {#if from === 'journal'}
       <select class="ui-input" bind:value={level} aria-label={t('Level')}><option value={-1}>{t('Every level')}</option><option value={3}>{t('Errors')}</option><option value={4}>{t('Warnings and errors')}</option><option value={5}>{t('Notices and worse')}</option></select>
       {#if !s.windows}<select class="ui-input" bind:value={since} aria-label={t('Since')}><option value="">{t('Any time')}</option><option value="-1h">{t('Last hour')}</option><option value="today">{t('Today')}</option><option value="-7d">{t('Last 7 days')}</option></select>{/if}

@@ -4327,6 +4327,7 @@ export const tr: Record<string, string> = {
   "This server has neither SELinux nor AppArmor.": "Bu sunucuda SELinux da AppArmor da yok.",
   "This server has no domain yet": "Bu sunucuda henüz etki alanı yok",
   "This server has no firewall tool.": "Bu sunucuda güvenlik duvarı aracı yok.",
+  "This server has no lsblk, the program that lists disks.": "Bu sunucuda diskleri listeleyen lsblk programı yok.",
   "This server shows another certificate than before. If nobody renewed it, something else is answering.": "Bu sunucu öncekinden farklı bir sertifika gösteriyor. Kimse yenilemediyse yanıt veren başka bir şeydir.",
   "Those of software too": "Yazılımların hesapları da",
   "Those that are connected here.": "Burada bağlı olanlar.",

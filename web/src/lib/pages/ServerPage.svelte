@@ -48,7 +48,7 @@
   // Windows answers these; the rest is Linux only.
   const WINDOWS = ['', 'services', 'processes', 'logs', 'packages', 'shell']
   // What a right on this server alone covers.
-  const LIMITED = ['', 'services', 'processes', 'logs', 'packages']
+  const LIMITED = $derived(session.operatesServer(id) ? ['', 'services', 'processes', 'logs', 'packages'] : ['', 'services', 'packages'])
   let groups = $derived(!session.can('admin') ? [{ label: GROUPS[0].label, items: GROUPS[0].items.filter(([x]) => LIMITED.includes(x)) }] : s.windows ? [{ label: GROUPS[0].label, items: GROUPS[0].items.filter(([x]) => WINDOWS.includes(x)) }] : GROUPS)
   let known = $derived(groups.some((g) => g.items.some(([x]) => x === at)))
   const PLAIN: Record<string, Component<{ s: Srv }>> = { processes: Processes, users: Users, cron: Cron, storage: Storage, network: Network, firewall: Firewall, shares: Shares, projects: Projects }
@@ -107,7 +107,7 @@
 <div class="deck">
   <a class="back small" href={router.scoped('/servers')} onclick={router.link}><ArrowLeft size={14} /> {t('Operating systems')}</a>
   <header class="page-head"><div><h1>{row?.name ?? '…'}</h1>
-    <p class="lead">{s.system?.os ?? ''} {#if row}<span class="tag">{row.way === 'ssh' ? `SSH ${row.user}@${row.address}` : row.way === 'agent' ? t('guest agent') : t('this host')}</span>{/if}</p></div>
+    <p class="lead">{s.system?.os ?? ''} {#if row}<span class="tag">{row.way === 'ssh' ? row.address ? `SSH ${row.user}@${row.address}` : 'SSH' : row.way === 'agent' ? t('guest agent') : t('this host')}</span>{/if}</p></div>
     <div class="right">{#if row?.kind === 'machine'}<a class="ui-btn sm" href={machineHref(row.id.slice(3))} onclick={router.link}>{t('Its machine page')}</a>{/if}</div></header>
 
   {#if s.trial?.pending && session.can('admin')}
