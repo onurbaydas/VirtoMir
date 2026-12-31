@@ -137,7 +137,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 
 ### Operating systems
 
-*Beta.* The [operating systems](servers.md) of this host, of its machines and of any Linux server over SSH, managed from one place without installing anything in them: services, processes, logs, packages, users, schedules, files and a shell; disks, network, firewall and security; containers and Compose projects inside machines; web servers, databases, shared folders, VPN, DNS, mail and directories. Changes that could cut a server off undo themselves unless they are confirmed.
+*Beta.* The [operating systems](servers.md) of this host, of its machines and of any Linux server over SSH, managed from one place without installing anything in them: services, processes, logs, packages, users, schedules, files and a shell; disks, network, firewall and security; containers and Compose projects inside machines; web servers, databases, shared folders, VPN, DNS, mail and directories. Changes that could cut a server off undo themselves unless they are confirmed. Tried on Debian, Fedora, AlmaLinux, openSUSE, Arch and Alpine; Windows 11 and Windows Server 2025 answer through the guest agent with services, processes, logs, updates and a shell.
 
 ### Several hosts
 

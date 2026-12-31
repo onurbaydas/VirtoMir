@@ -6,7 +6,7 @@ T = dict(
     effortless_t="손쉬움.", effortless_d="가상화를 잘 몰라도 VM을 만들고 실행할 수 있습니다.",
     detailed_t="무서울 만큼 세밀함.", detailed_d="libvirt의 모든 설정에 접근하고, 고치고, 네, 망가뜨릴 수도 있습니다.",
     single_binary="웹 UI가 내장된 단일 바이너리입니다. 전용 배포판도, 데이터베이스도, 가상 머신 안의 에이전트도 필요 없습니다. KVM이 돌아가는 호스트에 설치하고 `https://<호스트>:8420/`을 연 뒤 Linux 계정으로 로그인하면 됩니다.",
-    status_t="상태: {version}.", status_d="Ubuntu 26.04와 Fedora 44에서 단일 호스트와 소규모 클러스터로 테스트했습니다. 또한 물리 서버의 Ubuntu 22.04(libvirt 8.0, QEMU 6.2, 본딩된 NIC)에서 운영 머신 4대를 관리하며 실제 운영 환경에서 쓰이고 있습니다. 고가용성은 아직 실제 BMC 하드웨어에서 시험하지 않았고, VMware 가져오기는 실험적입니다. 1.4부터는 다른 플랫폼의 서버도 관리합니다. Proxmox VE, XCP-ng, 일반 KVM 호스트는 실제 서버에서 시험했고, VMware, Hyper-V, oVirt, Nutanix, OpenStack은 실험적입니다. 운영 환경에 맡기기 전에 꼭 테스트하고, 문제가 있으면 [#1](https://github.com/onurbaydas/VirtoMir/issues/1)에 알려 주세요.",
+    status_t="상태: {version}.", status_d="Ubuntu 26.04와 Fedora 44에서 단일 호스트와 소규모 클러스터로 테스트했습니다. 또한 물리 서버의 Ubuntu 22.04(libvirt 8.0, QEMU 6.2, 본딩된 NIC)에서 운영 머신 4대를 관리하며 실제 운영 환경에서 쓰이고 있습니다. 고가용성은 아직 실제 BMC 하드웨어에서 시험하지 않았고, VMware 가져오기는 실험적입니다. 1.4부터는 다른 플랫폼의 서버도 관리합니다. Proxmox VE, XCP-ng, 일반 KVM 호스트는 실제 서버에서 시험했고, VMware, Hyper-V, oVirt, Nutanix, OpenStack은 실험적입니다. 1.5부터는 서버 안에서 돌아가는 서비스, 업데이트, 디스크, 컨테이너 등도 관리합니다(베타, [Linux 배포판 6종과 Windows에서 시험함](../servers.md)). 운영 환경에 맡기기 전에 꼭 테스트하고, 문제가 있으면 [#1](https://github.com/onurbaydas/VirtoMir/issues/1)에 알려 주세요.",
     h_try="30초 만에 체험",
     try_look_t="구경만", try_look_d="[온라인 데모](https://onurbaydas.github.io/VirtoMir/demo/)를 눌러 보세요. 가상의 호스트라 설치할 것이 없습니다.",
     try_vm_t="일회용 호스트", try_vm_d="명령 하나로 VirtoMir가 들어 있는 테스트 VM을 만듭니다: [서버를 건드리지 않고 VirtoMir 체험하기](../try-in-a-vm.md).",

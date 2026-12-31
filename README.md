@@ -65,7 +65,7 @@ VirtoMir tries to be two things at once:
 
 It is a single binary with the web UI built in: no dedicated distribution, no database, no agents inside your machines. Install it on a host that runs KVM, open `https://<host>:8420/`, and sign in with your Linux account.
 
-> **Status: 1.4.0.** Tested on Ubuntu 26.04 and Fedora 44, on single hosts and small clusters. It also runs in production on a bare-metal Ubuntu 22.04 server (libvirt 8.0, QEMU 6.2, bonded NICs) with four production machines. High availability has not been tried on real BMC hardware yet, and the VMware import is experimental. Since 1.4 it also manages servers of other platforms: Proxmox VE, XCP-ng and plain KVM hosts were tried on real servers; VMware, Hyper-V, oVirt, Nutanix and OpenStack are experimental. Test it before you trust it with production, and tell us what breaks in [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
+> **Status: 1.4.0.** Tested on Ubuntu 26.04 and Fedora 44, on single hosts and small clusters. It also runs in production on a bare-metal Ubuntu 22.04 server (libvirt 8.0, QEMU 6.2, bonded NICs) with four production machines. High availability has not been tried on real BMC hardware yet, and the VMware import is experimental. Since 1.4 it also manages servers of other platforms: Proxmox VE, XCP-ng and plain KVM hosts were tried on real servers; VMware, Hyper-V, oVirt, Nutanix and OpenStack are experimental. Since 1.5 it also manages what runs inside servers (beta): services, updates, disks, containers and more, [tried on six Linux distributions and Windows](docs/servers.md). Test it before you trust it with production, and tell us what breaks in [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
 
 > [!TIP]
 > **Like where this is going? Give it a ⭐.** VirtoMir is built by one person: stars are how other people find it, and they keep it going. To hear about new versions, click **Watch → Custom → Releases**.
@@ -140,7 +140,7 @@ Sign-in with Linux accounts (PAM), LDAP/AD or OpenID Connect, two-step sign-in, 
 </tr>
 </table>
 
-Everything else, from managing Proxmox VE and other platforms' servers on the same page to alerts, reports, Kubernetes clusters and imports from VMware, Proxmox, Hyper-V, Xen, OpenStack and the public clouds, is in **[the full feature list](docs/features.md)**.
+Everything else, from [the operating systems inside your hosts, machines and servers](docs/servers.md) and Proxmox VE or other platforms' servers on the same page to alerts, reports, Kubernetes clusters and imports from VMware, Proxmox, Hyper-V, Xen, OpenStack and the public clouds, is in **[the full feature list](docs/features.md)**.
 
 <details>
 <summary><b>More screenshots</b></summary>
