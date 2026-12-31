@@ -11,10 +11,67 @@
 <body><a class="skip" href="#main">Skip to the text</a>
 <header><a class="brand" href="../index.html"><img src="../img/logo.svg" alt="" width="28" height="28">VirtoMir</a>
 <nav aria-label="Site"><a href="../docs/index.html">Docs</a><a href="../demo/">Demo</a><a href="https://github.com/onurbaydas/VirtoMir">GitHub</a></nav></header>
-<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html">All features</a></li><li><a href="../docs/try-in-a-vm.html">Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/clouds.html" aria-current=page>Public clouds</a></li><li><a href="../docs/wifi-bridge.html">Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html">Image catalogue</a></li><li><a href="../docs/platforms.html">Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html">Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html">virt-manager</a></li></ul></nav></aside><article><h1 id="public-clouds">Public clouds</h1>
-<p>VirtoMir copies machines in both directions between this host and AWS, Azure, Google Cloud and
-Oracle Cloud. <strong>Experimental:</strong> the code follows the clouds' published APIs and is tested against
-stand-ins, not yet against every cloud's real service. Try it with a machine you can lose first.</p>
+<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html">All features</a></li><li><a href="../docs/try-in-a-vm.html">Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/clouds.html" aria-current=page>Public clouds</a></li><li><a href="../docs/wifi-bridge.html">Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html">Image catalogue</a></li><li><a href="../docs/platforms.html">Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html">Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html">virt-manager</a></li></ul></nav></aside><article><h1 id="public-clouds">Public clouds</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#managing-cloud-machines">Managing cloud machines</a></li><li><a href="#copying-machines">Copying machines</a></li><li><a href="#accounts">Accounts</a></li><li><a href="#before-a-machine-changes-places">Before a machine changes places</a></li></ul></nav>
+<p>VirtoMir manages the machines of a cloud account next to your own, and copies machines in both
+directions between this host and AWS, Azure, Google Cloud and Oracle Cloud. <strong>Experimental:</strong> the
+code follows the clouds' published APIs and is tested against stand-ins, not yet with real
+accounts. Set a spending limit or alert at the cloud, and start with a machine you can lose.</p>
+<h2 id="managing-cloud-machines">Managing cloud machines</h2>
+<p>Servers and platforms → Add a server → A cloud account. Its machines then show up in the list of
+all machines, with what they cost a month.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Cloud</th>
+<th>Kind of sign-in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hetzner Cloud</td>
+<td>an API token of the project, <em>Read &amp; Write</em></td>
+</tr>
+<tr>
+<td>DigitalOcean, Vultr, Akamai (Linode)</td>
+<td>an API token that may write</td>
+</tr>
+<tr>
+<td>Scaleway</td>
+<td>the secret key of an API key, and the project ID</td>
+</tr>
+<tr>
+<td>AWS, Azure, Google Cloud, Oracle Cloud</td>
+<td>see <a href="#accounts">Accounts</a></td>
+</tr>
+<tr>
+<td>OVHcloud Public Cloud and others built on OpenStack</td>
+<td>add it as a server of the platform <em>OpenStack</em>, with the address of its Keystone</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Machines:</strong> make one (region, size with its price, image, network, your public SSH key),
+  start, shut down, restart, switch off, delete. Only a machine that is off can be deleted.</li>
+<li><strong>Size:</strong> most clouds change it only while the machine is off. Only administrators may, because
+  a size is money.</li>
+<li><strong>Snapshots:</strong> take, go back to one, delete. They cost what the cloud asks for the space.</li>
+<li><strong>Firewall:</strong> what the cloud lets in. A machine nobody protected has everything open; the first
+  rule switches a firewall on that keeps SSH and ping open. Rules that other machines use too are
+  shown, but changed only in the cloud's own console. New machines on AWS, Azure and Google start
+  with SSH open and the rest closed.</li>
+<li><strong>Address:</strong> on AWS, Azure, Google, Oracle and Scaleway a machine can keep its public address.
+  It stays yours, and is billed, when the machine is deleted: give it back first.</li>
+<li><strong>Copy here</strong> for the four clouds machines can be copied from.</li>
+<li>Changes that take long go on as a task when you leave the page.</li>
+</ul>
+<p><strong>Prices</strong> are list prices in the cloud's currency for a month of 730 hours, without traffic,
+taxes, discounts and free tiers. Where VirtoMir could not get a price it says so instead of
+guessing. AWS shows prices only when the user may call <code>pricing:GetProducts</code>, Google only when the
+Cloud Billing API is on. The bill of the cloud is what counts.</p>
+<p>Not here: other disks and networks for an existing machine, load balancers, managed databases, and
+a screen; the button <em>Its console</em> opens the machine in the cloud's own console. The system inside
+is administered under Servers, over SSH.</p>
+<h2 id="copying-machines">Copying machines</h2>
 <ul>
 <li><strong>Here:</strong> Machines → Import → Another platform → the cloud. Only instances that are stopped are
   copied, and they are only read. The copy stays off until you start it.</li>
@@ -31,8 +88,26 @@ that leaves them.</p>
 encrypted in the state directory (<code>clouds.enc</code>, with its key in <code>clouds.enc.key</code>, both readable by
 root only). The API never returns the secret.</p>
 <h3 id="aws">AWS</h3>
-<p>An IAM user with an access key. Copies go through the EBS direct APIs: no bucket and no
-<code>vmimport</code> role. Policy:</p>
+<p>An IAM user with an access key. To manage machines it needs:</p>
+<pre><code class="language-json">{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [{
+    &quot;Effect&quot;: &quot;Allow&quot;,
+    &quot;Action&quot;: [
+      &quot;ec2:Describe*&quot;, &quot;ec2:RunInstances&quot;, &quot;ec2:StartInstances&quot;, &quot;ec2:StopInstances&quot;, &quot;ec2:RebootInstances&quot;, &quot;ec2:TerminateInstances&quot;,
+      &quot;ec2:ModifyInstanceAttribute&quot;, &quot;ec2:ModifyNetworkInterfaceAttribute&quot;, &quot;ec2:ModifyVolume&quot;, &quot;ec2:CreateReplaceRootVolumeTask&quot;,
+      &quot;ec2:CreateVolume&quot;, &quot;ec2:DeleteVolume&quot;, &quot;ec2:AttachVolume&quot;, &quot;ec2:DetachVolume&quot;,
+      &quot;ec2:CreateSnapshot&quot;, &quot;ec2:DeleteSnapshot&quot;, &quot;ec2:CreateTags&quot;,
+      &quot;ec2:CreateSecurityGroup&quot;, &quot;ec2:DeleteSecurityGroup&quot;, &quot;ec2:AuthorizeSecurityGroupIngress&quot;, &quot;ec2:RevokeSecurityGroupIngress&quot;,
+      &quot;ec2:AllocateAddress&quot;, &quot;ec2:AssociateAddress&quot;, &quot;ec2:DisassociateAddress&quot;, &quot;ec2:ReleaseAddress&quot;,
+      &quot;pricing:GetProducts&quot;
+    ],
+    &quot;Resource&quot;: &quot;*&quot;
+  }]
+}
+</code></pre>
+<p>Leave out what you do not want VirtoMir to do; the rest goes on working. Copies go through the EBS direct APIs: no bucket and no
+<code>vmimport</code> role. Copying needs this policy, alone or together with the one above:</p>
 <pre><code class="language-json">{
   &quot;Version&quot;: &quot;2012-10-17&quot;,
   &quot;Statement&quot;: [{
@@ -53,16 +128,23 @@ and <code>kms:CreateGrant</code> on that key.</p>
 <p>An app registration with a client secret. Give it <em>Reader</em> on the subscription, and <em>Virtual
 Machine Contributor</em> plus <em>Data Operator for Managed Disks</em> on the resource groups of the machines
 and of the group new disks go to. A machine has to read "Stopped (deallocated)": shutting it down
-from inside is not enough.</p>
+from inside is not enough. To make and change machines here it needs <em>Virtual Machine
+Contributor</em> and <em>Network Contributor</em> on the resource groups.</p>
 <h3 id="google-cloud">Google Cloud</h3>
-<p>A service account with a JSON key, and a bucket in the same project. Roles: <em>Compute Admin</em> (or
+<p>A service account with a JSON key. <em>Compute Admin</em> is enough to manage machines, plus <em>Service
+Account User</em> when machines run as one. Copying also needs a bucket in the same project. Roles for it: <em>Compute Admin</em> (or
 Compute Viewer plus image and disk use), <em>Storage Object Admin</em> on the bucket, and <em>Cloud Build
 Editor</em>. Google hands out no disk directly; its own image export, run by Cloud Build, writes it to
 the bucket. For that the Cloud Build API has to be on, and its service account needs what
 <a href="https://cloud.google.com/compute/docs/images/export-image">Google's guide</a> lists.</p>
 <h3 id="oracle-cloud">Oracle Cloud</h3>
-<p>A user with an API key (its private key without a passphrase) and a bucket. Policy, for a group
-<code>virtomir</code> and a compartment <code>prod</code>:</p>
+<p>A user with an API key (its private key without a passphrase); copying also needs a bucket. To
+manage machines, for a group <code>virtomir</code> and a compartment <code>prod</code>:</p>
+<pre><code>Allow group virtomir to manage instance-family in compartment prod
+Allow group virtomir to manage volume-family in compartment prod
+Allow group virtomir to manage virtual-network-family in compartment prod
+</code></pre>
+<p>To copy machines only:</p>
 <pre><code>Allow group virtomir to manage instance-images in compartment prod
 Allow group virtomir to read instance-family in compartment prod
 Allow group virtomir to use virtual-network-family in compartment prod

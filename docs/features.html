@@ -55,6 +55,7 @@
 <li>Not possible: live migration between platforms, and changes on an ESXi with the free licence, whose API only reads</li>
 </ul>
 </li>
+<li><strong>Machines of public clouds</strong> (experimental): add an account of <strong>AWS, Azure, Google Cloud, Oracle Cloud, Hetzner, DigitalOcean, Vultr, Akamai (Linode) or Scaleway</strong>, and its machines are in the same list as all the others, with <strong>what they cost a month</strong> at list prices and the sum per account. Make new ones by region, size and price, change the size, take snapshots, open ports in the cloud's firewall and keep a public address (<a href="../docs/clouds.html">accounts, rights and limits</a>); tested against made-up answers of every cloud, not with real accounts yet</li>
 <li><strong>A host that only manages others</strong>: the packages no longer need libvirt or QEMU. <code>apt install --no-install-recommends virtomir</code>, <code>dnf install --setopt=install_weak_deps=False virtomir</code>, or <code>install.sh --manager-only</code>; the pages for local machines hide themselves until libvirt is there</li>
 <li><strong>Other hypervisors</strong> (Datacenter → Servers and platforms → Hypervisors): machines that do not run on this host's QEMU/KVM, on a page of their own, with the state, addresses, power, a console in the browser, create and delete. The hypervisor keeps the truth, so what its own tools do shows up by itself. QEMU/KVM stays the one with everything (backups, hardware changes, live migration)<ul>
 <li><strong>Incus</strong>: its containers and virtual machines in every project, with snapshots; new ones from Incus' public images; also the Incus of another host, connected with a trust token <em>(not tested on a real remote one)</em>. Containers were tried on a real Incus, its virtual machines not yet</li>
@@ -82,7 +83,7 @@
 <li>VMware Workstation, Fusion and Player from the machine's folder on this host, split disks and snapshot chains included</li>
 <li><strong>oVirt / RHV, Nutanix AHV, OpenStack, another libvirt host</strong> (also HPE VM Essentials), and VirtualBox, Parallels and UTM folders, sent from your computer if need be</li>
 <li><strong>Backup files</strong>: Proxmox's <code>vzdump</code>, Xen's <code>.xva</code> and Hyper-V exports, without the old host</li>
-<li><strong>Public clouds</strong>: AWS, Azure, Google Cloud and Oracle Cloud, and copies back to them as an image (<a href="../docs/clouds.html">which rights it needs</a>)</li>
+<li><strong>Public clouds</strong> (copies): AWS, Azure, Google Cloud and Oracle Cloud, and copies back to them as an image (<a href="../docs/clouds.html">which rights it needs</a>)</li>
 <li><strong>Copies to Incus and KubeVirt</strong> connected here</li>
 <li>Tried with a real SSH server, <code>qemu-nbd</code>, <code>qemu-img</code>, libvirt and PowerShell, and against stand-ins of every other platform's API; not yet against a real Proxmox, Xen, Hyper-V, oVirt, Nutanix or OpenStack, nor with a paid cloud account</li>
 </ul>
