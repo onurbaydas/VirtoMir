@@ -60,6 +60,19 @@ Hosts
   host                       this host
   cluster                    the hosts of the cluster
 
+Operating systems (inside the hosts, their machines and servers over SSH)
+  server list                every one of them, and how it is reached
+  server info NAME           system, load, disks, failed services ("host": this host)
+  server services NAME [--failed]
+  server service NAME start|stop|restart|reload|enable|disable UNIT
+  server updates NAME        packages with a newer version
+  server update NAME... [--security] [--yes]
+  server run NAME... -- COMMAND
+                             a line of a shell, as root
+  server containers NAME     containers of Docker, Podman and containerd in it
+  server add [USER@]ADDRESS [--name NAME]
+  server remove NAME         forget how to sign in there
+
   completion bash|zsh|fish   shell completion
   version
 
@@ -176,7 +189,7 @@ func (a *app) run(ctx context.Context, args []string) error {
 	commands := map[string]func(context.Context, *Client, []string) error{
 		"list": a.list, "ls": a.list, "info": a.info, "create": a.create, "delete": a.delete,
 		"console": a.console, "exec": a.exec, "snapshot": a.snapshot, "backup": a.backup,
-		"migrate": a.migrate, "export": a.export, "import": a.importFile, "host": a.host, "cluster": a.cluster, "complete-names": a.names,
+		"migrate": a.migrate, "export": a.export, "import": a.importFile, "host": a.host, "cluster": a.cluster, "server": a.server, "complete-names": a.names,
 	}
 	for verb, action := range map[string]string{"start": "start", "stop": "shutdown", "reboot": "reboot", "force-off": "force-off", "pause": "pause", "resume": "resume"} {
 		commands[verb] = func(ctx context.Context, c *Client, args []string) error { return a.power(ctx, c, action, args) }
@@ -412,6 +425,21 @@ func (a *app) secret(prompt string) (string, error) {
 		return "", usagef("Give the API token on standard input or in VIRTOMIR_TOKEN")
 	}
 	return s, nil
+}
+
+// password asks for one that may be empty.
+func (a *app) password(prompt string) (string, error) {
+	if f, ok := a.in.(*os.File); ok && a.tty {
+		fmt.Fprint(a.err, prompt)
+		b, err := term.ReadPassword(int(f.Fd()))
+		fmt.Fprintln(a.err)
+		return string(b), err
+	}
+	s, err := a.readLine()
+	if errors.Is(err, io.EOF) {
+		err = nil
+	}
+	return s, err
 }
 
 func mark(b bool) string {

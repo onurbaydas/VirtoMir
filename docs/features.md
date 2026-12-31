@@ -135,6 +135,10 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - **BGP and EVPN through FRR** *(experimental)*: announce a host's networks to your routers, and its VXLAN overlays with EVPN; VirtoMir writes only its own section of FRR's configuration and shows the sessions. It fills in what it can see (neighbours, networks), lets FRR check the change first, and puts the old settings back if FRR does not take them
 - **SR-IOV** *(experimental)*: set the virtual functions of a network card (kept across reboots) and make a network of it, where every machine gets its own virtual function
 
+### Operating systems
+
+*Beta.* The [operating systems](servers.md) of this host, of its machines and of any Linux server over SSH, managed from one place without installing anything in them: services, processes, logs, packages, users, schedules, files and a shell; disks, network, firewall and security; containers and Compose projects inside machines; web servers, databases, shared folders, VPN, DNS, mail and directories. Changes that could cut a server off undo themselves unless they are confirmed.
+
 ### Several hosts
 
 - Install VirtoMir on each host and join them with a **one-time join code** — no shared database, no extra services; if one host is down, the others carry on
@@ -161,7 +165,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 
 - Sign in with your Linux account (**PAM**); only root and members of the `libvirt` group
 - **Roles** from Linux groups: admin (`libvirt`), operator (`virtomir-operator`: run machines, console, snapshots, backups) and viewer (`virtomir-viewer`)
-- **Permissions on single things**: one machine, pool, network or project for one user or group (view, console, operate, edit, delete, back up), also for people without any other role; they find what they may use under *My machines*
+- **Permissions on single things**: one machine, pool, network, project or operating system for one user or group (view, console, operate, edit, delete, back up), also for people without any other role; they find what they may use under *My machines*
 - **LDAP / Active Directory** and **OpenID Connect** ("Sign in with …") besides local accounts, roles from directory groups
 - **Two-step sign-in** with any authenticator app (TOTP), with recovery codes; admins can reset it
 - **Quotas and self-service**: operators create and manage their own machines within a limit on machines, vCPUs, memory and disk space

@@ -65,6 +65,25 @@ func newFake(t *testing.T) *fake {
 				map[string]any{"uuid": "u1", "name": "web", "state": "running", "vcpus": 2, "memoryKiB": 2097152},
 				map[string]any{"uuid": "u2", "name": "twin", "state": "shutoff", "vcpus": 1, "memoryKiB": 524288},
 			}})
+		case "GET /servers":
+			reply(w, 200, map[string]any{"servers": []any{
+				map[string]any{"id": "host", "name": "hv-01", "kind": "host", "way": "local"},
+				map[string]any{"id": "vm-u1", "name": "web", "kind": "machine", "state": "running", "way": "agent"},
+				map[string]any{"id": "ssh-1", "name": "mail", "kind": "server", "way": "ssh", "address": "192.0.2.25", "user": "root", "entry": "ssh-1"},
+			}})
+		case "GET /servers/vm-u1/units?type=service":
+			reply(w, 200, map[string]any{"units": []any{map[string]any{"name": "ssh.service", "active": "active"}, map[string]any{"name": "certbot.service", "active": "failed"}}})
+		case "POST /servers/vm-u1/run", "POST /servers/ssh-1/run":
+			reply(w, 200, map[string]any{"output": "one\ntwo\n", "code": 3})
+		case "POST /servers/vm-u1/packages/security":
+			f.jobs = 0
+			reply(w, 202, running)
+		case "POST /servers":
+			if f.body["fingerprint"] == nil {
+				reply(w, 409, map[string]any{"error": "Confirm it.", "code": "fingerprint", "fingerprint": "SHA256:x"})
+				return
+			}
+			reply(w, 201, map[string]any{"id": "ssh-2"})
 		case "GET /hosts/b/domains":
 			reply(w, 200, map[string]any{"domains": []any{map[string]any{"uuid": "u3", "name": "twin", "state": "shutoff"}}})
 		case "GET /hypervisors/machines":
@@ -293,6 +312,40 @@ func TestCompletion(t *testing.T) {
 	for _, sh := range []string{"bash", "zsh", "fish"} {
 		if out, _, code := runCLI(t, "", "completion", sh); code != 0 || !strings.Contains(out, "complete-names") {
 			t.Errorf("%s: %s", sh, out)
+		}
+	}
+}
+
+func TestServers(t *testing.T) {
+	f := newFake(t)
+	f.add(t)
+	for _, x := range []struct {
+		args []string
+		code int
+		out  string
+		call string
+	}{
+		{[]string{"server", "list"}, 0, "ssh root@192.0.2.25", ""},
+		{[]string{"server", "services", "web", "--failed"}, 0, "certbot.service", ""},
+		{[]string{"server", "service", "web", "restart", "nginx"}, 0, "", "POST /servers/vm-u1/units/nginx.service/actions/restart"},
+		{[]string{"server", "service", "web", "explode", "nginx"}, 2, "", ""},
+		{[]string{"server", "run", "web", "--", "ls", "-l"}, 3, "one\ntwo\n", "POST /servers/vm-u1/run"},
+		{[]string{"server", "run", "web", "mail", "--", "ls"}, 3, "mail: two\n", "POST /servers/ssh-1/run"},
+		{[]string{"server", "run", "web", "ls"}, 2, "", ""},
+		{[]string{"server", "update", "web", "--security"}, 2, "", ""},
+		{[]string{"server", "update", "web", "--security", "--yes"}, 0, "", "POST /servers/vm-u1/packages/security"},
+		{[]string{"server", "add", "ada@192.0.2.9", "--yes"}, 0, "", "POST /servers"},
+		{[]string{"server", "remove", "web", "--yes"}, 2, "", ""},
+		{[]string{"server", "remove", "mail", "--yes"}, 0, "", "DELETE /servers/ssh-1"},
+		{[]string{"server", "info", "nobody"}, 3, "", ""},
+	} {
+		f.calls = nil
+		out, errs, code := runCLI(t, "pw\n", x.args...)
+		if code != x.code || !strings.Contains(out, x.out) {
+			t.Errorf("%v: code %d, %q %s", x.args, code, out, errs)
+		}
+		if x.call == "" && len(f.calls) > 0 || x.call != "" && (len(f.calls) == 0 || f.calls[len(f.calls)-1] != x.call) {
+			t.Errorf("%v called %v, want %q", x.args, f.calls, x.call)
 		}
 	}
 }

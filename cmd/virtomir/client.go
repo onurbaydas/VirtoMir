@@ -160,6 +160,8 @@ func newClient(r Remote) *Client {
 type APIError struct {
 	Status  int
 	Message string
+	// Code and Fingerprint come with a server whose SSH identity nobody confirmed yet.
+	Code, Fingerprint string
 }
 
 func (e *APIError) Error() string { return e.Message }
@@ -199,7 +201,9 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 	}
 	if resp.StatusCode >= 300 {
 		var e struct {
-			Error string `json:"error"`
+			Error       string `json:"error"`
+			Code        string `json:"code"`
+			Fingerprint string `json:"fingerprint"`
 		}
 		if json.Unmarshal(raw, &e) != nil || e.Error == "" {
 			e.Error = fmt.Sprintf("%s answered %s; is this a VirtoMir address?", c.remote.URL, resp.Status)
@@ -207,7 +211,7 @@ func (c *Client) call(ctx context.Context, method, path string, in, out any) err
 		if resp.StatusCode == http.StatusUnauthorized {
 			e.Error = "VirtoMir does not accept this API token (revoked or expired?)"
 		}
-		return &APIError{Status: resp.StatusCode, Message: e.Error}
+		return &APIError{Status: resp.StatusCode, Message: e.Error, Code: e.Code, Fingerprint: e.Fingerprint}
 	}
 	if out != nil && len(raw) > 0 {
 		if err := json.Unmarshal(raw, out); err != nil {

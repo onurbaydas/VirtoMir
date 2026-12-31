@@ -80,6 +80,11 @@ internal/vmware/     ← the VMware import: inventory, virt-v2v, waves; warm.go 
                        libraries; tests run against govmomi's simulator
 internal/archive/    ← a whole machine as one file (docs/machine-archive.md); internal/remotes/ are other VirtoMir installations it can be sent to
 internal/offsite/    ← off-site copies, one file per tool (restic, borg, kopia, pbs, rclone), lock.go: S3 Object Lock; TestRealTools runs what is installed
+internal/admin/      ← operating systems of this host, its machines and servers over SSH (ADR-0087), nothing installed there: hosts.go has the ways in
+                       (Local, Guest, Remote, Windows), local_linux.go runs a unit of its own on this host, one file per subject (services, packages,
+                       storage, network, firewall, security, software, database, shares, netservices, compose …) with one sh script per question;
+                       trial.go: risky changes undo themselves on the server; watch.go feeds the alerts. API: internal/api/servers.go and the table in
+                       servercalls.go. TestLiveMachine* run on real machines (VIRTOMIR_LIVE_SSH=user:password@addr:port, disposable ones only)
 internal/nbd/        ← NBD client and server behind the backup API (docs/backup-api.md; internal/virt/backupsession.go, readmachine.go)
 internal/oci/        ← containers from registry images without Docker: pull, check, unpack; internal/ctinit/ is PID 1 in them (static, no cgo);
                        VIRTOMIR_LIVE_OCI=<image> pulls a real one
@@ -138,7 +143,7 @@ web/                 ← Svelte 5 + Vite + TS UI (ADR-0007); `web/dist` is embed
   src/lib/           ← api client, live/session stores, router, components (Dialog, ConfirmButton, …)
   src/lib/reply.ts   ← read every list in a reply with list() (null or a missing field is []), show every
                        error with errorText() (never String(e)), judge per-host results with allFailed()
-  src/lib/pages/     ← Overview, ContainersPage + ContainerPage (Docker, Podman, containerd), HypervisorsPage + HypervisorMachinePage, MachinePage (#console|#settings|#hardware|#snapshots|#backups, and #advanced with
+  src/lib/pages/     ← Overview, ContainersPage + ContainerPage (Docker, Podman, containerd), HypervisorsPage + HypervisorMachinePage, ServersPage + ServerPage (operating systems, one file per section in components/server/), MachinePage (#console|#settings|#hardware|#snapshots|#backups, and #advanced with
                        #changes|#timeline|#firewall|#xml), NewMachine, Import, PlatformImportPage, Storage, Networks, Hardware (host PCI/USB), Backups,
                        Alerts, Account (own role, 2FA, API tokens), HostSettings (/settings: updates, sign-in, quotas,
                        integrations, setup), Setup, Console (full-screen /console/<uuid>), Login; the grouped pages

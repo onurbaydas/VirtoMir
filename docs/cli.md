@@ -41,6 +41,10 @@ virtomir stop web-1                             # asks the system to shut down; 
 virtomir export web-1                           # the whole machine as web-1.vm.tar.zst
 virtomir import web-1.vm.tar.zst --name web-2   # here or on another VirtoMir
 virtomir delete web-1 --disks
+virtomir server list                            # operating systems: hosts, their machines, servers over SSH
+virtomir server services web-1 --failed
+virtomir server update web-1 web-2 --security
+virtomir server run web-1 web-2 -- uptime       # as root; exits with the highest exit code
 ```
 
 - One connection covers the whole cluster. When two hosts have a machine of the same name, write
@@ -55,6 +59,8 @@ virtomir delete web-1 --disks
   can go straight to another installation: `virtomir export web-1 - | virtomir --remote other import -`.
   `--pool POOL` writes the file into a storage pool of the host instead. What is in the file:
   [the machine archive](machine-archive.md).
+- `server` needs a token of an administrator, and `host` as a name means the host that answers. What it reaches:
+  [operating systems](servers.md).
 - What cannot be undone asks first. Without a terminal it is refused unless you add `--yes`.
 
 `virtomir help` lists every command.
