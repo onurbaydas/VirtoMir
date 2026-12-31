@@ -288,7 +288,7 @@ func DeleteZone(ctx context.Context, h Host, name string) error {
 	}
 	_, err = sh(ctx, h, `for c in /etc/bind/named.conf.local /etc/named.conf /etc/bind/named.conf; do [ -f "$c" ] || continue
 n=$(mktemp); awk -v z="$1" '!on && $1=="zone" { x=$2; gsub(/"/,"",x); if (x==z) { on=1; deep=0; open=0 } }
-on { l=$0; o=gsub(/{/,"{",l); e=gsub(/}/,"}",l); deep+=o-e; if (o) open=1; if (open && deep<=0) on=0; next } { print }' "$c" >"$n"
+on { l=$0; o=gsub(/[{]/,"{",l); e=gsub(/[}]/,"}",l); deep+=o-e; if (o) open=1; if (open && deep<=0) on=0; next } { print }' "$c" >"$n" || { rm -f "$n"; echo "$c could not be read: nothing was changed." >&2; exit 1; }
 if cmp -s "$c" "$n"; then rm -f "$n"; continue; fi
 b=$(mktemp); cat "$c" >"$b"; cat "$n" >"$c"; rm -f "$n"
 why=$(named-checkconf 2>&1) || { cat "$b" >"$c"; rm -f "$b"; echo "$why" >&2; exit 1; }

@@ -149,10 +149,10 @@ func (s Share) check() error {
 // check decides, and a file it does not take is put back.
 const putShare = `text=$(mktemp); cat >"$text"; new=$(mktemp)
 if [ "$1" = samba ]; then f=$(readlink -f /etc/samba/smb.conf); [ -f "$f" ] || { echo "Samba is not installed on this server." >&2; exit 1; }
-awk -v n="$2" 'BEGIN{n=tolower(n)} /^[ \t]*\[/{s=$0; gsub(/^[ \t]*\[|\][ \t]*$/,"",s); skip=(tolower(s)==n)} !skip{print}' "$f" >"$new"; cat "$text" >>"$new"
+awk -v n="$2" 'BEGIN{n=tolower(n)} /^[ \t]*\[/{s=$0; gsub(/^[ \t]*\[|\][ \t]*$/,"",s); skip=(tolower(s)==n)} !skip{print}' "$f" >"$new" || exit 1; cat "$text" >>"$new"
 testparm -s "$new" >/dev/null 2>"$text" || { echo "Not saved. Samba says:" >&2; tail -4 "$text" >&2; rm -f "$new" "$text"; exit 1; }
 else command -v exportfs >/dev/null || { echo "The NFS server is not installed on this server." >&2; exit 1; }; f=/etc/exports; touch $f
-awk -v p="$2" '{l=$0; sub(/^[ \t]+/,"",l); k=l; if (k~/^"/){k=substr(k,2); sub(/".*/,"",k)} else sub(/[ \t].*/,"",k); gsub(/\\040/," ",k)} k!=p{print}' $f >"$new"; cat "$text" >>"$new"; fi
+awk -v p="$2" '{l=$0; sub(/^[ \t]+/,"",l); k=l; if (k~/^"/){k=substr(k,2); sub(/".*/,"",k)} else sub(/[ \t].*/,"",k); gsub(/\\040/," ",k)} k!=p{print}' $f >"$new" || exit 1; cat "$text" >>"$new"; fi
 v=` + versionsDir + `$f; umask 077; mkdir -p "$v"; old="$v/$(date +%Y%m%dT%H%M%S)"; cp -p "$f" "$old"; umask 022; cat "$new" >"$f"; rm -f "$new" "$text"
 if [ "$1" = nfs ]; then why=$(exportfs -ra 2>&1) || { cat "$old" >"$f"; exportfs -ra 2>/dev/null; echo "Not saved. NFS says:" >&2; echo "$why" >&2; exit 1; }; systemctl enable --now nfs-server >/dev/null 2>&1; exit 0; fi
 for u in smbd smb; do [ "$(systemctl show --value -p LoadState $u 2>/dev/null)" = loaded ] && { systemctl enable $u >/dev/null 2>&1; systemctl is-active -q $u && systemctl reload $u || systemctl start $u; }; done; true

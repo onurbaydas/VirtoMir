@@ -234,7 +234,7 @@ func SetSysctl(ctx context.Context, h Host, key, value string) error {
 	_, err := sh(ctx, h, `set -e
 [ -z "$3" ] || sysctl -q -w "$2=$3"
 t=$(mktemp)
-awk -F= -v k="$2" '{n=$1; gsub(/[ \t]/,"",n)} n!=k' "$1" 2>/dev/null >"$t" || true
+[ ! -e "$1" ] || awk -F= -v k="$2" '{n=$1; gsub(/[ \t]/,"",n)} n!=k' "$1" >"$t"
 [ -z "$3" ] || printf '%s=%s\n' "$2" "$3" >>"$t"
 mkdir -p /etc/sysctl.d; cat "$t" >"$1"; chmod 644 "$1"; rm -f "$t"`, sysctlFile, key, value)
 	return err

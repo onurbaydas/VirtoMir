@@ -290,7 +290,7 @@ if [ "$3" = true ]; then
   [ -e "$f" ] || { : >"$f"; chmod 600 "$f"; chown "$1:" "$f"; }
   grep -qxF -- "$2" "$f" || { [ -z "$(tail -c1 "$f")" ] || echo >>"$f"; printf '%s\n' "$2" >>"$f"; }
   command -v restorecon >/dev/null 2>&1 && restorecon -R "$d/.ssh" >/dev/null 2>&1; true
-elif [ -f "$f" ]; then t=$(mktemp); grep -vxF -- "$2" "$f" >"$t"; cat "$t" >"$f"; rm -f "$t"; fi`, user, key, strconv.FormatBool(add))
+elif [ -f "$f" ]; then t=$(mktemp); grep -vxF -- "$2" "$f" >"$t"; [ $? -le 1 ] || { rm -f "$t"; exit 1; }; cat "$t" >"$f"; rm -f "$t"; fi`, user, key, strconv.FormatBool(add))
 	return err
 }
 

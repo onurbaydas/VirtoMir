@@ -322,6 +322,9 @@ func TestLiveMachineServices(t *testing.T) {
 	}
 
 	_ = DeleteZone(ctx, h, "live.example")
+	const bindConf = `cat "$(ls /etc/bind/named.conf.local /etc/named.conf /etc/bind/named.conf 2>/dev/null | head -1)" | grep -v '^$'`
+	was, err := sh(ctx, h, bindConf)
+	c.ok("configuration of BIND", err)
 	c.ok("zone", CreateZone(ctx, h, NewZone{Name: "live.example", Server: "ns1.live.example", Address: "192.0.2.10", Email: "admin@live.example"}))
 	zs, err := DNSZones(ctx, h)
 	c.ok("zones", err)
@@ -343,6 +346,9 @@ P`); err != nil || strings.TrimSpace(string(out)) != "192.0.2.11" {
 		}
 	}
 	c.ok("zone gone", DeleteZone(ctx, h, "live.example"))
+	if now, _ := sh(ctx, h, bindConf); string(now) != string(was) || len(was) == 0 {
+		t.Errorf("the configuration of BIND was\n%s\nand is\n%s", was, now)
+	}
 	if zs, _ = DNSZones(ctx, h); slices.ContainsFunc(zs, func(z Zone) bool { return z.Name == "live.example" }) {
 		t.Errorf("zones: %+v", zs)
 	}
