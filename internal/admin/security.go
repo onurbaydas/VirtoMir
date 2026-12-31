@@ -43,7 +43,7 @@ getent passwd | while IFS=: read -r u _ _ _ _ d _; do [ -s "$d/.ssh/authorized_k
 	for _, l := range lines(sec["t"]) {
 		k, v, _ := strings.Cut(l, " ")
 		n, _ := strconv.Atoi(v)
-		switch k {
+		switch strings.ToLower(k) { // OpenSSH 10 writes them as in the manual: PermitRootLogin
 		case "port":
 			if s.Port == 0 {
 				s.Port = n
@@ -129,11 +129,14 @@ func SetSSH(ctx context.Context, h Host, s SSHSettings) error {
 for u in $(cat ` + trialDir + `/state); do systemctl restart "$u"; done`
 	t := trial{what: "SSH settings", paths: []string{"/etc/ssh/sshd_config", "/etc/ssh/sshd_config.d"}, restore: again,
 		before: `for u in ssh.socket sshd.socket ssh.service sshd.service; do ! systemctl is-active -q $u || echo $u; done`}
+	// openSUSE keeps the main file in /usr/etc until somebody makes one in /etc.
 	// Port is the one setting that adds up instead of the first one counting; AllowUsers too.
 	return t.run(ctx, h, []byte(b.String()), `set -e
 mkdir -p /etc/ssh/sshd_config.d /run/sshd; cat >`+sshdFile+`; chmod 600 `+sshdFile+`
-grep -Eiq '^ *Include +(/etc/ssh/)?sshd_config\.d/' /etc/ssh/sshd_config || sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' /etc/ssh/sshd_config
-for f in /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf; do [ "$f" = `+sshdFile+` ] || sed -i -E 's/^[ \t]*(Port|AllowUsers|AllowGroups)[ \t]/#&/I' "$f"; done
+i='^ *Include +(/etc/ssh/)?sshd_config\.d/'; m=/etc/ssh/sshd_config
+[ -f $m ] || grep -Eiq "$i" /usr/etc/ssh/sshd_config || cp /usr/etc/ssh/sshd_config $m
+[ ! -f $m ] || grep -Eiq "$i" $m || sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' $m
+for f in $m /etc/ssh/sshd_config.d/*.conf; do [ ! -f "$f" ] || [ "$f" = `+sshdFile+` ] || sed -i -E 's/^[ \t]*(Port|AllowUsers|AllowGroups)[ \t]/#&/I' "$f"; done
 if [ "$1" != "$2" ] && [ "$(getenforce 2>/dev/null)" = Enforcing ]; then command -v semanage >/dev/null || { echo "SELinux allows SSH only on its own port, and semanage (policycoreutils-python-utils) is missing to change that."; exit 1; }; semanage port -a -t ssh_port_t -p tcp "$1" 2>/dev/null || semanage port -m -t ssh_port_t -p tcp "$1"; fi
 "$(command -v sshd)" -t
 `+again, strconv.Itoa(s.Port), strconv.Itoa(now.Port))
@@ -208,7 +211,7 @@ func Certificates(ctx context.Context, h Host) ([]Certificate, error) {
 	out, err := sh(ctx, h, `command -v openssl >/dev/null 2>&1 || { echo "openssl is not installed on this server." >&2; exit 1; }
 u=$(mktemp); grep -rhosE '^[ \t]*(ssl_certificate|SSLCertificateFile|ssl_cert|smtpd_tls_cert_file|smtpd_tls_chain_files|ssl_cert_file|tls_server_cert_file)[ \t=<]+[^ ;]+' /etc/nginx /etc/apache2 /etc/httpd /etc/dovecot /etc/postfix/main.cf /etc/postgresql /etc/vsftpd.conf /etc/haproxy --with-filename 2>/dev/null | sed -E 's/^([^:]+):.*[ \t=<"]+([^ "]+)"?$/\2 \1/' | sort -u >"$u"
 { ls /etc/letsencrypt/live/*/fullchain.pem /etc/ssl/virtomir/*.crt 2>/dev/null; awk '{print $1}' "$u"; } | sort -u | head -200 | while IFS= read -r c; do [ -f "$c" ] || continue
-echo "@@$c"; openssl x509 -in "$c" -noout -subject -issuer -enddate -nameopt RFC2253 2>/dev/null; openssl x509 -in "$c" -noout -ext subjectAltName 2>/dev/null | sed -n 's/.*DNS:/DNS:/p;s/.*IP Address:/IP Address:/p'
+echo "@@$c"; openssl x509 -in "$c" -noout -subject -issuer -enddate -nameopt RFC2253 2>/dev/null; openssl x509 -in "$c" -noout -ext subjectAltName 2>/dev/null | grep -E 'DNS:|IP Address:'
 awk -v c="$c" '$1==c{print "used=" $2}' "$u"; done; rm -f "$u"; echo @@now; date +%s`)
 	if err != nil {
 		return nil, err
@@ -302,14 +305,16 @@ func GetCertificate(ctx context.Context, h Host, n NewCertificate) error {
 		for _, d := range n.Domains {
 			san = append(san, "DNS:"+d)
 		}
-		_, err := sh(ctx, h, `set -e; umask 077; mkdir -p /etc/ssl/virtomir; chmod 755 /etc/ssl/virtomir; f=/etc/ssl/virtomir/$1
+		_, err := sh(ctx, h, `command -v openssl >/dev/null 2>&1 || { echo "openssl is not installed on this server: install that package first." >&2; exit 1; }
+set -e; umask 077; mkdir -p /etc/ssl/virtomir; chmod 755 /etc/ssl/virtomir; f=/etc/ssl/virtomir/$1
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 825 -subj "/CN=$1" -addext "subjectAltName=$2" -keyout "$f.key" -out "$f.crt" 2>/dev/null; chmod 644 "$f.crt"`, strings.TrimPrefix(n.Domains[0], "*."), strings.Join(san, ","))
 		return err
 	}
 	args := []string{n.How, n.Email, n.Webroot, map[bool]string{true: "--staging"}[n.Staging]}
 	_, err := sh(ctx, h, `command -v certbot >/dev/null 2>&1 || { echo "Certbot is not installed on this server: install it under Software first." >&2; exit 1; }
 how=$1; mail=$2; root=$3; st=$4; shift 4; first=$1; ds=; for d; do ds="$ds -d $d"; done
-reload=; for u in nginx apache2 httpd haproxy postfix dovecot; do systemctl is-active -q $u && reload="$reload systemctl reload $u;"; done
+c='systemctl reload'; r=; [ -d /run/systemd/system ] || { c=rc-service; r=' reload'; }
+reload=; for u in nginx apache2 httpd haproxy postfix dovecot; do systemctl is-active -q $u && reload="$reload $c $u$r;"; done
 case $how in webroot) w="--webroot -w $root" ;; standalone) w=--standalone ;; *) certbot plugins 2>/dev/null | grep -q "^\* $how" || { echo "Certbot lacks its $how plugin (python3-certbot-$how)." >&2; exit 1; }; w="--$how" ;; esac
 certbot certonly -n --agree-tos -m "$mail" --cert-name "$first" --expand $w $st $ds ${reload:+--deploy-hook "$reload"} >&2 || exit 1
 for t in certbot.timer certbot-renew.timer; do systemctl enable --now $t >/dev/null 2>&1; done; true`, append(args, n.Domains...)...)
@@ -323,7 +328,7 @@ func CertificateAction(ctx context.Context, h Host, name, action string) error {
 	}
 	switch action {
 	case "renew":
-		_, err := sh(ctx, h, `certbot renew -n --cert-name "$1" --force-renewal >&2`, name)
+		_, err := sh(ctx, h, `certbot renew -n --no-random-sleep-on-renew --cert-name "$1" --force-renewal >&2`, name)
 		return err
 	case "delete":
 		_, err := sh(ctx, h, `if used=$(grep -rlsF "/etc/letsencrypt/live/$1/" /etc/nginx /etc/apache2 /etc/httpd /etc/postfix /etc/dovecot /etc/haproxy 2>/dev/null | head -3) && [ -n "$used" ]; then echo "It is still used by $used" >&2; exit 1; fi; certbot delete -n --cert-name "$1" >&2`, name)
@@ -408,7 +413,7 @@ type Finding struct {
 func Scan(ctx context.Context, h Host) ([]Finding, error) {
 	out, err := sh(ctx, h, sshPortScript+pmScript+`f() { printf '%s\t%s\t%s\n' "$1" "$2" "$3"; }
 mkdir -p /run/sshd; if s=$("$(command -v sshd 2>/dev/null)" -T 2>/dev/null); then
-g() { printf '%s\n' "$s" | awk -v k="$1" '$1==k{print $2;exit}'; }
+g() { printf '%s\n' "$s" | awk -v k="$1" 'tolower($1)==k{print $2;exit}'; }
 [ "$(g permitrootlogin)" = yes ] && [ "$(g passwordauthentication)" = yes ] && f ssh-root bad || f ssh-root ok
 [ "$(g passwordauthentication)" = yes ] && f ssh-password warn || f ssh-password ok
 [ "$(g permitemptypasswords)" = yes ] && f ssh-empty bad || f ssh-empty ok; fi

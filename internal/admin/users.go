@@ -347,7 +347,7 @@ func SaveCron(ctx context.Context, h Host, user, text string) error {
 	}
 	_, err := run(ctx, h, []byte(text), `id -u "$1" >/dev/null 2>&1 || { echo "This server has no user $1." >&2; exit 44; }
 command -v crontab >/dev/null 2>&1 || { echo "cron is not installed: make a systemd timer, or install cron." >&2; exit 1; }
-t=$(mktemp); cat >"$t"; if [ -s "$t" ]; then crontab -u "$1" "$t"; else crontab -r -u "$1" 2>/dev/null; true; fi; r=$?; rm -f "$t"; exit $r`, user)
+t=$(mktemp); cat >"$t"; chown "$1" "$t"; if [ -s "$t" ]; then crontab -u "$1" "$t"; else crontab -r -u "$1" 2>/dev/null; true; fi; r=$?; rm -f "$t"; exit $r`, user)
 	return err
 }
 

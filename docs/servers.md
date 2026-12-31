@@ -21,7 +21,7 @@ Two things need SSH even for a machine of this host:
   programs at all. VirtoMir says so and offers the sign-in.
 - **A terminal**: the guest agent runs commands, but has no terminal.
 
-**Windows** machines answer through the guest agent with services, processes, the event log, updates and a shell; tried on Windows 11.
+**Windows** machines answer through the guest agent with services, processes, the event log, updates and a shell.
 
 ## What is there
 
@@ -58,7 +58,31 @@ machine or on the whole cluster do not reach inside.
 
 `-server-admin=false` turns all of it off for a host. `-guest-exec=false` turns off only the way through the guest agent.
 
+## Differences between systems
+
+- **Alpine and others with OpenRC** in place of systemd: services, logs (from syslog) and changes on trial work the same. Timers and
+  units of your own need systemd. Disk tools Alpine leaves out (`lsblk`, `wipefs`, `sfdisk`) are installed with the first change.
+- **RHEL, AlmaLinux, Rocky**: software that is not in their own repositories comes from EPEL, which VirtoMir adds when you install it.
+  They have no package of Docker; Podman takes its place, also for Compose projects.
+  Their Samba is built without the domain controller, so Samba AD is not offered.
+- **MongoDB** comes from MongoDB's own repository, which is added when you install it, and only where MongoDB makes packages: Debian,
+  Ubuntu LTS, the RHEL family and SLES 15. Elsewhere it is not offered.
+- **Samba AD** is not offered on Arch. A domain brings its own DNS server, so none may run on that server before.
+- **OpenLDAP**: where the example configuration has the well-known password `secret`, VirtoMir takes it out before the first start.
+
 ## Tested on
 
-Debian 13 and Fedora 44 (SELinux enforcing), each over SSH, as the host itself, and Debian also through its guest agent. Not tested on real
-servers: openSUSE, Arch, Alpine, RHEL itself, Windows Server, MongoDB, Samba AD, OpenLDAP and certificates from Let's Encrypt.
+Each of these was tried on a real system, in a virtual machine:
+
+| | Basics, services, network cut-off | Disks | Security, databases | Containers | MongoDB | Samba AD, OpenLDAP | Certificates (ACME) |
+|---|---|---|---|---|---|---|---|
+| Debian 13 | yes | yes | yes | yes | yes | yes | yes |
+| Fedora 44 | yes | yes | yes | yes | – | no | no |
+| AlmaLinux 10 | yes | yes | yes | Podman | yes | OpenLDAP | yes |
+| openSUSE Leap 16.1 | yes | yes | yes | yes | – | yes | yes |
+| Arch | yes | yes | yes | yes | – | OpenLDAP | yes |
+| Alpine 3.24 | yes | yes | yes | yes | – | yes | yes |
+
+"–": not offered there; "no": not tried. Windows 11 and Windows Server 2025 (Core) were tried through the guest agent. The certificates
+came from a test server that speaks the protocol of Let's Encrypt, not from Let's Encrypt itself. RHEL itself, Ubuntu and SLES were not
+tried.

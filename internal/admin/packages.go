@@ -46,7 +46,7 @@ func checkPackages(names []string) error {
 }
 
 const noPM = `p=$(pm); [ -n "$p" ] || { echo "VirtoMir does not know this distribution's packages." >&2; exit 1; }
-export DEBIAN_FRONTEND=noninteractive
+export DEBIAN_FRONTEND=noninteractive ZYPP_LOCK_TIMEOUT=120
 `
 
 // Installed lists the packages that are installed, or finds others by name and description.
@@ -143,7 +143,8 @@ echo @@list; case $p in
 apt-get) apt-get -s -o Debug::NoLocking=true dist-upgrade | sed -n 's/^Inst //p' ;;
 dnf|yum) $p -q check-update 2>/dev/null || [ $? = 100 ] ;;
 zypper) zypper --non-interactive --no-refresh list-updates ;;
-pacman) if command -v checkupdates >/dev/null 2>&1; then checkupdates 2>/dev/null; else pacman -Qu; fi ;;
+pacman) if command -v checkupdates >/dev/null 2>&1; then checkupdates 2>/dev/null; else # checkupdates is not installed; the server's own lists stay as they are, or single packages could no longer be installed
+  t=$(mktemp -d); chmod 755 "$t"; ln -s /var/lib/pacman/local "$t/local"; pacman -Sy --dbpath "$t" --logfile /dev/null >/dev/null 2>&1; pacman -Qu --dbpath "$t" 2>/dev/null; rm -rf "$t"; fi ;;
 apk) apk version -l '<' ;;
 esac
 echo @@security; case $p in dnf|yum) $p -q updateinfo list --security 2>/dev/null || $p -q updateinfo list security 2>/dev/null ;; zypper) zypper --non-interactive --no-refresh list-patches --category security 2>/dev/null ;; esac
@@ -202,7 +203,12 @@ func parseUpdates(out []byte) Updates {
 			if len(f) < 3 || f[1] != "<" {
 				continue
 			}
-			p.Name, p.New = f[0], f[2]
+			// name-1.2-r3: the version is what follows the last dash but one.
+			if i := strings.LastIndex(f[0], "-"); i > 0 {
+				if j := strings.LastIndex(f[0][:i], "-"); j > 0 {
+					p.Name, p.Version, p.New = f[0][:j], f[0][j+1:], f[2]
+				}
+			}
 		}
 		if p.Name != "" {
 			u.Packages = append(u.Packages, p)
@@ -264,7 +270,7 @@ zypper:remove|zypper:purge) set -- zypper --non-interactive remove -- "$@" ;;
 zypper:upgrade) if [ $# = 0 ]; then set -- zypper --non-interactive update; else set -- zypper --non-interactive update -- "$@"; fi ;;
 zypper:security) set -- zypper --non-interactive patch --category security ;;
 zypper:clean) set -- zypper clean ;;
-pacman:install) set -- pacman -S --noconfirm --needed -- "$@" ;;
+pacman:install) set -- /bin/sh -c 'pacman -S --noconfirm --needed -- "$@" || { echo "Arch keeps only the newest version of a package: if one was not found, install the waiting updates first."; exit 1; }' sh "$@" ;;
 pacman:remove) set -- pacman -R --noconfirm -- "$@" ;;
 pacman:purge) set -- pacman -Rns --noconfirm -- "$@" ;;
 pacman:upgrade) [ $# = 0 ] || { echo "Arch updates everything at once: updating single packages breaks it." >&2; exit 1; }; set -- pacman -Syu --noconfirm ;;
@@ -282,7 +288,7 @@ if [ -d /run/systemd/system ] && command -v systemd-run >/dev/null 2>&1; then
   # Its end is written down, not waited for with --wait: a package that reloads systemd makes
   # systemd-run miss it, and wait for ever.
   u=virtomir-job-${d##*.}.service
-  systemd-run --quiet --collect --unit="$u" --setenv=DEBIAN_FRONTEND=noninteractive --setenv=LC_ALL=C --setenv=HOME=/root "--property=ExecStopPost=/bin/sh -c 'printenv EXIT_STATUS >$d/r'" -- /bin/sh -c 'exec </dev/null >"$$0" 2>&1; exec "$$@"' "$d/o" "$@" 3>&- 2>&1; r=$?
+  systemd-run --quiet --collect --unit="$u" --setenv=DEBIAN_FRONTEND=noninteractive --setenv=ZYPP_LOCK_TIMEOUT=120 --setenv=LC_ALL=C --setenv=HOME=/root "--property=ExecStopPost=/bin/sh -c 'printenv EXIT_STATUS >$d/r'" -- /bin/sh -c 'exec </dev/null >"$$0" 2>&1; exec "$$@"' "$d/o" "$@" 3>&- 2>&1; r=$?
   if [ $r = 0 ]; then
     n=0
     while [ ! -s "$d/r" ] && [ $n -lt 5 ]; do

@@ -83,7 +83,7 @@ internal/offsite/    ← off-site copies, one file per tool (restic, borg, kopia
 internal/admin/      ← operating systems of this host, its machines and servers over SSH (ADR-0087), nothing installed there: hosts.go has the ways in
                        (Local, Guest, Remote, Windows), local_linux.go runs a unit of its own on this host, one file per subject (services, packages,
                        storage, network, firewall, security, software, database, shares, netservices, compose …) with one sh script per question;
-                       trial.go: risky changes undo themselves on the server; watch.go feeds the alerts. API: internal/api/servers.go and the table in
+                       openrc.go: a systemctl for servers with OpenRC, put before every script; trial.go: risky changes undo themselves on the server; watch.go feeds the alerts. API: internal/api/servers.go and the table in
                        servercalls.go. TestLiveMachine* run on real machines (VIRTOMIR_LIVE_SSH=user:password@addr:port, disposable ones only)
 internal/nbd/        ← NBD client and server behind the backup API (docs/backup-api.md; internal/virt/backupsession.go, readmachine.go)
 internal/oci/        ← containers from registry images without Docker: pull, check, unpack; internal/ctinit/ is PID 1 in them (static, no cgo);

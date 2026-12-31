@@ -51,25 +51,29 @@ func TestLiveWindows(t *testing.T) {
 	us, err := Units(ctx, h, "service")
 	c.ok("services", err)
 	took("services", at)
-	i := slices.IndexFunc(us, func(u Unit) bool { return u.Name == "Spooler" })
+	spare := "Spooler"
+	if !slices.ContainsFunc(us, func(u Unit) bool { return u.Name == spare }) {
+		spare = "W32Time" // Windows Server without a desktop prints nothing
+	}
+	i := slices.IndexFunc(us, func(u Unit) bool { return u.Name == spare })
 	if len(us) < 50 || i < 0 {
-		t.Fatalf("%d services, Spooler at %d", len(us), i)
+		t.Fatalf("%d services, %s at %d", len(us), spare, i)
 	}
 	state := func() Unit {
-		d, err := UnitOf(ctx, h, "Spooler")
-		c.ok("Spooler", err)
+		d, err := UnitOf(ctx, h, spare)
+		c.ok(spare, err)
 		return d.Unit
 	}
-	d, err := UnitOf(ctx, h, "spooler")
+	d, err := UnitOf(ctx, h, strings.ToLower(spare))
 	c.ok("one service", err)
 	t.Logf("%+v", d)
-	c.ok("disable", UnitAction(ctx, h, "Spooler", "stop"))
-	c.ok("disable", UnitAction(ctx, h, "Spooler", "mask"))
-	c.no("start what is disabled", UnitAction(ctx, h, "Spooler", "start"), "disabled")
-	c.ok("enable", UnitAction(ctx, h, "Spooler", "enable"))
+	c.ok("disable", UnitAction(ctx, h, spare, "stop"))
+	c.ok("disable", UnitAction(ctx, h, spare, "mask"))
+	c.no("start what is disabled", UnitAction(ctx, h, spare, "start"), "disabled")
+	c.ok("enable", UnitAction(ctx, h, spare, "enable"))
 	for _, x := range []struct{ do, active, startup string }{{"stop", "inactive", "enabled"}, {"start", "active", "enabled"}, {"restart", "active", "enabled"},
 		{"disable", "active", "disabled"}, {"mask", "active", "masked"}, {"unmask", "active", "disabled"}, {"enable", "active", "enabled"}} {
-		c.ok(x.do, UnitAction(ctx, h, "Spooler", x.do))
+		c.ok(x.do, UnitAction(ctx, h, spare, x.do))
 		if u := state(); u.Active != x.active || u.Startup != x.startup {
 			t.Errorf("after %s: %s, %s", x.do, u.Active, u.Startup)
 		}

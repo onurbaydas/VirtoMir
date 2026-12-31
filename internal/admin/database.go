@@ -55,9 +55,12 @@ var (
 // dbScript has a function per engine that runs the statements on its input as the
 // administrator the system itself lets in, without a password.
 const dbScript = `my() { c=$(command -v mariadb || command -v mysql) || { echo "MariaDB or MySQL is not installed on this server." >&2; exit 44; }; if [ -f /etc/mysql/debian.cnf ] && ! "$c" -e 'select 1' >/dev/null 2>&1; then "$c" --defaults-file=/etc/mysql/debian.cnf "$@"; else "$c" "$@"; fi; }
-pg() { command -v psql >/dev/null || { echo "PostgreSQL is not installed on this server." >&2; exit 44; }; cd /; if command -v runuser >/dev/null; then runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 "$@"; else su postgres -s /bin/sh -c 'psql -X -v ON_ERROR_STOP=1 "$@"' sh "$@"; fi; }
-rd() { c=$(command -v redis-cli || command -v valkey-cli) || { echo "Redis is not installed on this server." >&2; exit 44; }; f=$(ls /etc/redis/redis.conf /etc/valkey/valkey.conf /etc/redis.conf 2>/dev/null | head -1); p=$(sed -n 's/^requirepass *//p' "$f" 2>/dev/null | tr -d '"'); REDISCLI_AUTH=$p "$c" "$@"; }
+pg() { command -v psql >/dev/null || { echo "PostgreSQL is not installed on this server." >&2; exit 44; }; cd /; if command -v runuser >/dev/null; then runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 "$@"; else su -s /bin/sh postgres -c 'psql -X -v ON_ERROR_STOP=1 "$@"' -- sh "$@"; fi; }
+rd() { c=$(command -v redis-cli || command -v valkey-cli) || { echo "Redis is not installed on this server." >&2; exit 44; }; f=$(ls /etc/redis/redis.conf /etc/redis/default.conf /etc/valkey/valkey.conf /etc/redis.conf 2>/dev/null | head -1); p=$(sed -n 's/^requirepass *//p' "$f" 2>/dev/null | tr -d '"'); REDISCLI_AUTH=$p "$c" "$@"; }
 mg() { command -v mongosh >/dev/null || { echo "MongoDB's shell (mongosh) is not installed on this server." >&2; exit 44; }; mongosh --quiet "$@"; }
+# What changes something comes as a file: its passwords are not to be seen among the arguments.
+mgf() { f=$(mktemp) && cat >"$f" && mv "$f" "$f.js" && mg --file "$f.js" >&2; r=$?; rm -f "$f.js"; return $r; }
+aspg() { cd /; if command -v runuser >/dev/null; then runuser -u postgres -- "$@"; else su -s /bin/sh postgres -c '"$@"' -- sh "$@"; fi; }
 `
 
 func checkEngine(e string) error {
@@ -221,7 +224,7 @@ func ChangeDatabase(ctx context.Context, h Host, engine string, c DatabaseChange
 			sql = "DROP ROLE " + u + ";"
 		}
 	case "mongodb":
-		run1 = `mg`
+		run1 = `mgf`
 		p, _ := json.Marshal(c.Password)
 		db := c.Database
 		if db == "" {
@@ -282,7 +285,7 @@ func Query(ctx context.Context, h Host, engine, database, text string) (Rows, er
 		"mysql":      `my -B ${1:+-D "$1"}`,
 		"postgresql": `pg --csv -P null='\N' -d "${1:-postgres}"`,
 		"redis":      `rd ${1:+-n "$1"}`,
-		"mongodb":    `mg "${1:-test}"`,
+		"mongodb":    `mg "${1:-test}" --eval "$(cat)"`,
 	}[engine]
 	out, err := run(ctx, h, []byte(text+"\n"), dbScript+`o=$(mktemp); e=$(mktemp); `+script+` >"$o" 2>"$e"; c=$?; head -c 1500000 "$o"; cat "$e" >&2; rm -f "$o" "$e"; exit $c`, database)
 	if err != nil {
@@ -344,7 +347,7 @@ func Dump(ctx context.Context, h Host, engine, database string, w io.Writer) err
 	return pipe(ctx, h, dbScript+`f=$(mktemp) || exit 1; trap 'rm -f "$f"' EXIT
 `+map[string]string{
 		"mysql":      `c=$(command -v mariadb-dump || command -v mysqldump) || exit 44; "$c" --single-transaction --routines --triggers --events "$1" >"$f"`,
-		"postgresql": `cd /; runuser -u postgres -- pg_dump "$1" >"$f"`,
+		"postgresql": `aspg pg_dump "$1" >"$f"`,
 		"mongodb":    `mongodump --quiet --archive --db "$1" >"$f"`,
 	}[engine]+` || exit 1
 gzip -c "$f"`, w, database)

@@ -58,9 +58,9 @@ echo @@uptime; cut -d' ' -f1 /proc/uptime; date +%s
 echo @@load; cat /proc/loadavg
 echo @@mem; grep -E '^(MemTotal|MemAvailable|SwapTotal|SwapFree):' /proc/meminfo
 echo @@cpu; grep -c ^processor /proc/cpuinfo; grep -m1 -E '^(model name|Model)' /proc/cpuinfo | cut -d: -f2-
-echo @@time; timedatectl show 2>/dev/null || { echo "Timezone=$(date +%Z)"; }
+echo @@time; timedatectl show 2>/dev/null || { echo "Timezone=$(readlink /etc/localtime | sed -n 's|.*/zoneinfo/||p' | grep . || date +%Z)"; pidof chronyd ntpd >/dev/null && echo NTP=yes; chronyc tracking 2>/dev/null | grep -q 'Leap status.*Normal' && echo NTPSynchronized=yes; }
 echo @@locale; cat /etc/locale.conf /etc/default/locale 2>/dev/null | sed -n 's/^LANG=//p' | tr -d '"' | head -1
-echo @@df; df -PkT -x tmpfs -x devtmpfs -x overlay -x squashfs -x efivarfs 2>/dev/null | tail -n +2
+echo @@df; df -PkT 2>/dev/null | awk 'NR>1 && $2 !~ /^(tmpfs|devtmpfs|overlay|squashfs|efivarfs)$/'
 echo @@addr; ip -o addr show scope global 2>/dev/null | awk '{print $4}'
 echo @@systemd; [ -d /run/systemd/system ] && echo yes
 echo @@failed; systemctl list-units --failed --plain --no-legend --full 2>/dev/null | awk '{print $1}'

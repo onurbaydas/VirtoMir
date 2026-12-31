@@ -85,7 +85,7 @@ func TestNetworkParsing(t *testing.T) {
 	n := parseNetwork([]byte(`@@manager
 networkd
 @@addr
-[{"ifname":"lo","flags":["LOOPBACK","UP"],"mtu":65536,"operstate":"UNKNOWN","addr_info":[{"family":"inet","local":"127.0.0.1","prefixlen":8,"scope":"host"}]},{"ifname":"ens2","flags":["UP"],"mtu":1500,"operstate":"UP","address":"52:54:00:00:00:01","addr_info":[{"family":"inet","local":"192.0.2.10","prefixlen":24,"scope":"global"}]}]
+[{"ifname":"lo","flags":["LOOPBACK","UP"],"mtu":65536,"operstate":"UNKNOWN","addr_info":[{"family":"inet","local":"127.0.0.1","prefixlen":8,"scope":"host"}]},{"ifname":"ens2","flags":["UP"],"mtu":1500,"operstate":"UP","address":"52:54:00:00:00:01","addr_info":[{"family":"inet","local":"192.0.2.10","prefixlen":24,"scope":"global"},{"family":"inet6","local":"2001:db8::7","prefixlen":64,"scope":"global","dynamic":true}]}]
 @@route
 [{"dst":"default","gateway":"192.0.2.1","dev":"ens2","protocol":"static"}]
 @@route6
@@ -101,8 +101,10 @@ tcp LISTEN 0 128 127.0.0.53%lo:53 0.0.0.0:*
 tcp LISTEN 0 128 *:80 *:* users:(("nginx",pid=9,fd=3))
 `))
 	i := slices.IndexFunc(n.Nics, func(x Nic) bool { return x.Name == "ens2" })
-	if i < 0 || n.Nics[i].Gateway != "192.0.2.1" || !slices.Equal(n.Nics[i].Addresses, []string{"192.0.2.10/24"}) {
+	if i < 0 || n.Nics[i].Gateway != "192.0.2.1" || !slices.Equal(n.Nics[i].Addresses, []string{"192.0.2.10/24", "2001:db8::7/64"}) {
 		t.Errorf("cards: %+v", n.Nics)
+	} else if n.Nics[i].Dynamic {
+		t.Error("an address the router announces is not DHCP")
 	}
 	got := map[string]bool{}
 	for _, l := range n.Listening {

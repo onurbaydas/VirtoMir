@@ -89,6 +89,7 @@ func parseNetwork(out []byte) Network {
 			Kind string `json:"info_kind"`
 		} `json:"linkinfo"`
 		Addr []struct {
+			Family  string `json:"family"`
 			Local   string `json:"local"`
 			Prefix  int    `json:"prefixlen"`
 			Scope   string `json:"scope"`
@@ -106,7 +107,7 @@ func parseNetwork(out []byte) Network {
 				continue
 			}
 			x.Addresses = append(x.Addresses, i.Local+"/"+strconv.Itoa(i.Prefix))
-			x.Dynamic = x.Dynamic || i.Dynamic
+			x.Dynamic = x.Dynamic || i.Dynamic && (i.Family == "inet" || i.Prefix == 128) // IPv6 addresses from the router's prefix are not DHCP's
 		}
 		n.Nics = append(n.Nics, x)
 	}

@@ -46,7 +46,8 @@ func Units(ctx context.Context, h Host, kind string) ([]Unit, error) {
 	if !slices.Contains(UnitTypes, kind) {
 		return nil, invalidf("%q is not a type of unit", kind)
 	}
-	out, err := sh(ctx, h, needSystemd+`echo @@units; systemctl list-units --all --plain --no-legend --full --no-pager --type="$1"
+	out, err := sh(ctx, h, needInit+`[ -d /run/systemd/system ] || [ "$1" = service ] || exit 0 # OpenRC knows nothing else
+echo @@units; systemctl list-units --all --plain --no-legend --full --no-pager --type="$1"
 echo @@files; systemctl list-unit-files --no-legend --full --no-pager --type="$1"`, kind)
 	if err != nil {
 		return nil, err
@@ -117,7 +118,7 @@ func UnitOf(ctx context.Context, h Host, name string) (UnitDetail, error) {
 	if err := checkUnit(name); err != nil {
 		return UnitDetail{}, err
 	}
-	out, err := sh(ctx, h, needSystemd+`echo @@show; systemctl show --no-pager -- "$1"
+	out, err := sh(ctx, h, needInit+`echo @@show; systemctl show --no-pager -- "$1"
 echo @@stamps; for k in ActiveEnterTimestamp NextElapseUSecRealtime LastTriggerUSec; do v=$(systemctl show --value -p $k -- "$1"); case $v in ''|n/a|0) ;; *) echo "$k=$(date -d "$v" +%s 2>/dev/null)" ;; esac; done
 echo @@text; p=$(systemctl show --value -p FragmentPath -- "$1"); [ -z "$p" ] || head -c 200000 "$p"
 echo; echo @@override; cat "/etc/systemd/system/$1.d/virtomir.conf" 2>/dev/null; true`, name)
@@ -188,7 +189,7 @@ func UnitAction(ctx context.Context, h Host, name, action string) error {
 		return refusedf("VirtoMir reaches this server through %s: without it nothing could start it again from here", name)
 	}
 	// An alias (sshd for ssh) is the same unit.
-	_, err := sh(ctx, h, needSystemd+`id=$(systemctl show --value -p Id -- "$1")
+	_, err := sh(ctx, h, needInit+`id=$(systemctl show --value -p Id -- "$1")
 case $2 in stop|disable|mask|kill) case " $3 " in *" $id "*) echo "VirtoMir reaches this server through $id: without it nothing could start it again from here." >&2; exit 1 ;; esac ;; esac
 if ! systemctl --no-pager "$2" -- "$1"; then systemctl status --no-pager -n 5 -- "$1" >&2; exit 1; fi`, name, action, strings.Join(h.Carrier(), " "))
 	return err
@@ -260,7 +261,11 @@ func Processes(ctx context.Context, h Host) ([]Process, error) {
 	}
 	out, err := sh(ctx, h, `ticks() { cat /proc/[0-9]*/stat 2>/dev/null; }
 echo @@hz; getconf CLK_TCK; echo @@a; cut -d' ' -f1 /proc/uptime; ticks; sleep 1; echo @@b; cut -d' ' -f1 /proc/uptime; ticks
-echo @@ps; ps -eo pid=,ppid=,user:32=,stat=,ni=,nlwp=,rss=,etimes=,args= -ww | cut -c1-600`)
+echo @@ps; if p=$(ps -eo pid=,ppid=,user:32=,stat=,ni=,nlwp=,rss=,etimes=,args= -ww 2>/dev/null); then printf '%s\n' "$p" | cut -c1-600; exit; fi
+# BusyBox's ps knows little of that; /proc has it all.
+up=$(cut -d. -f1 /proc/uptime); hz=$(getconf CLK_TCK 2>/dev/null || echo 100); for d in /proc/[0-9]*; do { read -r s <"$d/stat"; } 2>/dev/null || continue
+c=$(tr '\000\n' '  ' <"$d/cmdline" 2>/dev/null); n=${s#*(}; n=${n%)*}; set -- ${s##*) }; i=0; while read -r k v _; do [ "$k" != Uid: ] || { i=$v; break; }; done <"$d/status" 2>/dev/null
+echo "${d#/proc/} $2 $i $1 ${17} ${18} $((${22} * 4)) $((up - ${20} / hz)) ${c:-[$n]}"; done | awk 'NR==FNR{split($0,a,":");u[a[3]]=a[1];next}{if($3 in u)$3=u[$3];print}' /etc/passwd - | cut -c1-600`)
 	if err != nil {
 		return nil, err
 	}

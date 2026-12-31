@@ -187,26 +187,52 @@ func words(argv []string) string {
 
 const sudoMark = "virtomir-input-follows"
 
+// scriptOf splits a script's argv (scriptCmd): sudo writes every argument to the server's log,
+// so a script goes in by the input, before what it reads itself.
+func scriptOf(argv []string) (script string, rest []string, ok bool) {
+	if len(argv) > 3 && argv[0] == "/bin/sh" && argv[1] == "-c" && argv[3] == "virtomir" && !strings.Contains(argv[2], sudoMark) {
+		return argv[2], argv[4:], true
+	}
+	return "", nil, false
+}
+
 // line is argv for the server's shell, as root. sudo reads its password first, then the
 // program the rest.
 func (r *Remote) line(argv []string) string {
 	s := words(argv)
-	switch {
-	case r.User == "root":
+	if r.User == "root" {
 		return s
-	case r.Sudo != "":
+	}
+	how := "sudo -n --"
+	if r.Sudo != "" {
+		how = "sudo -k -S -p '' --"
+	}
+	if _, rest, ok := scriptOf(argv); ok {
+		return strings.TrimSpace(how + " /bin/sh -c 'while IFS= read -r l; do [ \"$l\" = \"$0\" ] && break; done; s=; while IFS= read -r l; do [ \"$l\" = \"$0\" ] && break; s=\"$s$l\n\"; done; exec /bin/sh -c \"$s\" virtomir \"$@\"' " + sudoMark + " " + words(rest))
+	}
+	if r.Sudo != "" {
 		// Whether sudo asks for the password or not, the program must not see it: what comes
 		// before the mark is dropped.
-		return "sudo -k -S -p '' -- /bin/sh -c 'while IFS= read -r l; do [ \"$l\" = \"$0\" ] && break; done; exec \"$@\"' " + sudoMark + " " + s
+		return how + " /bin/sh -c 'while IFS= read -r l; do [ \"$l\" = \"$0\" ] && break; done; exec \"$@\"' " + sudoMark + " " + s
 	}
-	return "sudo -n -- " + s
+	return how + " " + s
 }
 
-func (r *Remote) stdin(in []byte) []byte {
-	if r.User != "root" && r.Sudo != "" {
-		return append([]byte(r.Sudo+"\n"+sudoMark+"\n"), in...)
+func (r *Remote) stdin(argv []string, in []byte) []byte {
+	if r.User == "root" {
+		return in
 	}
-	return in
+	b := ""
+	if r.Sudo != "" {
+		b = r.Sudo + "\n" + sudoMark + "\n"
+	}
+	if script, _, ok := scriptOf(argv); ok {
+		if r.Sudo == "" {
+			b = sudoMark + "\n"
+		}
+		b += script + "\n" + sudoMark + "\n"
+	}
+	return append([]byte(b), in...)
 }
 
 func (r *Remote) Do(ctx context.Context, c Cmd) (Result, error) {
@@ -221,7 +247,7 @@ func (r *Remote) Stream(ctx context.Context, c Cmd, out, errb io.Writer) (int, e
 		return 0, err
 	}
 	defer s.Close()
-	s.Stdin, s.Stdout, s.Stderr = bytes.NewReader(r.stdin(c.In)), out, errb
+	s.Stdin, s.Stdout, s.Stderr = bytes.NewReader(r.stdin(c.Argv, c.In)), out, errb
 	if err := s.Start(r.line(c.Argv)); err != nil {
 		return 0, err
 	}

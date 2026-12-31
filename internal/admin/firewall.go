@@ -34,7 +34,7 @@ type FirewallRule struct {
 	Text   string `json:"text,omitempty"`    // as the tool prints it, for what does not fit the fields
 }
 
-const sshPortScript = `sshport() { p=$( { "$(command -v sshd)" -T 2>/dev/null; } | awk '$1=="port"{print $2;exit}'); echo "${p:-22}"; }
+const sshPortScript = `sshport() { p=$( { "$(command -v sshd)" -T 2>/dev/null; } | awk 'tolower($1)=="port"{print $2;exit}'); echo "${p:-22}"; }
 fwtool() { if command -v firewall-cmd >/dev/null 2>&1; then echo firewalld; elif command -v ufw >/dev/null 2>&1; then echo ufw; elif command -v nft >/dev/null 2>&1; then echo nftables; fi; }
 `
 

@@ -40,7 +40,7 @@ type LogPage struct {
 
 var (
 	whenRE   = regexp.MustCompile(`^(-?\d{1,6}(s|m|min|h|d|w)|today|yesterday|now|\d{4}-\d\d-\d\d([ T]\d\d:\d\d(:\d\d)?)?)$`)
-	cursorRE = regexp.MustCompile(`^[a-z0-9=;]{10,300}$`)
+	cursorRE = regexp.MustCompile(`^[a-z0-9=;-]{10,300}$`)
 )
 
 // Journal reads the journal.
@@ -87,16 +87,24 @@ func Journal(ctx context.Context, h Host, q LogQuery) (LogPage, error) {
 	if q.Text != "" {
 		a[3] = "--lines=20000"
 	}
-	out, err := sh(ctx, h, `t=$1; n=$2; shift 2
+	out, err := sh(ctx, h, `t=$1; n=$2; shift 2; command -v journalctl >/dev/null || { echo @@syslog; exit 0; }
 if [ -z "$t" ]; then journalctl "$@" | head -c 2000000; else journalctl "$@" | grep -aiF -- "$t" | tail -n "$n" | head -c 2000000; fi`, append([]string{q.Text, strconv.Itoa(q.Lines)}, a...)...)
 	if err != nil {
 		return LogPage{}, err
+	}
+	if strings.HasPrefix(string(out), "@@syslog") {
+		return syslog(ctx, h, q)
 	}
 	p := parseJournal(out)
 	if p.Cursor == "" {
 		p.Cursor = q.After
 	}
 	return p, nil
+}
+
+// ownNote is what sudo writes down of VirtoMir's own scripts: page after page of shell.
+func ownNote(e LogEntry) bool {
+	return e.Source == "sudo" && (strings.Contains(e.Message, "(command continued)") || strings.Contains(e.Message, sudoMark))
 }
 
 func parseJournal(out []byte) LogPage {
@@ -133,8 +141,10 @@ func parseJournal(out []byte) LogPage {
 		if len(e.Message) > 8000 {
 			e.Message = strings.ToValidUTF8(e.Message[:8000], "") + "…"
 		}
-		p.Entries = append(p.Entries, e)
 		p.Cursor = get("__CURSOR")
+		if !ownNote(e) {
+			p.Entries = append(p.Entries, e)
+		}
 	}
 	return p
 }

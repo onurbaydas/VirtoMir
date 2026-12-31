@@ -89,7 +89,7 @@ type Storage struct {
 	Arrays []Array       `json:"arrays"`
 	Smart  []Smart       `json:"smart"`
 	ISCSI  []string      `json:"iscsi"` // sessions
-	// Tools that are there: lvm, mdadm, smartctl, iscsiadm, nfs, cifs, quota, xfs, btrfs, growpart.
+	// Tools that are there: lsblk, lvm, mdadm, smartctl, iscsiadm, nfs, cifs, quota, xfs, btrfs, growpart.
 	Tools []string `json:"tools"`
 }
 
@@ -100,7 +100,7 @@ echo @@mounts; cat /proc/self/mounts; echo @@df; df -PkT 2>/dev/null | tail -n +
 echo @@vgs; vgs --reportformat json --units b --nosuffix -o vg_name,vg_size,vg_free 2>/dev/null; echo; echo @@pvs; pvs --reportformat json -o pv_name,vg_name 2>/dev/null
 echo; echo @@lvs; lvs --reportformat json --units b --nosuffix -o lv_name,vg_name,lv_path,lv_size,origin,lv_attr 2>/dev/null
 echo; echo @@md; cat /proc/mdstat 2>/dev/null; echo @@iscsi; iscsiadm -m session 2>/dev/null
-echo @@tools; for t in vgs:lvm mdadm:mdadm smartctl:smartctl iscsiadm:iscsiadm mount.nfs:nfs mount.cifs:cifs setquota:quota mkfs.xfs:xfs mkfs.btrfs:btrfs growpart:growpart parted:parted sfdisk:sfdisk; do command -v "${t%%:*}" >/dev/null 2>&1 && echo "${t##*:}"; done
+echo @@tools; for t in lsblk:lsblk vgs:lvm mdadm:mdadm smartctl:smartctl iscsiadm:iscsiadm mount.nfs:nfs mount.cifs:cifs setquota:quota mkfs.xfs:xfs mkfs.btrfs:btrfs growpart:growpart parted:parted sfdisk:sfdisk; do command -v "${t%%:*}" >/dev/null 2>&1 && echo "${t##*:}"; done
 if command -v smartctl >/dev/null 2>&1; then for d in $(lsblk -dnro PATH,TYPE | awk '$2=="disk"{print $1}'); do case $d in /dev/zram*|/dev/nbd*|/dev/loop*) continue ;; esac; echo "@@smart $d"; smartctl -n standby -j -H -A "$d" 2>/dev/null; echo; done; fi; true`
 
 // StorageOf looks at disks, file systems, LVM, RAID and iSCSI.
@@ -367,14 +367,19 @@ var (
 )
 
 // idleScript refuses a device that anything uses, and one with content unless that may go.
-const idleScript = `idle() { [ -b "$1" ] || { echo "$1 is not a disk of this server." >&2; exit 44; }
+const idleScript = `for t in lsblk wipefs sfdisk; do command -v $t >/dev/null 2>&1 && continue # without them nothing below could tell whether a disk is in use
+  ! command -v apk >/dev/null 2>&1 || apk add -q $t >&2; command -v $t >/dev/null 2>&1 || { echo "$t is not installed on this server: nothing was changed." >&2; exit 1; }; done
+atboot() { [ -d /run/systemd/system ] || [ ! -e "/etc/init.d/$1" ] || rc-update -q add "$1" "$2" >/dev/null 2>&1; true; } # OpenRC starts these only when told
+idle() { [ -b "$1" ] || { echo "$1 is not a disk of this server." >&2; exit 44; }
 [ "$(lsblk -dnro PARTTYPE "$1" 2>/dev/null)" != 21686148-6449-6e6f-744e-656564454649 ] || { echo "$1 is the small partition this server starts from (BIOS boot)." >&2; exit 1; }
 m=$(lsblk -nro MOUNTPOINT "$1" | grep . | head -3 | tr '\n' ' '); [ -z "$m" ] || { echo "$1 is in use: $m" >&2; exit 1; }
 for x in $(lsblk -nro PATH "$1"); do n=$(basename "$(readlink -f "$x")"); [ -z "$(ls /sys/class/block/$n/holders 2>/dev/null)" ] || [ "$2" = holders ] || { echo "$x is part of LVM, RAID or encryption." >&2; exit 1; }
 if command -v fuser >/dev/null 2>&1 && fuser -s "$x" 2>/dev/null; then echo "A program has $x open." >&2; exit 1; fi; case "$(blkid -p -s TYPE -o value "$x" 2>/dev/null)" in LVM2_member) [ -z "$(pvs --noheadings -o vg_name "$x" 2>/dev/null | tr -d ' ')" ] || { echo "$x belongs to an LVM volume group." >&2; exit 1; } ;; linux_raid_member) echo "$x belongs to a RAID." >&2; exit 1 ;; zfs_member) echo "$x belongs to a ZFS pool." >&2; exit 1 ;; ceph_bluestore) echo "$x belongs to Ceph." >&2; exit 1 ;; esac
 if [ -d /etc/libvirt ]; then for l in "$x" $(udevadm info -q symlink -r "$x" 2>/dev/null); do ! grep -rqsF -e "'$l'" -e ">$l<" /etc/libvirt/qemu /etc/libvirt/storage || { echo "A virtual machine or a storage pool of this host uses $x." >&2; exit 1; }; done; fi; done; }
 empty() { [ "$2" = yes ] && return; e=$(lsblk -nro PATH,FSTYPE "$1" | awk '$2!=""{print $1 " (" $2 ")"}' | head -4 | tr '\n' ' '); [ -n "$e" ] || [ "$(lsblk -nro PATH "$1" | wc -l)" -le 1 ] || e="partitions"; [ -z "$e" ] || { echo "There is something on $1: $e" >&2; exit 45; }; }
-settle() { command -v udevadm >/dev/null 2>&1 && udevadm settle -t 10; partprobe "$1" 2>/dev/null; true; }
+settle() { if command -v udevadm >/dev/null 2>&1; then udevadm settle -t 10; partprobe "$1" 2>/dev/null; return 0; fi
+  # Without udev (Alpine) sfdisk has told the kernel; reading the table again would take the devices away for a moment.
+  sleep 1; for i in 1 2 3 4 5 6 7 8 9; do ok=1; for p in /sys/class/block/"$(basename "$1")"/*/partition; do [ ! -e "$p" ] || [ -b "/dev/$(basename "$(dirname "$p")")" ] || ok=; done; [ -z "$ok" ] || return 0; sleep 1; done; }
 fstab() { command -v findmnt >/dev/null 2>&1 || return 0; why=$(findmnt --verify --tab-file "$1" 2>&1) || { echo "$why" | tail -4 >&2; return 1; }; }
 keep() { v=` + versionsDir + `/etc/fstab; umask 077; mkdir -p "$v"; cp -p /etc/fstab "$v/$(date +%Y%m%dT%H%M%S)"; umask 022; }
 `
@@ -438,7 +443,7 @@ wipefs -aq "$1" && case $3 in swap) mkswap ${4:+-L "$4"} "$1" ;; ext4) mkfs.ext4
 		args = []string{c.Device, size}
 		script = `[ -b "$1" ] || { echo "$1 is not a disk of this server." >&2; exit 44; }; [ "$(lsblk -dnro TYPE "$1")" = disk ] || { echo "$1 is not a whole disk." >&2; exit 1; }
 [ -n "$(lsblk -dnro PTTYPE "$1")" ] || { idle "$1"; empty "$1" ""; echo 'label: gpt' | sfdisk -q "$1" || exit 1; }
-s=; [ "$2" = 0 ] || s="size=${2}MiB"; echo "$s" | sfdisk -q --append --no-reread --force "$1"; r=$?; settle "$1"; exit $r`
+s=,; [ "$2" = 0 ] || s="size=${2}MiB"; echo "$s" | sfdisk -q --append --no-reread --force "$1"; r=$?; settle "$1"; exit $r`
 	case "unpartition":
 		args, script = []string{c.Device, erase}, `idle "$1"; empty "$1" "$2"; [ "$(lsblk -dnro TYPE "$1")" = part ] || { echo "$1 is not a partition." >&2; exit 1; }
 n=$(cat "/sys/class/block/$(basename "$1")/partition"); d=/dev/$(lsblk -dnro PKNAME "$1"); wipefs -aq "$1"; sfdisk -q --no-reread --force --delete "$d" "$n"; r=$?; settle "$d"; exit $r`
@@ -472,7 +477,7 @@ cifs) command -v mount.cifs >/dev/null || { echo "cifs-utils is not installed on
 *) [ -b "$src" ] || { echo "$src is not a disk of this server." >&2; exit 44; }; fs=${fs:-$(blkid -s TYPE -o value "$src")}; [ -n "$fs" ] || { echo "$src has no file system yet: format it first." >&2; exit 1; }; u=$(blkid -s UUID -o value "$src"); [ -z "$u" ] || src=UUID=$u; o="${o:+$o,}nofail" ;; esac
 m=$(printf %s "$o" | sed 's/,*nofail//;s/^,//'); mkdir -p -- "$dir" && why=$(mount -t "$fs" -o "${m:-defaults}" -- "$src" "$dir" 2>&1) || { echo "$why" >&2; rm -f ${cr:+"$cr"}; rmdir -- "$dir" 2>/dev/null; exit 1; }
 [ "$5" = yes ] || exit 0; keep; t=$(mktemp); cat /etc/fstab >"$t"; [ -z "$(tail -c1 "$t")" ] || echo >>"$t"; printf '%s %s %s %s 0 %s\n' "$(printf %s "$src" | sed 's/ /\\040/g')" "$esc" "$fs" "${o:-defaults}" "$( [ "$fs" = ext4 ] && echo 2 || echo 0)" >>"$t"
-fstab "$t" && cat "$t" >/etc/fstab; r=$?; rm -f "$t"; systemctl daemon-reload 2>/dev/null; exit $r`
+fstab "$t" && cat "$t" >/etc/fstab; r=$?; rm -f "$t"; case $fs in nfs*|cifs) atboot netmount default ;; esac; systemctl daemon-reload 2>/dev/null; exit $r`
 	case "unmount":
 		if err = need(c.Path != "" && !slices.Contains(systemPaths, strings.TrimRight(c.Path, "/")) && c.Path != "/", "the system needs this one"); err != nil {
 			return err
@@ -498,7 +503,7 @@ swapon "$1" || { rm -f "$1"; exit 1; }; keep; echo "$1 none swap sw 0 0" >>/etc/
 			return err
 		}
 		args = append([]string{c.Action, c.Group, erase}, devs...)
-		script = `a=$1; g=$2; e=$3; shift 3; for d; do idle "$d"; empty "$d" "$e"; done; for d; do wipefs -aq "$d" && pvcreate -qq -y "$d" || exit 1; done; $a -qq "$g" "$@"`
+		script = `a=$1; g=$2; e=$3; shift 3; for d; do idle "$d"; empty "$d" "$e"; done; for d; do wipefs -aq "$d" && pvcreate -qq -y "$d" || exit 1; done; $a -qq "$g" "$@" && atboot lvm boot`
 	case "vgremove":
 		args, script = []string{c.Group}, `[ -z "$(lvs --noheadings "$1" 2>/dev/null)" ] || { echo "$1 still has volumes." >&2; exit 1; }; p=$(pvs --noheadings -o pv_name -S vg_name="$1"); vgremove -qq "$1" && pvremove -qq $p`
 	case "lvcreate":
@@ -529,7 +534,7 @@ swapon "$1" || { rm -f "$1"; exit 1; }; keep; echo "$1 none swap sw 0 0" >>/etc/
 		args = append([]string{c.Level, erase}, devs...)
 		script = `l=$1; e=$2; shift 2; command -v mdadm >/dev/null || { echo "mdadm is not installed on this server." >&2; exit 1; }; for d; do idle "$d"; empty "$d" "$e"; done; for d; do wipefs -aq "$d"; done
 n=0; while [ -e /dev/md$n ]; do n=$((n+1)); done; mdadm --create /dev/md$n --run --level="$l" --metadata=1.2 --raid-devices=$# "$@" >&2 || exit 1
-f=/etc/mdadm.conf; [ ! -d /etc/mdadm ] || f=/etc/mdadm/mdadm.conf; mdadm --detail --brief /dev/md$n >>$f; if command -v update-initramfs >/dev/null; then update-initramfs -u >/dev/null 2>&1; elif command -v dracut >/dev/null; then dracut -f >/dev/null 2>&1; fi; true`
+f=/etc/mdadm.conf; [ ! -d /etc/mdadm ] || f=/etc/mdadm/mdadm.conf; mdadm --detail --brief /dev/md$n >>$f; if command -v update-initramfs >/dev/null; then update-initramfs -u >/dev/null 2>&1; elif command -v dracut >/dev/null; then dracut -f >/dev/null 2>&1; fi; atboot mdadm-raid boot`
 	case "mdadd", "mdremove":
 		if err = need(len(devs) == 2, "choose the RAID and the disk"); err != nil {
 			return err
@@ -566,6 +571,10 @@ f=/etc/mdadm.conf; [ ! -d /etc/mdadm ] || f=/etc/mdadm/mdadm.conf; mdadm --detai
 	var in []byte
 	if network && c.User != "" {
 		in = []byte("username=" + c.User + "\npassword=" + c.Pass + "\n")
+	}
+	if strings.HasPrefix(c.Action, "vg") || strings.HasPrefix(c.Action, "lv") {
+		script = `command -v lvm >/dev/null || { echo "LVM is not installed on this server: install the package lvm2 first." >&2; exit 1; }
+` + script
 	}
 	_, err = run(ctx, h, in, idleScript+script, args...)
 	return err

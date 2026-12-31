@@ -743,6 +743,11 @@ func (s *Server) softwareJob(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusAccepted, s.jobs.Start("packages", map[string]string{"install": "Install ", "remove": "Remove "}[action]+admin.Catalogue[i].Name+" on "+name, func(ctx context.Context, report func(string)) (string, error) {
 		ctx, cancel := context.WithTimeout(ctx, time.Hour)
 		defer cancel()
+		if action == "install" {
+			if err := admin.PrepareSoftware(ctx, h, soft, &reportLines{report: report}); err != nil {
+				return "", err
+			}
+		}
 		if err := admin.PackageJob(ctx, h, action, ps, &reportLines{report: report}); err != nil || action == "remove" {
 			return "", err
 		}

@@ -86,7 +86,7 @@ func run(ctx context.Context, h Host, in []byte, script string, args ...string) 
 }
 
 func scriptCmd(in []byte, script string, args []string) Cmd {
-	return Cmd{Argv: append([]string{"/bin/sh", "-c", "export LC_ALL=C PATH=\"$PATH:/usr/local/sbin:/usr/sbin:/sbin\"\n" + script, "virtomir"}, args...), In: in}
+	return Cmd{Argv: append([]string{"/bin/sh", "-c", "export LC_ALL=C PATH=\"$PATH:/usr/local/sbin:/usr/sbin:/sbin\"\n" + openrc + script, "virtomir"}, args...), In: in}
 }
 
 func sh(ctx context.Context, h Host, script string, args ...string) ([]byte, error) {

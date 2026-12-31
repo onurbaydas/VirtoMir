@@ -116,8 +116,10 @@ f=/etc/wireguard/$1.conf; [ ! -e "$f" ] && [ ! -e "/sys/class/net/$1" ] || { ech
 umask 077; mkdir -p /etc/wireguard; k=$(wg genkey) || exit 1
 { printf '[Interface]\nAddress = %s\nListenPort = %s\nPrivateKey = %s\n' "$2" "$3" "$k"
 if [ "$4" = yes ]; then o=$(ip route show default | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1); echo net.ipv4.ip_forward=1 >/etc/sysctl.d/90-virtomir-wireguard.conf; sysctl -q -p /etc/sysctl.d/90-virtomir-wireguard.conf
-c=iptables; command -v iptables >/dev/null || c=; [ -z "$c" ] || printf 'PostUp = iptables -t nat -A POSTROUTING -s %s -o %s -j MASQUERADE; iptables -I FORWARD -i %%i -j ACCEPT; iptables -I FORWARD -o %%i -j ACCEPT\nPostDown = iptables -t nat -D POSTROUTING -s %s -o %s -j MASQUERADE; iptables -D FORWARD -i %%i -j ACCEPT; iptables -D FORWARD -o %%i -j ACCEPT\n' "$5" "$o" "$5" "$o"; fi; } >"$f"
-systemctl enable --now "wg-quick@$1" 2>&1 || { journalctl -u "wg-quick@$1" -n 5 --no-pager -o cat >&2; systemctl disable "wg-quick@$1" >/dev/null 2>&1; rm -f "$f"; exit 1; }`, n.Name, n.Address, strconv.Itoa(n.Port), map[bool]string{true: "yes"}[n.Internet], p.Masked().String())
+if ! { iptables -t nat -A POSTROUTING -s "$5" -o "$o" -j MASQUERADE && iptables -t nat -D POSTROUTING -s "$5" -o "$o" -j MASQUERADE; } >/dev/null 2>&1; then # RHEL 10 has only nftables left
+  ! command -v nft >/dev/null || printf 'PostUp = nft add table ip virtomir-%%i; nft add chain ip virtomir-%%i nat "{ type nat hook postrouting priority 100; }"; nft add rule ip virtomir-%%i nat ip saddr %s oifname "%s" masquerade\nPostDown = nft delete table ip virtomir-%%i\n' "$5" "$o"
+else printf 'PostUp = iptables -t nat -A POSTROUTING -s %s -o %s -j MASQUERADE; iptables -I FORWARD -i %%i -j ACCEPT; iptables -I FORWARD -o %%i -j ACCEPT\nPostDown = iptables -t nat -D POSTROUTING -s %s -o %s -j MASQUERADE; iptables -D FORWARD -i %%i -j ACCEPT; iptables -D FORWARD -o %%i -j ACCEPT\n' "$5" "$o" "$5" "$o"; fi; fi; } >"$f"
+systemctl enable --now "wg-quick@$1" 2>&1 || { ! command -v journalctl >/dev/null || journalctl -u "wg-quick@$1" -n 5 --no-pager -o cat >&2; systemctl disable "wg-quick@$1" >/dev/null 2>&1; rm -f "$f"; exit 1; }`, n.Name, n.Address, strconv.Itoa(n.Port), map[bool]string{true: "yes"}[n.Internet], p.Masked().String())
 	return err
 }
 
@@ -266,7 +268,7 @@ func CreateZone(ctx context.Context, h Host, z NewZone) error {
 	if n, ok := strings.CutSuffix(z.Server, "."+z.Name); ok {
 		text += n + "\tIN " + kind + "\t" + z.Address + "\n"
 	}
-	_, err = run(ctx, h, []byte(text), `if [ -d /etc/bind ]; then c=/etc/bind/named.conf.local; d=/var/lib/bind; elif [ -f /etc/named.conf ]; then c=/etc/named.conf; d=/var/named; [ -d $d ] || d=/var/lib/named; else echo "BIND is not installed on this server." >&2; exit 1; fi
+	_, err = run(ctx, h, []byte(text), `if [ -d /etc/bind ]; then c=/etc/bind/named.conf.local; d=/var/lib/bind; [ -d $d ] || { c=/etc/bind/named.conf; d=/var/bind/pri; }; elif [ -f /etc/named.conf ]; then c=/etc/named.conf; d=/var/named; [ -d $d ] || d=/var/lib/named; else echo "BIND is not installed on this server." >&2; exit 1; fi
 ! named-checkconf -p | grep -q "^zone \"$1\"" || { echo "This server answers for $1 already." >&2; exit 1; }
 f=$d/db.$1; [ ! -e "$f" ] || { echo "$f is already there." >&2; exit 1; }; cat >"$f"; chmod 644 "$f"; why=$(named-checkzone "$1" "$f" 2>&1) || { rm -f "$f"; echo "$why" >&2; exit 1; }
 b=$(mktemp); cat "$c" >"$b"; printf '\nzone "%s" IN {\n\ttype master;\n\tfile "%s";\n};\n' "$1" "$f" >>"$c"
@@ -325,7 +327,7 @@ func SaveZone(ctx context.Context, h Host, name, text, hash string) error {
 	if err := SaveText(ctx, h, zs[i].File, text, hash); err != nil {
 		return err
 	}
-	_, err = sh(ctx, h, `rndc reload "$1" >&2`, name)
+	_, err = sh(ctx, h, `rndc reload "$1" >&2 || systemctl restart named`, name)
 	return err
 }
 
@@ -478,10 +480,14 @@ func ChangeDomain(ctx context.Context, h Host, c DomainChange) error {
 		}
 		_, err := run(ctx, h, pw, `command -v samba-tool >/dev/null || { echo "Samba AD is not installed on this server." >&2; exit 1; }
 [ ! -e /var/lib/samba/private/sam.ldb ] || { echo "There is a domain on this server already." >&2; exit 1; }
+d=$(ss -Htlnp 2>/dev/null | awk '$4~/:53$/&&$4!~/^(127\.|\[::1\])/{print $6;exit}' | sed 's/^users:(("\([^"]*\)".*/\1/'); [ -z "$d" ] || { echo "A domain brings its own DNS server, but $d answers DNS on this server already: stop it first." >&2; exit 1; }
 v=`+versionsDir+`/etc/samba/smb.conf; umask 077; mkdir -p "$v"; [ ! -e /etc/samba/smb.conf ] || mv /etc/samba/smb.conf "$v/$(date +%Y%m%dT%H%M%S)"; umask 022
 IFS= read -r p; f=$(mktemp); printf '%s' "$p" >"$f"; samba-tool domain provision --use-rfc2307 --realm="$1" --domain="$2" --server-role=dc --dns-backend=SAMBA_INTERNAL --adminpass="$p" >/dev/null 2>"$f"; r=$?
 [ $r = 0 ] || { tail -4 "$f" >&2; rm -f "$f"; o=$(ls "$v" | tail -1); [ -z "$o" ] || cp -p "$v/$o" /etc/samba/smb.conf; exit 1; }; rm -f "$f"; cp /var/lib/samba/private/krb5.conf /etc/krb5.conf 2>/dev/null
-systemctl disable --now smbd nmbd winbind smb nmb >/dev/null 2>&1; for u in samba-ad-dc samba; do [ "$(systemctl show --value -p LoadState $u)" = loaded ] || continue; systemctl unmask $u >/dev/null 2>&1; systemctl enable --now $u >&2 || exit 1; break; done`, realm, short)
+systemctl disable --now smbd nmbd winbind smb nmb >/dev/null 2>&1
+if [ ! -d /run/systemd/system ] && grep -qs '^daemon_list=' /etc/conf.d/samba; then sed -i 's/^daemon_list=.*/daemon_list="samba"/' /etc/conf.d/samba; fi # Alpine's one service starts what this names
+for u in samba-ad-dc samba; do [ "$(systemctl show --value -p LoadState $u)" = loaded ] || continue; systemctl unmask $u >/dev/null 2>&1; systemctl enable --now $u >&2 || exit 1
+sleep 4; systemctl is-active -q $u || { journalctl -q --no-pager -n 6 -o cat -u $u >&2; echo "The domain is made, but Samba does not run." >&2; exit 1; }; break; done`, realm, short)
 		return err
 	}
 	if !name.MatchString(c.Name) || c.Group != "" && !name.MatchString(c.Group) {

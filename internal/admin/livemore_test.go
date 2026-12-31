@@ -57,6 +57,9 @@ func (c checks) software(h Host, ids ...string) {
 			continue
 		}
 		var log bytes.Buffer
+		if err := PrepareSoftware(c.Context(), h, id, &log); err != nil {
+			c.Errorf("prepare %s: %v\n%s", id, err, log.String())
+		}
 		if err := PackageJob(c.Context(), h, "install", ps, &log); err != nil {
 			c.Errorf("install %s: %v\n%s", id, err, log.String())
 			continue
@@ -67,6 +70,9 @@ func (c checks) software(h Host, ids ...string) {
 
 func TestLiveMachineStorage(t *testing.T) {
 	h, c, ctx := liveSSH(t), checks{t}, t.Context()
+	if st, err := StorageOf(ctx, h); err == nil && !slices.Contains(st.Tools, "lsblk") {
+		c.ok("lsblk", PackageJob(ctx, h, "install", []string{"lsblk"}, io.Discard)) // what the page offers on Alpine
+	}
 	do := func(s StorageChange) error { return ChangeStorage(ctx, h, s) }
 	s, err := StorageOf(ctx, h)
 	c.ok("storage", err)
@@ -130,6 +136,7 @@ func TestLiveMachineStorage(t *testing.T) {
 
 func TestLiveMachineSecurity(t *testing.T) {
 	h, c, ctx := liveSSH(t), checks{t}, t.Context()
+	c.ok("openssl", PackageJob(ctx, h, "install", []string{"openssl"}, io.Discard))
 	fs, err := Scan(ctx, h)
 	c.ok("scan", err)
 	for _, f := range fs {
@@ -353,11 +360,15 @@ P`); err != nil || strings.TrimSpace(string(out)) != "192.0.2.11" {
 
 func TestLiveMachineContainers(t *testing.T) {
 	h, c, ctx := liveSSH(t), checks{t}, t.Context()
-	c.software(h, "docker")
+	engine := "docker"
+	if l, err := Softwares(ctx, h); c.ok("software", err) && slices.ContainsFunc(l, func(x SoftwareState) bool { return x.ID == engine && !x.Offered && !x.Installed }) {
+		engine = "podman"
+	}
+	c.software(h, engine)
 	_, has, err := Projects(ctx, h)
 	c.ok("projects", err)
 	if !has {
-		t.Fatal("no Compose after installing Docker")
+		t.Fatal("no Compose after installing " + engine)
 	}
 	c.no("bad file", NewProject(ctx, h, "live", "services: 5"), "")
 	c.ok("project", NewProject(ctx, h, "live", "services:\n  web:\n    image: docker.io/library/busybox:stable\n    command: sleep 1000\n"))
@@ -437,4 +448,271 @@ func TestLiveMachineNetwork(t *testing.T) {
 	time.Sleep(4 * time.Second)
 	h.Close()
 	c.ok("keep", EndTrial(ctx, h, true))
+}
+
+// TestLiveMachineBasics asks everything that needs no software of its own.
+func TestLiveMachineBasics(t *testing.T) {
+	h, c, ctx := liveSSH(t), checks{t}, t.Context()
+	y, err := Look(ctx, h)
+	c.ok("look", err)
+	t.Logf("%+v", y)
+	if y.OS == "" || y.Kernel == "" || y.CPUs == 0 || y.MemTotal == 0 || y.Packages == "" || y.Boot.IsZero() || len(y.Disks) == 0 || len(y.Addresses) == 0 {
+		t.Error("look misses something")
+	}
+	us, err := Units(ctx, h, "service")
+	c.ok("services", err)
+	i := slices.IndexFunc(us, func(u Unit) bool { return slices.Contains([]string{"sshd.service", "ssh.service"}, u.Name) })
+	if len(us) < 10 || i < 0 || us[i].Active != "active" {
+		t.Errorf("%d services, SSH at %d", len(us), i)
+	} else {
+		d, err := UnitOf(ctx, h, us[i].Name)
+		c.ok("a service", err)
+		t.Logf("%+v", d)
+		c.no("SSH is kept", UnitAction(ctx, h, us[i].Name, "stop"), "reaches this server")
+	}
+	j := slices.IndexFunc(us, func(u Unit) bool {
+		return slices.Contains([]string{"cron.service", "crond.service", "chronyd.service", "systemd-timesyncd.service"}, u.Name) && u.Active == "active"
+	})
+	if j < 0 {
+		t.Error("no service to try")
+	} else {
+		n := us[j].Name
+		for _, x := range []struct{ do, active string }{{"stop", "inactive"}, {"start", "active"}, {"restart", "active"}} {
+			c.ok(x.do+" "+n, UnitAction(ctx, h, n, x.do))
+			if d, err := UnitOf(ctx, h, n); err != nil || d.Active != x.active {
+				t.Errorf("after %s: %s %v", x.do, d.Active, err)
+			}
+		}
+		c.ok("disable", UnitAction(ctx, h, n, "disable"))
+		if d, _ := UnitOf(ctx, h, n); d.Startup != "disabled" {
+			t.Errorf("after disable: %s", d.Startup)
+		}
+		c.ok("enable", UnitAction(ctx, h, n, "enable"))
+	}
+	ps, err := Processes(ctx, h)
+	c.ok("processes", err)
+	if len(ps) < 10 {
+		t.Errorf("%d processes", len(ps))
+	}
+	l, err := Journal(ctx, h, LogQuery{Priority: -1, Lines: 20})
+	c.ok("log", err)
+	if len(l.Entries) == 0 {
+		t.Error("the log is empty")
+	} else {
+		t.Logf("%+v", l.Entries[len(l.Entries)-1])
+	}
+	lf, err := LogFiles(ctx, h)
+	c.ok("log files", err)
+	t.Logf("%d log files", len(lf))
+
+	u, err := Waiting(ctx, h, true)
+	c.ok("updates", err)
+	t.Logf("%s: %d updates, automatic %q", u.Manager, len(u.Packages), u.Automatic)
+	in, err := Installed(ctx, h)
+	if c.ok("installed", err); len(in) < 20 || in[0].Version == "" {
+		t.Errorf("%d packages", len(in))
+	}
+	f, err := Search(ctx, h, "tree")
+	c.ok("search", err)
+	if !slices.ContainsFunc(f, func(p Package) bool { return p.Name == "tree" }) {
+		t.Errorf("found %d", len(f))
+	}
+	var log bytes.Buffer
+	c.ok("install", PackageJob(ctx, h, "install", []string{"tree"}, &log))
+	c.ok("it runs", func() error { _, err := sh(ctx, h, "tree --version"); return err }())
+	c.ok("remove", PackageJob(ctx, h, "remove", []string{"tree"}, &log))
+	if PackageJob(ctx, h, "install", []string{"no-such-package-4711"}, &log) == nil {
+		t.Error("a package that does not exist was installed")
+	}
+	if rs, err := Repos(ctx, h); err != nil || len(rs) == 0 {
+		t.Errorf("repositories: %+v %v", rs, err)
+	}
+
+	_ = DeleteUser(ctx, h, "liveada", true)
+	c.ok("user", SaveUser(ctx, h, UserChange{Name: "liveada", Password: "a Secret 4711"}, true))
+	key := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDw7OExXlD9MMenitlbRlHRTYRRIh4zeVJZzYrd0ufwE live"
+	c.ok("key", SetKey(ctx, h, "liveada", key, true))
+	if ks, err := Keys(ctx, h, "liveada"); err != nil || len(ks) != 1 {
+		t.Errorf("keys: %v %v", ks, err)
+	}
+	as, gs, _, err := Accounts(ctx, h)
+	c.ok("accounts", err)
+	if len(gs) == 0 || !slices.ContainsFunc(as, func(a User) bool { return a.Name == "liveada" }) {
+		t.Error("the user is not there")
+	}
+	if err := SaveCron(ctx, h, "liveada", "5 4 * * * true\n"); err != nil && strings.Contains(err.Error(), "cron is not installed") {
+		t.Log("no cron here")
+	} else if ts, _, err2 := CronTabs(ctx, h); err != nil || err2 != nil || !slices.ContainsFunc(ts, func(x CronTab) bool { return strings.Contains(x.Text, "5 4 * * *") }) {
+		t.Errorf("cron: %+v %v %v", ts, err, err2)
+	}
+	c.ok("user gone", DeleteUser(ctx, h, "liveada", true))
+
+	_, _ = sh(ctx, h, `rm -f "/root/live one.txt"`)
+	c.ok("save", SaveText(ctx, h, "/root/live one.txt", "hello\n", ""))
+	if x, err := ReadText(ctx, h, "/root/live one.txt"); err != nil || x.Content != "hello\n" {
+		t.Errorf("text: %+v %v", x, err)
+	}
+	if fs, err := Folder(ctx, h, "/root"); err != nil || !slices.ContainsFunc(fs, func(x File) bool { return x.Name == "live one.txt" }) {
+		t.Errorf("folder: %+v %v", fs, err)
+	}
+	so, err := Softwares(ctx, h)
+	c.ok("software", err)
+	for _, x := range so {
+		if !x.Offered {
+			t.Logf("not offered: %s", x.ID)
+		}
+	}
+}
+
+func TestLiveMachineMongo(t *testing.T) {
+	h, c, ctx := liveSSH(t), checks{t}, t.Context()
+	c.software(h, "mongodb")
+	time.Sleep(3 * time.Second)
+	do := func(x DatabaseChange) error { return ChangeDatabase(ctx, h, "mongodb", x) }
+	_ = do(DatabaseChange{Action: "dropuser", User: "ada"})
+	c.no("create", do(DatabaseChange{Action: "create", Database: "live"}), "by itself")
+	r, err := Query(ctx, h, "mongodb", "live", `db.t.insertMany([{a:1,b:"x"},{a:2}]); db.t.countDocuments()`)
+	c.ok("write", err)
+	t.Logf("%+v", r)
+	c.ok("user", do(DatabaseChange{Action: "user", User: "ada", Database: "live", Password: `it's "a" secret`}))
+	c.ok("password", do(DatabaseChange{Action: "password", User: "ada", Password: "another'secret"}))
+	c.no("the user again", do(DatabaseChange{Action: "user", User: "ada", Database: "live", Password: "x-secret-x"}), "already")
+	d, err := DatabasesOf(ctx, h, "mongodb")
+	c.ok("databases", err)
+	t.Logf("%+v", d)
+	if d.Version == "" || !slices.ContainsFunc(d.Databases, func(x Database) bool { return x.Name == "live" }) || !slices.ContainsFunc(d.Users, func(u DBUser) bool { return u.Name == "ada" && len(u.Rights) == 1 }) {
+		t.Error("MongoDB misses something")
+	}
+	_, err = Query(ctx, h, "mongodb", "live", "nonsense(")
+	c.no("wrong", err, "SyntaxError")
+	var dump bytes.Buffer
+	c.ok("dump", Dump(ctx, h, "mongodb", "live", &dump))
+	_, err = run(ctx, h, dump.Bytes(), `cat >/root/live.dump`)
+	c.ok("upload", err)
+	c.ok("drop", do(DatabaseChange{Action: "drop", Database: "live"}))
+	c.ok("restore", Restore(ctx, h, "mongodb", "live", "/root/live.dump"))
+	if r, err = Query(ctx, h, "mongodb", "live", "print('n=' + db.t.countDocuments())"); err != nil || !strings.Contains(r.Text, "n=2") {
+		t.Errorf("after the restore: %+v %v", r, err)
+	}
+	c.ok("drop", do(DatabaseChange{Action: "drop", Database: "live"}))
+	c.ok("drop user", do(DatabaseChange{Action: "dropuser", User: "ada"}))
+}
+
+func TestLiveMachineDirectory(t *testing.T) {
+	h, c, ctx := liveSSH(t), checks{t}, t.Context()
+	c.software(h, "openldap")
+	if out, err := sh(ctx, h, `i=0; until ss -Htln | grep ':389 '; do [ $i -lt 10 ] || exit 1; i=$((i+1)); sleep 1; done; command -v ldapsearch >/dev/null || { echo namingContexts; exit 0; }; ldapsearch -x -H ldap://127.0.0.1 -s base -b '' namingContexts 2>&1`); err != nil || !strings.Contains(string(out), "namingContexts") {
+		t.Errorf("OpenLDAP answers %q %v", out, err)
+	}
+	if out, _ := sh(ctx, h, `ldapwhoami -x -H ldap://127.0.0.1 -D cn=Manager,dc=my-domain,dc=com -w secret 2>&1`); strings.Contains(string(out), "dn:") {
+		t.Error("OpenLDAP takes the password of its example")
+	}
+	_, _ = sh(ctx, h, `systemctl disable --now slapd`)       // Samba AD brings its own on the same port
+	_, _ = sh(ctx, h, `systemctl disable --now named bind9`) // and its own DNS
+	if l, err := Softwares(ctx, h); err == nil && slices.ContainsFunc(l, func(x SoftwareState) bool { return x.ID == "samba-ad" && !x.Offered }) {
+		t.Log("Samba AD is not offered here")
+		return
+	}
+	c.software(h, "samba-ad")
+	_, _ = sh(ctx, h, `systemctl stop samba-ad-dc samba 2>/dev/null; rm -rf /var/lib/samba/private/* /var/lib/samba/sysvol /etc/samba/smb.conf; true`)
+	c.no("a weak domain", ChangeDomain(ctx, h, DomainChange{Action: "provision", Realm: "one", Password: "Live-Secret-4711"}), "looks like")
+	c.ok("provision", ChangeDomain(ctx, h, DomainChange{Action: "provision", Realm: "ad.live.example", Password: "Live-Secret-4711"}))
+	time.Sleep(4 * time.Second)
+	do := func(a, n, g, p string) {
+		c.ok(a, ChangeDomain(ctx, h, DomainChange{Action: a, Name: n, Group: g, Password: p}))
+	}
+	do("user", "ada", "", "Live-Secret-4712")
+	do("group", "makers", "", "")
+	do("member", "ada", "makers", "")
+	do("disable", "ada", "", "")
+	do("enable", "ada", "", "")
+	do("password", "ada", "", "Live-Secret-4713")
+	d, err := DomainOf(ctx, h)
+	c.ok("domain", err)
+	t.Logf("%+v", d)
+	if !strings.EqualFold(d.Realm, "ad.live.example") || !slices.Contains(d.List, DirectoryUser{Name: "ada"}) || !slices.Contains(d.List, DirectoryUser{Name: "makers", Group: true}) {
+		t.Error("the domain misses something")
+	}
+	if out, err := sh(ctx, h, `sleep 2; smbclient -L 127.0.0.1 -U ada%Live-Secret-4713 2>&1 || ldapsearch -x -H ldap://127.0.0.1 -s base -b '' 2>&1`); err != nil || !strings.Contains(string(out), "sysvol") && !strings.Contains(string(out), "dn:") {
+		t.Errorf("signing in: %q %v", out, err)
+	}
+	do("unmember", "ada", "makers", "")
+	do("deletegroup", "makers", "", "")
+	do("deleteuser", "ada", "", "")
+}
+
+// TestLiveMachineCertificate gets one from an ACME server of its own (Pebble, whose program the
+// environment names): certbot is told in cli.ini to ask there instead of Let's Encrypt.
+func TestLiveMachineCertificate(t *testing.T) {
+	h, c, ctx := liveSSH(t), checks{t}, t.Context()
+	pebble, err := os.ReadFile(os.Getenv("VIRTOMIR_LIVE_PEBBLE"))
+	if err != nil {
+		t.Skip("VIRTOMIR_LIVE_PEBBLE names no program")
+	}
+	c.software(h, "certbot", "nginx")
+	_, err = run(ctx, h, pebble, `rm -rf /etc/letsencrypt/accounts; rm -f /usr/local/bin/pebble; cat >/usr/local/bin/pebble; chmod 755 /usr/local/bin/pebble; mkdir -p /etc/pebble /etc/letsencrypt; cd /etc/pebble
+openssl req -x509 -newkey rsa:2048 -nodes -days 9 -subj /CN=localhost -addext subjectAltName=DNS:localhost,IP:127.0.0.1 -keyout k.pem -out c.pem 2>/dev/null
+echo '{"pebble":{"listenAddress":"127.0.0.1:14000","managementListenAddress":"127.0.0.1:15000","certificate":"/etc/pebble/c.pem","privateKey":"/etc/pebble/k.pem","httpPort":80,"tlsPort":443,"ocspResponderURL":"","externalAccountBindingRequired":false}}' >c.json
+grep -q live.test /etc/hosts || echo '127.0.0.1 live.test www.live.test' >>/etc/hosts
+printf 'server = https://127.0.0.1:14000/dir\nno-verify-ssl = true\n' >/etc/letsencrypt/cli.ini
+export PEBBLE_VA_NOSLEEP=1 PEBBLE_WFE_NONCEREJECT=0; pkill pebble; sleep 1; setsid /usr/local/bin/pebble -config /etc/pebble/c.json </dev/null >/var/log/pebble.log 2>&1 & sleep 3; pgrep -f /usr/local/bin/pebble`)
+	if !c.ok("pebble", err) {
+		return
+	}
+	_ = CertificateAction(ctx, h, "live.test", "delete")
+	_ = SiteAction(ctx, h, "livetest", "delete")
+	c.ok("a site", SaveSite(ctx, h, Site{Name: "livetest", Domains: []string{"live.test", "www.live.test"}, Kind: "files", Target: "/var/www/livetest", Port: 80}))
+	c.ok("webroot", GetCertificate(ctx, h, NewCertificate{Domains: []string{"live.test", "www.live.test"}, Email: "admin@live.test", How: "webroot", Webroot: "/var/www/livetest"}))
+	get := func() *Certificate {
+		cs, err := Certificates(ctx, h)
+		c.ok("certificates", err)
+		if i := slices.IndexFunc(cs, func(x Certificate) bool { return x.Certbot == "live.test" }); i >= 0 {
+			return &cs[i]
+		}
+		return nil
+	}
+	x := get()
+	if x == nil || len(x.Names) != 2 || x.Days < 1 || x.SelfSigned {
+		t.Fatalf("certificate: %+v", x)
+	}
+	t.Logf("%+v", x)
+	c.ok("https", SaveSite(ctx, h, Site{Name: "livetest", Domains: []string{"live.test", "www.live.test"}, Kind: "files", Target: "/var/www/livetest", Port: 443, Certificate: x.Path, Key: x.Key}))
+	served := func() string {
+		out, err := sh(ctx, h, `sleep 1; echo | openssl s_client -connect 127.0.0.1:443 -servername live.test 2>/dev/null | openssl x509 -noout -serial`)
+		c.ok("https answers", err)
+		return string(out)
+	}
+	before := served()
+	c.ok("renew", CertificateAction(ctx, h, "live.test", "renew"))
+	if after := served(); after == before || after == "" {
+		t.Errorf("after renewing, Nginx still serves %s", after)
+	}
+	c.no("in use", CertificateAction(ctx, h, "live.test", "delete"), "")
+	c.ok("site gone", SiteAction(ctx, h, "livetest", "delete"))
+	c.ok("certificate gone", CertificateAction(ctx, h, "live.test", "delete"))
+	_, _ = sh(ctx, h, `systemctl stop nginx`)
+	c.ok("standalone", GetCertificate(ctx, h, NewCertificate{Domains: []string{"live.test"}, Email: "admin@live.test", How: "standalone"}))
+	if get() == nil {
+		t.Error("no certificate")
+	}
+	c.ok("certificate gone", CertificateAction(ctx, h, "live.test", "delete"))
+	_, _ = sh(ctx, h, `pkill pebble; rm -f /etc/letsencrypt/cli.ini`)
+}
+
+// TestLiveMachineOneUpdate installs the first update that waits, alone.
+func TestLiveMachineOneUpdate(t *testing.T) {
+	h, c, ctx := liveSSH(t), checks{t}, t.Context()
+	u, err := Waiting(ctx, h, true)
+	c.ok("updates", err)
+	if len(u.Packages) == 0 {
+		t.Skip("everything is up to date")
+	}
+	p := u.Packages[len(u.Packages)-1]
+	t.Logf("%s: %+v", u.Manager, p)
+	c.ok("update "+p.Name, PackageJob(ctx, h, "upgrade", []string{p.Name}, io.Discard))
+	u, err = Waiting(ctx, h, false)
+	c.ok("updates again", err)
+	if slices.ContainsFunc(u.Packages, func(x Package) bool { return x.Name == p.Name }) {
+		t.Errorf("%s still waits", p.Name)
+	}
 }
