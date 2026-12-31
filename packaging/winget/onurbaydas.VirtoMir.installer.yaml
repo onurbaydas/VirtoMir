@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+PackageIdentifier: onurbaydas.VirtoMir
+PackageVersion: 1.5.0
+InstallerType: portable
+Commands:
+- virtomir
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/onurbaydas/VirtoMir/releases/download/v1.5.0/virtomir-cli_v1.5.0_windows_amd64.exe
+  InstallerSha256: 8896D71B41C5FA775B0DF6DAB52756A32A23574C4979E1F971F95201576D8EE7
+ManifestType: installer
+ManifestVersion: 1.10.0

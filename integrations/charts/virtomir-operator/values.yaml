@@ -1,0 +1,9 @@
+# How to reach VirtoMir. Leave url empty to use a secret of your own, named virtomir, with the
+# keys url, token and (for a self-signed certificate) insecure=true.
+virtomir:
+  url: ""            # https://hv1:8420
+  token: ""          # an API token of an admin (Account, API tokens)
+  insecure: false    # accept VirtoMir's self-signed certificate
+
+image: ghcr.io/onurbaydas/virtomir-operator
+tag: ""              # default: the version of this chart

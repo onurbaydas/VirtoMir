@@ -1,0 +1,24 @@
+{
+    "version": "1.5.0",
+    "description": "Command-line client and MCP server of VirtoMir, a web panel for KVM, other hypervisors and servers",
+    "homepage": "https://github.com/onurbaydas/VirtoMir",
+    "license": "AGPL-3.0-or-later",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/onurbaydas/VirtoMir/releases/download/v1.5.0/virtomir-cli_v1.5.0_windows_amd64.exe#/virtomir.exe",
+            "hash": "8896d71b41c5fa775b0df6dab52756a32a23574c4979e1f971f95201576d8ee7"
+        }
+    },
+    "bin": "virtomir.exe",
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/onurbaydas/VirtoMir/releases/download/v$version/virtomir-cli_v$version_windows_amd64.exe#/virtomir.exe",
+                "hash": {
+                    "url": "https://github.com/onurbaydas/VirtoMir/releases/download/v$version/virtomir-cli_v$version_windows_amd64.exe.sha256"
+                }
+            }
+        }
+    }
+}

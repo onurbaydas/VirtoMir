@@ -1,0 +1,22 @@
+{{- with .Values.storageClass }}
+{{- if .create }}
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: {{ .name }}
+  annotations:
+    storageclass.kubernetes.io/is-default-class: {{ .default | quote }}
+provisioner: csi.virtomir.io
+parameters:
+  pool: {{ .pool | quote }}
+  {{- with .host }}
+  host: {{ . | quote }}
+  {{- end }}
+  {{- with .format }}
+  format: {{ . | quote }}
+  {{- end }}
+reclaimPolicy: {{ .reclaimPolicy }}
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: false
+{{- end }}
+{{- end }}

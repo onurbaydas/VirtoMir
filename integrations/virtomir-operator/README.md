@@ -11,6 +11,16 @@ A machine of the same name that already exists in VirtoMir is adopted, not creat
 
 The operator talks to one VirtoMir host, and to the other cluster members through it, with an API token of an admin.
 
+With Helm:
+
+```sh
+helm install virtomir-operator virtomir-operator --repo https://onurbaydas.github.io/VirtoMir/charts \
+  --namespace virtomir-system --create-namespace \
+  --set virtomir.url=https://hv1:8420,virtomir.token=vmt_...,virtomir.insecure=true
+```
+
+Or with the manifests:
+
 ```sh
 kubectl apply -f config/crd/virtomir.io_crds.yaml
 kubectl create namespace virtomir-system

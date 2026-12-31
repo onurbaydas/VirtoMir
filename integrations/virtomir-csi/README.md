@@ -9,6 +9,17 @@ The access modes are ReadWriteOnce and ReadWriteOncePod, as filesystem or raw bl
 
 ## Install
 
+With Helm:
+
+```sh
+helm install virtomir-csi virtomir-csi --repo https://onurbaydas.github.io/VirtoMir/charts \
+  --namespace virtomir-csi --create-namespace \
+  --set virtomir.url=https://hv1:8420,virtomir.token=vmt_...,virtomir.insecure=true,storageClass.pool=default
+```
+
+Or with the manifests:
+
+
 The image is published for amd64 and arm64 with every release: `ghcr.io/onurbaydas/virtomir-csi:<version>` and `:latest` (the manifest below uses `:latest`; pin a version for production). To build it yourself:
 
 ```sh

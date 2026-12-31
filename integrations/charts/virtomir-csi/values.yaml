@@ -1,0 +1,23 @@
+# How to reach VirtoMir. Leave url empty to use a secret of your own, named virtomir, with the
+# keys url, token and (for a self-signed certificate) insecure=true.
+virtomir:
+  url: ""            # https://hv1:8420
+  token: ""          # an API token of an admin (Account, API tokens)
+  insecure: false    # accept VirtoMir's self-signed certificate
+
+image: ghcr.io/onurbaydas/virtomir-csi
+tag: ""              # default: the version of this chart
+
+storageClass:
+  create: true
+  name: virtomir
+  default: false
+  pool: default      # the VirtoMir storage pool; shared (NFS, Ceph RBD, iSCSI) when nodes run on several hosts
+  host: ""           # the cluster member whose pool it is
+  format: ""         # raw for LVM, iSCSI and Ceph pools
+  reclaimPolicy: Delete
+
+# Zones and addresses of nodes, and Services of type LoadBalancer through VirtoMir's SDN.
+cloud:
+  enabled: false
+  loadBalancerRange: ""   # first-last, like 192.0.2.10-192.0.2.40

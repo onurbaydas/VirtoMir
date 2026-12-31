@@ -1,0 +1,14 @@
+apiVersion: v2
+name: virtomir-operator
+description: VirtoMir virtual machines and projects as Kubernetes objects
+type: application
+version: 0.0.0       # set by scripts/build-charts.sh
+appVersion: 0.0.0
+home: https://github.com/onurbaydas/VirtoMir
+icon: https://raw.githubusercontent.com/onurbaydas/VirtoMir/main/docs/brand/logo-512.png
+sources:
+  - https://github.com/onurbaydas/VirtoMir/tree/main/integrations/virtomir-operator
+keywords: [operator, kvm, libvirt, virtualization, virtual-machines]
+annotations:
+  artifacthub.io/license: MPL-2.0
+  artifacthub.io/category: integration-delivery

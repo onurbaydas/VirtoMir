@@ -1,0 +1,14 @@
+apiVersion: v2
+name: virtomir-csi
+description: Persistent volumes for Kubernetes on VirtoMir machines (KVM), as virtio disks of the nodes
+type: application
+version: 0.0.0       # set by scripts/build-charts.sh
+appVersion: 0.0.0
+home: https://github.com/onurbaydas/VirtoMir
+icon: https://raw.githubusercontent.com/onurbaydas/VirtoMir/main/docs/brand/logo-512.png
+sources:
+  - https://github.com/onurbaydas/VirtoMir/tree/main/integrations/virtomir-csi
+keywords: [csi, storage, kvm, libvirt, virtualization]
+annotations:
+  artifacthub.io/license: MPL-2.0
+  artifacthub.io/category: storage

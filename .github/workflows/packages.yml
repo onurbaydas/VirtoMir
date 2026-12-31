@@ -1,11 +1,15 @@
 name: Packages
 
 # GitHub Packages for every v* tag:
-#   Containers  ghcr.io/onurbaydas/virtomir-csi, ghcr.io/onurbaydas/virtomir-operator (amd64 + arm64)
-#   npm         @onurbaydas/virtomir            (sdk/typescript)
+#   Containers  ghcr.io/onurbaydas/virtomir-csi, ghcr.io/onurbaydas/virtomir-operator,
+#               ghcr.io/onurbaydas/virtomir-cli (amd64 + arm64); also on Docker Hub with the secrets
+#               DOCKERHUB_USERNAME and DOCKERHUB_TOKEN
+#   npm         @onurbaydas/virtomir            (sdk/typescript); also on npmjs.com with the secret NPM_TOKEN
 #   Maven       io.github.onurbaydas:virtomir-client (sdk/java)
 #   NuGet       VirtoMir.Client                 (sdk/dotnet)
 #   RubyGems    virtomir                        (sdk/ruby)
+#   Helm        https://<owner>.github.io/<repo>/charts (integrations/charts, scripts/build-charts.sh)
+#   MCP         io.github.onurbaydas/virtomir in the MCP registry (packaging/mcp/server.json)
 # Pushes to main and pull requests that touch them only build and test; nothing is published.
 # New packages start private: make each one public once under the repository's Packages.
 on:
@@ -16,12 +20,20 @@ on:
       - 'sdk/**'
       - 'integrations/virtomir-csi/**'
       - 'integrations/virtomir-operator/**'
+      - 'integrations/charts/**'
+      - 'scripts/build-charts.sh'
+      - 'packaging/cli/**'
+      - 'cmd/virtomir/**'
       - '.github/workflows/packages.yml'
   pull_request:
     paths:
       - 'sdk/**'
       - 'integrations/virtomir-csi/**'
       - 'integrations/virtomir-operator/**'
+      - 'integrations/charts/**'
+      - 'scripts/build-charts.sh'
+      - 'packaging/cli/**'
+      - 'cmd/virtomir/**'
       - '.github/workflows/packages.yml'
   workflow_dispatch:
 
@@ -65,7 +77,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [virtomir-csi, virtomir-operator]
+        include:
+          - {image: virtomir-csi, context: integrations/virtomir-csi, file: integrations/virtomir-csi/Dockerfile}
+          - {image: virtomir-operator, context: integrations/virtomir-operator, file: integrations/virtomir-operator/Dockerfile}
+          - {image: virtomir-cli, context: ., file: packaging/cli/Dockerfile}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -84,15 +99,25 @@ jobs:
       - name: Build${{ env.PUBLISH == 'true' && ' and push' || '' }}
         env:
           IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          CONTEXT: ${{ matrix.context }}
+          FILE: ${{ matrix.file }}
+          HUB_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
           VERSION: ${{ needs.version.outputs.semver }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
           IMAGE="${IMAGE,,}"
           tags=(-t "$IMAGE:$VERSION")
           [[ "$PRERELEASE" == false ]] && tags+=(-t "$IMAGE:latest")
+          if [[ "$PUBLISH" == true && -n "$HUB_TOKEN" ]]; then
+            echo "$HUB_TOKEN" | docker login -u "$HUB_USER" --password-stdin
+            hub="docker.io/$HUB_USER/${IMAGE##*/}"
+            tags+=(-t "$hub:$VERSION")
+            [[ "$PRERELEASE" == false ]] && tags+=(-t "$hub:latest")
+          fi
           out=(--output type=cacheonly)
           [[ "$PUBLISH" == true ]] && out=(--push)
-          docker buildx build "integrations/${{ matrix.image }}" \
+          docker buildx build "$CONTEXT" -f "$FILE" \
             --platform linux/amd64,linux/arm64 \
             --build-arg "VERSION=$VERSION" \
             --label "org.opencontainers.image.version=$VERSION" \
@@ -126,6 +151,18 @@ jobs:
         run: |
           npm version "$VERSION" --no-git-tag-version --allow-same-version
           if [[ "$PRERELEASE" == true ]]; then npm publish --tag next; else npm publish; fi
+      - name: Publish to npmjs.com
+        if: env.PUBLISH == 'true'
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          if [ -z "$NPM_TOKEN" ]; then echo "::notice::NPM_TOKEN is not set: the package is only on GitHub Packages"; exit 0; fi
+          rc=$(mktemp)
+          printf '//registry.npmjs.org/:_authToken=%s\n@onurbaydas:registry=https://registry.npmjs.org\n' "$NPM_TOKEN" >"$rc"
+          tag=latest; [[ "$PRERELEASE" == true ]] && tag=next
+          npm pkg delete publishConfig
+          npm publish --userconfig "$rc" --registry https://registry.npmjs.org --access public --tag "$tag"
 
   maven:
     needs: version
@@ -214,6 +251,74 @@ jobs:
           chmod 600 ~/.gem/credentials
           gem push --key github --host "https://rubygems.pkg.github.com/${GITHUB_REPOSITORY_OWNER}" virtomir-*.gem
 
+  # The Helm chart repository on GitHub Pages, next to the apt and rpm ones.
+  charts:
+    needs: version
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: gh-pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Build
+        env:
+          VERSION: ${{ needs.version.outputs.semver }}
+        run: sh scripts/build-charts.sh "$VERSION" charts
+      - name: Publish to gh-pages
+        if: env.PUBLISH == 'true' && needs.version.outputs.prerelease == 'false'
+        env:
+          PAGES: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/charts
+        run: |
+          git fetch -q origin gh-pages
+          git worktree add site origin/gh-pages
+          mkdir -p site/charts
+          cp charts/*.tgz site/charts/
+          cp integrations/charts/artifacthub-repo.yml site/charts/
+          helm repo index site/charts --url "$PAGES"
+          cd site
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Helm charts of ${GITHUB_REF_NAME}"
+          git push -q origin HEAD:gh-pages
+
+  # The entry in the MCP registry. The registry reads the image, so that has to be public.
+  mcp-registry:
+    needs: [version, containers]
+    if: startsWith(github.ref, 'refs/tags/v') && needs.version.outputs.prerelease == 'false'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PUBLISHER: v1.8.1
+      VERSION: ${{ needs.version.outputs.semver }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Publish
+        run: |
+          token=$(curl -fsS "https://ghcr.io/token?scope=repository:${GITHUB_REPOSITORY_OWNER,,}/virtomir-cli:pull" | jq -r .token)
+          if ! curl -fsS -o /dev/null -H "Authorization: Bearer $token" -H "Accept: application/vnd.oci.image.index.v1+json" \
+              "https://ghcr.io/v2/${GITHUB_REPOSITORY_OWNER,,}/virtomir-cli/manifests/$VERSION"; then
+            echo "::warning::The image virtomir-cli is not public yet, so the MCP registry cannot read it. Make it public once and run this job again."
+            exit 0
+          fi
+          base="https://github.com/modelcontextprotocol/registry/releases/download/$PUBLISHER"
+          f=mcp-publisher_linux_amd64.tar.gz
+          curl -fsSLO "$base/$f"
+          curl -fsSLO "$base/$f.sigstore.json"
+          cosign verify-blob --bundle "$f.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$PUBLISHER" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$f"
+          tar xzf "$f" mcp-publisher
+          jq --arg v "$VERSION" '.version = $v | .packages[0].identifier |= sub(":[^:]*$"; ":" + $v)' packaging/mcp/server.json >server.json
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
+
   # Reports whether each package is public. New packages can start private, and GitHub has no API to
   # change that: a private one gets a warning naming the settings page.
   visibility:
@@ -227,7 +332,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ github.repository_owner }}
         run: |
-          for p in container/virtomir-csi container/virtomir-operator npm/virtomir \
+          for p in container/virtomir-csi container/virtomir-operator container/virtomir-cli npm/virtomir \
                    maven/io.github.onurbaydas.virtomir-client nuget/VirtoMir.Client rubygems/virtomir; do
             type="${p%%/*}"; name="${p#*/}"
             if v=$(gh api "/users/$OWNER/packages/$type/$name" --jq .visibility 2>/dev/null); then

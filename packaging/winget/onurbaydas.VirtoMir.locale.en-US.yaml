@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+PackageIdentifier: onurbaydas.VirtoMir
+PackageVersion: 1.5.0
+PackageLocale: en-US
+Publisher: onurbaydas
+PublisherUrl: https://github.com/onurbaydas
+PublisherSupportUrl: https://github.com/onurbaydas/VirtoMir/issues
+PackageName: VirtoMir
+PackageUrl: https://github.com/onurbaydas/VirtoMir
+License: AGPL-3.0-or-later
+LicenseUrl: https://github.com/onurbaydas/VirtoMir/blob/main/LICENSE
+ShortDescription: Command-line client and MCP server of VirtoMir, a web panel for KVM, other hypervisors and servers
+Moniker: virtomir
+Tags:
+- cli
+- kvm
+- libvirt
+- mcp
+- proxmox
+- virtualization
+ReleaseNotesUrl: https://github.com/onurbaydas/VirtoMir/releases/tag/v1.5.0
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0
