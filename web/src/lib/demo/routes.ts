@@ -44,6 +44,7 @@ export interface Reply {
 }
 
 import { machineProfiles, profilesDemo } from './profiles'
+import { accessDemo, approvalsDemo } from './approvals'
 import { permissionsDemo } from './permissions'
 import { backendsDemo, bucketsDemo } from './buckets'
 import { aclsDemo, forwardsDemo, zoneDemo } from './netextras'
@@ -1813,6 +1814,8 @@ export function handle(method: string, url: URL, body: any): Reply {
     if (a.job) return json(job('create', a.job.title, a.job.ms, a.job.run), a.status)
     return a.json === undefined ? none() : json(a.json, a.status)
   }
+  if (parts[0] === 'approvals') return approvalsDemo(method, parts.slice(1), body)
+  if (parts[0] === 'access') return accessDemo(method, parts.slice(1), body)
   if (parts[0] === 'permissions') return permissionsDemo(method, parts[1], q, body)
   if (parts[0] === 'backup-sessions') return json({ sessions: demoSessions })
   if (parts[0] === 'restore-sessions') return method === 'GET' ? json({ sessions: [] }) : json({ error: DEMO_ONLY }, 422)

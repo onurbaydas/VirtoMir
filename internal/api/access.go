@@ -148,6 +148,9 @@ func requiredRole(method, path string) auth.Role {
 		return auth.NoAccess // host-to-host protocol; the handlers check the peer or the join secret
 	case strings.HasPrefix(path, "/api/v1/tokens"), strings.HasPrefix(path, "/api/v1/account/"):
 		return auth.Viewer // everyone manages their own tokens and second factor (handlers check ownership)
+	case strings.HasPrefix(path, "/api/v1/approvals/") && method == http.MethodPost, strings.HasPrefix(path, "/api/v1/access/asks"),
+		strings.HasPrefix(path, "/api/v1/access/timed/"):
+		return auth.Viewer // everybody their own; the handlers check who may decide
 	case path == "/api/v1/activity/verify", path == "/api/v1/compliance/checks/run":
 		return auth.Operator
 	case path == "/api/v1/servers" && (method == http.MethodGet || method == http.MethodHead):

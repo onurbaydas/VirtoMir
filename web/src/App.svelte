@@ -11,6 +11,7 @@
   import VMwareImportPage from './lib/pages/VMwareImportPage.svelte'
   import HardwarePage from './lib/pages/HardwarePage.svelte'
   import AlertsPage from './lib/pages/AlertsPage.svelte'
+  import ApprovalsPage from './lib/pages/ApprovalsPage.svelte'
   import BackupsPage from './lib/pages/BackupsPage.svelte'
   import Sidebar from './lib/components/Sidebar.svelte'
   import ConnectionBanner from './lib/components/ConnectionBanner.svelte'
@@ -198,6 +199,8 @@
           <BackupsPage />
         {:else if route.name === 'alerts'}
           <AlertsPage tab={route.tab} />
+        {:else if route.name === 'approvals'}
+          <ApprovalsPage tab={route.tab} />
         {:else if route.name === 'activity'}
           <ActivityPage />
         {:else if route.name === 'account'}

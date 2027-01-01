@@ -337,7 +337,7 @@ func (s *Server) savePermission(w http.ResponseWriter, r *http.Request, id strin
 			g.ID = perm.NewID()
 			// A second grant for the same subject and object is a change of the first.
 			for _, old := range s.perms.List() {
-				if old.Subject == g.Subject && old.Object.Kind == g.Object.Kind && old.Object.ID == g.Object.ID {
+				if _, ends := old.Until(); !ends && old.Subject == g.Subject && old.Object.Kind == g.Object.Kind && old.Object.ID == g.Object.ID {
 					id = old.ID
 				}
 			}

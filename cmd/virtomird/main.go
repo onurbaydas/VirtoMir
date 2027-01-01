@@ -653,9 +653,11 @@ func run(c config, log *slog.Logger) error {
 		defer func() { <-haDone }() // disarms the watchdog before exiting
 	}
 
+	handler := apiServer.Handler()
+	safeGo(ctx, log, "approvals", apiServer.RunApprovals)
 	srv := &http.Server{
 		Addr:              c.listen,
-		Handler:           apiServer.Handler(),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second, // keep-alive connections nobody uses; no WriteTimeout (SSE, websockets, downloads)
 		TLSConfig:         tlsConf,

@@ -55,7 +55,7 @@
 
   const PAGE: Record<string, string> = {
     overview: t('Overview'), machines: t('Machines'), containers: t('Containers'), container: t('Containers'), hypervisors: t('Servers and platforms'), servers: t('Operating systems'), server: t('Operating systems'), 'hypervisor-machine': t('Servers and platforms'), new: t('New machine'), import: t('Import'), 'platform-import': t('Import'), 'vmware-import': t('Import'), storage: t('Storage'),
-    networks: t('Networks'), backups: t('Backups'), alerts: t('Alerts'), activity: t('Activity'), account: t('Account'),
+    networks: t('Networks'), backups: t('Backups'), alerts: t('Alerts'), approvals: t('Approvals'), activity: t('Activity'), account: t('Account'),
     hardware: t('Hardware'), reports: t('Reports'), insights: t('Insights'), cluster: t('Cluster'), setup: t('Setup'),
     customers: t('Customers'), invoices: t('Invoices'), catalog: t('Catalog'), projects: t('Projects'), ceph: t('Ceph'), sdn: t('SDN'), physnet: t('Physical network'),
     k8s: t('Kubernetes'), baremetal: t('Bare metal'), compliance: t('Compliance'), library: t('Content Library'), settings: t('Host settings'),

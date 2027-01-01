@@ -30,6 +30,7 @@
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal'
   import Layers from '@lucide/svelte/icons/layers'
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
+  import Stamp from '@lucide/svelte/icons/stamp'
   import SquareTerminal from '@lucide/svelte/icons/square-terminal'
   import Settings from '@lucide/svelte/icons/settings'
   import Building2 from '@lucide/svelte/icons/building-2'
@@ -97,6 +98,7 @@
           { name: 'compliance', href: '/compliance', label: t('Compliance'), icon: ShieldCheck, role: 'viewer' },
           { name: 'profiles', href: '/profiles', label: t('Profiles'), icon: SlidersHorizontal, role: 'viewer' },
           { name: 'library', href: '/library', label: t('Content Library'), icon: BookOpen, role: 'viewer' },
+          { name: 'approvals', href: '/approvals', label: t('Approvals'), icon: Stamp, role: 'viewer', beta: true },
           { name: 'activity', href: '/activity', label: t('Activity'), icon: ClockArrowUp, role: 'admin' },
         ] satisfies NavItem[],
       },

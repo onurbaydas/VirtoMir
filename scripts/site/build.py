@@ -34,6 +34,7 @@ PAGES = [
     ]),
     ("Guides", [
         ("servers.md", "Operating systems", "Services, updates, disks, users and more inside hosts, machines and servers"),
+        ("approvals.md", "Approvals", "A second person for powerful actions, and rights that end by themselves"),
         ("clouds.md", "Public clouds", "AWS, Azure, Google Cloud and Oracle Cloud"),
         ("instant.md", "Machines from backups", "Start from a backup, prove backups and notice encrypted ones"),
         ("customers.md", "Customers and invoices", "Metering, price lists, invoices, credit notes and budgets"),

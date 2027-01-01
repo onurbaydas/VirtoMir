@@ -147,7 +147,11 @@ func (g Grant) Tidy() (Grant, error) {
 // For is what a user has, directly and through their groups.
 func For(all []Grant, user string, groups []string) []Rule {
 	var out []Rule
+	now := time.Now()
 	for _, g := range all {
+		if g.Over(now) {
+			continue
+		}
 		if g.Subject.Kind == "user" && g.Subject.Name == user || g.Subject.Kind == "group" && slices.Contains(groups, g.Subject.Name) {
 			out = append(out, g.Rule)
 		}

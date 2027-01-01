@@ -288,6 +288,8 @@ type Options struct {
 }
 
 type Server struct {
+	approvals *approvalsAPI // set by Handler
+
 	replays           replayCache // writes sent again after a dropped connection (replay.go)
 	wifi              *wifibridge.Manager
 	wifiOnce          sync.Once
@@ -507,6 +509,9 @@ func (s *Server) FIPSInfo() compliance.FIPSInfo {
 	return s.fipsInfo
 }
 
+// RunApprovals lapses requests and ends timed rights; call Handler first.
+func (s *Server) RunApprovals(ctx context.Context) { s.approvals.run(ctx) }
+
 func (s *Server) Handler() http.Handler {
 	mux := newRouteMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
@@ -593,6 +598,8 @@ func (s *Server) Handler() http.Handler {
 	s.hypervisorRoutes(mux)
 
 	s.inner = mux
+	s.approvals = newApprovalsAPI(s, mux)
+	s.approvals.routes(mux)
 	spec := s.openAPI(mux.routes) // everything above, built once
 	mux.HandleFunc("GET /api/v1/openapi.json", func(w http.ResponseWriter, _ *http.Request) {
 		s.writeJSON(w, http.StatusOK, spec)
@@ -605,7 +612,7 @@ func (s *Server) Handler() http.Handler {
 	if s.ui != nil {
 		mux.Handle("GET /", spaHandler(s.ui))
 	}
-	return secureHeaders(s.guard(s.trace(s.replay(mux))))
+	return secureHeaders(s.guard(s.trace(s.replay(s.approvals.wrap(mux)))))
 }
 
 // sameOrigin: browsers send Origin (or Sec-Fetch-Site) with every cross-site write;
