@@ -265,6 +265,7 @@ type fakeDriver struct {
 	versions map[string]string // node name → kubelet version
 	failNode string            // its setup fails
 	noDNS    bool              // CoreDNS never starts
+	hold     chan struct{}     // no machine is made before it is closed
 	created  []string
 	deleted  []string
 	reserved []string
@@ -280,6 +281,9 @@ func newFake() *fakeDriver {
 }
 
 func (f *fakeDriver) CreateVM(_ context.Context, hostID string, r VMRequest) (string, error) {
+	if f.hold != nil {
+		<-f.hold
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !strings.HasPrefix(r.UserData, "#cloud-config") {
@@ -382,6 +386,7 @@ func newOrch(t *testing.T, f *fakeDriver) (*Orchestrator, *Store) {
 
 func TestLifecycle(t *testing.T) {
 	f := newFake()
+	f.hold = make(chan struct{})
 	o, st := newOrch(t, f)
 	c := testCluster(t, spec())
 	c.Spec.Hosts = []string{"h1"}
@@ -395,6 +400,7 @@ func TestLifecycle(t *testing.T) {
 	if err := o.Scale(ctx, "c1", 1); !errors.Is(err, ErrBusy) {
 		t.Errorf("scale while provisioning: %v", err)
 	}
+	close(f.hold)
 	o.Wait()
 	c, _ = st.Get("c1")
 	if c.State != StateReady || c.Endpoint != "https://10.0.0.11:6443" || len(f.created) != 3 {
