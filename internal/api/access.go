@@ -99,6 +99,9 @@ func (s *Server) memberAllowed(id auth.Identity, method, path string) bool {
 	if id.Role != auth.Member {
 		return false
 	}
+	if path == "/api/v1/desktops/mine" || strings.HasPrefix(path, "/api/v1/desktops/mine/") {
+		return true
+	}
 	switch method {
 	case http.MethodGet, http.MethodHead:
 		if path == "/api/v1/domains" || path == "/api/v1/projects" || path == "/api/v1/catalog/blueprints" ||
@@ -189,6 +192,8 @@ func requiredRole(method, path string) auth.Role {
 	case strings.HasPrefix(path, "/api/v1/containers/") && strings.HasSuffix(path, "/logs"),
 		strings.HasPrefix(path, "/api/v1/domains/") && strings.HasSuffix(path, "/container/log"):
 		return auth.Operator // applications write their users' data and tokens there
+	case strings.HasPrefix(path, "/api/v1/desktops/mine"):
+		return auth.Viewer // everybody their own; the handlers ask who may have one
 	case modelsPath(path) && method == http.MethodPost, path == "/api/v1/gpu/jobs" && method == http.MethodPost,
 		strings.HasPrefix(path, "/api/v1/gpu/jobs/"): // the handlers ask for the owner
 		return auth.Operator

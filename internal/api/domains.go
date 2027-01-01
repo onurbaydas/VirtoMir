@@ -391,21 +391,29 @@ func (s *Server) getDomain(w http.ResponseWriter, r *http.Request) {
 
 // deleteDomain: ?storage=remove also deletes the machine's own disks.
 func (s *Server) deleteDomain(w http.ResponseWriter, r *http.Request) {
-	uuid := r.PathValue("uuid")
-	res, err := s.backend.Delete(uuid, r.URL.Query().Get("storage") == "remove")
+	res, err := s.deleteMachine(r.Context(), r.PathValue("uuid"), r.URL.Query().Get("storage") == "remove")
 	if err != nil {
 		s.writeError(w, err)
 		return
+	}
+	s.done(w, http.StatusOK, res)
+}
+
+// deleteMachine deletes a machine and everything VirtoMir keeps about it.
+func (s *Server) deleteMachine(ctx context.Context, uuid string, disks bool) (virt.DeleteResult, error) {
+	res, err := s.backend.Delete(uuid, disks)
+	if err != nil {
+		return res, err
 	}
 	if f, ok := s.backend.(Firewaller); ok {
 		if err := f.RemoveFirewall(uuid); err != nil {
 			s.log.Warn("firewall of deleted machine", "machine", uuid, "err", err)
 		}
 	}
-	s.unplugOVN(r.Context(), uuid, "")
-	s.releaseAddresses(r.Context(), uuid)
+	s.unplugOVN(ctx, uuid, "")
+	s.releaseAddresses(ctx, uuid)
 	if s.forwards != nil {
-		s.forwards.Drop(r.Context(), func(f netfwd.Forward) bool { return f.Machine == uuid })
+		s.forwards.Drop(ctx, func(f netfwd.Forward) bool { return f.Machine == uuid })
 	}
 	// Its automatic snapshots and backups go with it (its backups stay until deleted).
 	if s.schedules != nil {
@@ -424,7 +432,7 @@ func (s *Server) deleteDomain(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	s.done(w, http.StatusOK, res)
+	return res, nil
 }
 
 // getDomainXML returns the raw domain XML; ?inactive=true selects the next-boot config.

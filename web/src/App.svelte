@@ -28,6 +28,7 @@
   import NetworksPage from './lib/pages/NetworksPage.svelte'
   import SDNPage from './lib/pages/SDNPage.svelte'
   import TrafficPage from './lib/pages/TrafficPage.svelte'
+  import DesktopsPage from './lib/pages/DesktopsPage.svelte'
   import GPUWorkPage from './lib/pages/GPUWorkPage.svelte'
   import CephPage from './lib/pages/CephPage.svelte'
   import PhysnetPage from './lib/pages/PhysnetPage.svelte'
@@ -199,6 +200,8 @@
           <NetworksPage />
         {:else if route.name === 'traffic'}
           <TrafficPage tab={route.tab} />
+        {:else if route.name === 'desktops'}
+          <DesktopsPage />
         {:else if route.name === 'gpu-work'}
           <GPUWorkPage tab={route.tab} />
         {:else if route.name === 'sdn'}

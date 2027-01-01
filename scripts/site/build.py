@@ -42,6 +42,7 @@ PAGES = [
         ("diagnose.md", "Why is it slow?", "Causes of slowness, incidents and what happens if something fails"),
         ("standards.md", "KVKK, ISO 27001, PCI DSS", "What a host can show an auditor, and what is left to you"),
         ("two-sites.md", "Two sites", "Hosts in two buildings: votes, witness, and what happens if one is lost"),
+        ("desktops.md", "Desktops", "Pools of desktops from a template, opened in the browser"),
         ("gpu-work.md", "Models and GPU jobs", "Language models on your own hardware, and jobs that wait for a card"),
         ("energy.md", "Electricity", "Watts, cost and CO2 of hosts and machines"),
         ("host-health.md", "Host health", "Failing hardware, emptying a host, application checks"),

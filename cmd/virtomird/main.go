@@ -599,6 +599,7 @@ func run(c config, log *slog.Logger) error {
 	safeGo(ctx, log, "workflows", apiServer.RunWorkflows)
 	safeGo(ctx, log, "traffic", apiServer.RunTraffic)
 	safeGo(ctx, log, "attacks", apiServer.RunAttacks)
+	safeGo(ctx, log, "desktops", apiServer.RunDesktops)
 	safeGo(ctx, log, "GPU work", apiServer.RunGPUWork)
 	safeGo(ctx, log, "host health", apiServer.RunResilience)
 	safeGo(ctx, log, "continuous protection", apiServer.RunJournal)

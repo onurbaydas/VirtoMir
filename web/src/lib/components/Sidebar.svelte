@@ -5,6 +5,7 @@
   import Sun from '@lucide/svelte/icons/sun'
   import Moon from '@lucide/svelte/icons/moon'
   import MonitorCog from '@lucide/svelte/icons/monitor-cog'
+  import MonitorPlay from '@lucide/svelte/icons/monitor-play'
   import ListChecks from '@lucide/svelte/icons/list-checks'
   import GitBranch from '@lucide/svelte/icons/git-branch'
   import HardDrive from '@lucide/svelte/icons/hard-drive'
@@ -136,6 +137,7 @@
         items: [
           { name: 'projects', href: '/projects', label: t('Projects'), icon: FolderKanban, role: 'admin' },
           { name: 'catalog', href: '/catalog', label: t('Catalog'), icon: ShoppingBag, role: 'viewer' },
+          { name: 'desktops', href: '/desktops', label: t('Desktops'), icon: MonitorPlay, role: 'viewer', beta: true },
           { name: 'environments', href: '/environments', label: t('Environments'), icon: CopyPlus, role: 'viewer', beta: true },
           { name: 'customers', href: '/customers', label: t('Customers'), icon: Building2, role: 'admin' },
         ] satisfies NavItem[],

@@ -90,6 +90,7 @@ func (s *Server) consoleVNC(w http.ResponseWriter, r *http.Request) {
 	}
 	ws.SetReadLimit(consoleReadLimit)
 	s.recordConsole(r, uuid, "vnc")
+	defer s.screenOpen(uuid)()
 
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
@@ -126,6 +127,7 @@ func (s *Server) consoleSPICE(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ws.SetReadLimit(consoleReadLimit)
+	defer s.screenOpen(uuid)()
 	if s.firstSpiceChannel(identity(r).Name, uuid) {
 		s.recordConsole(r, uuid, "spice")
 	}

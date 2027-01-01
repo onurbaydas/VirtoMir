@@ -136,7 +136,16 @@ func (s *Server) rulesOf(id auth.Identity) []perm.Rule {
 	if s.perms == nil || id.Token != "" {
 		return nil
 	}
-	return perm.For(s.perms.List(), id.Name, s.groupsOf(id.Name))
+	rules := perm.For(s.perms.List(), id.Name, s.groupsOf(id.Name))
+	if s.desktops != nil {
+		granted := rules
+		for _, d := range s.desktops.svc.Of(id.Name) { // the desktops they have now, as long as they may use the pool
+			if d.UUID != "" && slices.Contains(perm.On(granted, s.desktops.poolObject(d.Pool), ""), perm.View) {
+				rules = append(rules, perm.Rule{Object: perm.Object{Kind: perm.Machine, ID: d.UUID, Name: d.Name}, Relations: []string{perm.View, perm.Console}})
+			}
+		}
+	}
+	return rules
 }
 
 func (s *Server) relations(id auth.Identity, o perm.Object) []string {

@@ -5,6 +5,7 @@
   import { session } from '../session.svelte'
   import StatePill from '../components/StatePill.svelte'
   import MachineActions from '../components/MachineActions.svelte'
+  import MyDesktops from '../components/MyDesktops.svelte'
   import BucketsDialog from '../components/BucketsDialog.svelte'
   import { storage } from '../storage'
   import Archive from '@lucide/svelte/icons/archive'
@@ -15,6 +16,7 @@
 
   // The buckets of their projects; most have none, and then nothing about them is shown.
   let hasBuckets = $state(false)
+  let desks = $state(0)
   let bucketsOpen = $state(false)
   $effect(() => {
     storage.buckets().then((r) => (hasBuckets = r.buckets.length > 0)).catch(() => {})
@@ -30,6 +32,7 @@
   {#if hasBuckets}<button class="ui-btn" onclick={() => (bucketsOpen = true)}><Archive size={15} /> {t('S3 buckets')}</button>{/if}
 </header>
 <BucketsDialog bind:open={bucketsOpen} />
+<MyDesktops onloaded={(n) => (desks = n)} />
 
 <section class="ui-panel">
   {#if !live.snapshot}
@@ -45,7 +48,7 @@
         </span>
       </div>
     {:else}
-      <p class="muted pad">{t('You have access to no machine yet. Ask an admin.')}</p>
+      <p class="muted pad">{desks ? t('No other machines.') : t('You have access to no machine yet. Ask an admin.')}</p>
     {/each}
   {/if}
 </section>

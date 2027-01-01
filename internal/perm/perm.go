@@ -40,11 +40,13 @@ const (
 	Server = "server"
 	// Models are the language models of the model servers.
 	Models = "models"
+	// Desktops is a pool of desktops: seeing it is taking a desktop of it.
+	Desktops = "desktops"
 )
 
 var kinds = map[string][]string{
 	Machine: Relations, Project: Relations, Cluster: Relations,
-	Pool: {View, Edit, Delete}, Network: {View, Operate, Edit, Delete}, Server: {View, Operate}, Models: {View, Operate},
+	Pool: {View, Edit, Delete}, Network: {View, Operate, Edit, Delete}, Server: {View, Operate}, Models: {View, Operate}, Desktops: {View},
 }
 
 // Object is one machine (by UUID), pool or network (by name), project (by ID) the cluster or a server (by ID).
@@ -99,7 +101,7 @@ func NewID() string {
 func (r Rule) Tidy() (Rule, error) {
 	allowed, ok := kinds[r.Object.Kind]
 	if !ok {
-		return r, sharedstore.Invalidf("no objects of kind %q (machine, pool, network, project, server, models or cluster)", r.Object.Kind)
+		return r, sharedstore.Invalidf("no objects of kind %q (machine, pool, network, project, server, models, desktops or cluster)", r.Object.Kind)
 	}
 	r.Object.ID = strings.TrimSpace(r.Object.ID)
 	switch {
@@ -168,7 +170,7 @@ func On(rules []Rule, o Object, project string) []string {
 	have := map[string]bool{}
 	for _, r := range rules {
 		k, id := r.Object.Kind, r.Object.ID
-		hit := k == Cluster && o.Kind != Server || k == o.Kind && (id == o.ID || k == Machine && strings.EqualFold(id, o.ID)) ||
+		hit := k == Cluster && o.Kind != Server && o.Kind != Desktops || k == o.Kind && (id == o.ID || k == Machine && strings.EqualFold(id, o.ID)) ||
 			k == Project && o.Kind == Machine && project != "" && id == project
 		if !hit {
 			continue

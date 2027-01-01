@@ -61,7 +61,7 @@ const KindPolicy = "policy"
 // Kinds in the order they are shown.
 var Kinds = []Kind{
 	{ID: "machine", Title: "Delete machines", Hint: "Virtual machines, containers and Kubernetes clusters, here and on other hypervisors", rules: on(
-		"DELETE /domains/{uuid}", "DELETE /hypervisors/{hv}/machines/{id}", "DELETE /containers/{engine}/{id}", "DELETE /k8s/clusters/{id}",
+		"DELETE /domains/{uuid}", "DELETE /hypervisors/{hv}/machines/{id}", "DELETE /containers/{engine}/{id}", "DELETE /k8s/clusters/{id}", "DELETE /desktops/pools/{id}",
 		"DELETE /instant/sessions/{id}")},
 	{ID: "disk", Title: "Delete disks and pools", Hint: "Volumes, files and pools, and machines deleted with their disks", rules: append(on(
 		"DELETE /storage/pools/{pool}/volumes/{vol}", "DELETE /storage/pools/{pool}/files", "DELETE /storage/pools/{pool}",

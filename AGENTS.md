@@ -112,6 +112,8 @@ internal/timeline/   ← what happened to a machine, one list: libvirt's lifecyc
                        the activity log, configuration history, snapshots, backups and alerts folded into one story (Fold)
 internal/gpuwork/     ← the host's own GPUs in containers: cards.go gives a container device nodes and the driver's libraries (no toolkit), models.go runs Ollama
                        behind VirtoMir's sign-in, queue.go is the line of GPU jobs. API: internal/api/gpuwork.go; docs/gpu-work.md; TestLiveGPU, TestLiveModels
+internal/desktops/    ← pools of desktops: linked clones of a template kept ready, given to people, deleted or shut down when idle; who may use a pool is a
+                       permission of kind `desktops`. API: internal/api/desktops.go; docs/desktops.md
 internal/flows/      ← who talks to whom (docs/traffic.md): conntrack.go and netlink_linux.go read the kernel's connections, sniff.go tcpdump inside bridges,
                        store.go one file per day, propose.go rules from flows, segments.go tags to rule sets, change.go trials that undo themselves,
                        explain.go why something does not get through. API: internal/api/flows.go
