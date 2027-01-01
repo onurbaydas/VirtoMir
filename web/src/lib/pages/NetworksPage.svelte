@@ -2,6 +2,7 @@
   import { allFailed, list } from '../reply'
   import { t } from '../i18n.svelte'
   import ObjectXmlDialog from '../components/ObjectXmlDialog.svelte'
+  import WhatIfDialog from '../components/WhatIfDialog.svelte'
   import KeyRound from '@lucide/svelte/icons/key-round'
   import PermissionsPanel from '../components/PermissionsPanel.svelte'
   import FileCode from '@lucide/svelte/icons/file-code'
@@ -314,6 +315,7 @@
     const m = Math.round((s * 1000 - Date.now()) / 60000)
     return m <= 0 ? t('expired') : m < 60 ? t('{m} min', { m }) : t('{h} h', { h: Math.round(m / 60) })
   }
+  let whatIfOpen = $state(false)
 </script>
 
 <ObjectXmlDialog
@@ -330,12 +332,15 @@
 
 <svelte:head><title>{t('Networks · VirtoMir')}</title></svelte:head>
 
+<WhatIfDialog bind:open={whatIfOpen} kind="network" />
+
 <header class="page-head">
   <div>
     <h1>{t('Networks')}</h1>
     <p class="lead">{t('Virtual networks connect machines to each other, to the host and to the outside world.')}</p>
   </div>
   <div class="head-right">
+    <button class="ui-btn" onclick={() => (whatIfOpen = true)}>{t('What happens if…')}</button>
     <button class="ui-btn" onclick={() => (snifferOpen = true)}><Radio size={14} /> {t('Packet capture')}</button>
     <button class="ui-btn primary" disabled={!session.can('admin')} title={session.why('admin')} onclick={openNew}><Plus size={15} /> {t('New network')}</button>
   </div>

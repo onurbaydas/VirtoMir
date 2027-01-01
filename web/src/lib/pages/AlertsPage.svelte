@@ -19,6 +19,7 @@
   import { session } from '../session.svelte'
   import { toasts } from '../toast.svelte'
   import Dialog from '../components/Dialog.svelte'
+  import IncidentsList from '../components/IncidentsList.svelte'
 
   let { tab = '' }: { tab?: string } = $props()
   let view = $derived(tab === 'rules' || tab === 'notifications' ? tab : 'alerts')
@@ -252,6 +253,7 @@
 </div>
 
 {#if view === 'alerts'}
+  {#if alerts.active.length}<IncidentsList />{/if}
   {#if alerts.active.length === 0}
     <div class="ok ui-panel">
       <CircleCheck size={30} strokeWidth={1.5} />

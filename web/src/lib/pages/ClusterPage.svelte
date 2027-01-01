@@ -13,6 +13,7 @@
   import { session } from '../session.svelte'
   import { toasts } from '../toast.svelte'
   import ConfirmButton from '../components/ConfirmButton.svelte'
+  import WhatIfDialog from '../components/WhatIfDialog.svelte'
   import ClusterOverview from '../components/ClusterOverview.svelte'
   import HaClusterPanel from '../components/HaClusterPanel.svelte'
   import ResourcePoolsPanel from '../components/ResourcePoolsPanel.svelte'
@@ -96,15 +97,19 @@
     if (!isSelf && cluster.current?.id === id) cluster.open(self?.id ?? '')
     await cluster.refresh()
   }
+  let whatIfOpen = $state(false)
 </script>
 
 <svelte:head><title>{t('Cluster · VirtoMir')}</title></svelte:head>
+
+<WhatIfDialog bind:open={whatIfOpen} kind="host" />
 
 <header class="page-head">
   <div>
     <h1>{t('Cluster')}</h1>
     <p class="lead">{t('Manage several hosts from one place. Every host keeps running VirtoMir on its own — if one is down, the others carry on.')}</p>
   </div>
+  <div class="head-right"><button class="ui-btn" onclick={() => (whatIfOpen = true)}>{t('What happens if…')}</button></div>
 </header>
 
 {#if info === null}

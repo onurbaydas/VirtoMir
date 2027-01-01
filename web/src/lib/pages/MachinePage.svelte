@@ -16,6 +16,7 @@
   import { copy } from '../machine'
   import { router } from '../router.svelte'
   import StatePill from '../components/StatePill.svelte'
+  import SlowCard from '../components/SlowCard.svelte'
   import StatCard from '../components/StatCard.svelte'
   import Sparkline from '../components/Sparkline.svelte'
   import MachineActions from '../components/MachineActions.svelte'
@@ -542,6 +543,7 @@
 
   {#if tab === 'overview'}
     {#if liveDom}<PerformancePanel d={liveDom} devices={detail.devices} />{/if}
+    <SlowCard uuid={detail.uuid} name={detail.name} />
     <div class="grid" role="tabpanel">
       <section class="panel">
         <h2>{t('System')}</h2>

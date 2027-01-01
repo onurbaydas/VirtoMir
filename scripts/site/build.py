@@ -36,6 +36,7 @@ PAGES = [
         ("servers.md", "Operating systems", "Services, updates, disks, users and more inside hosts, machines and servers"),
         ("approvals.md", "Approvals", "A second person for powerful actions, and rights that end by themselves"),
         ("clouds.md", "Public clouds", "AWS, Azure, Google Cloud and Oracle Cloud"),
+        ("diagnose.md", "Why is it slow?", "Causes of slowness, incidents and what happens if something fails"),
         ("instant.md", "Machines from backups", "Start from a backup, prove backups and notice encrypted ones"),
         ("customers.md", "Customers and invoices", "Metering, price lists, invoices, credit notes and budgets"),
         ("wifi-bridge.md", "Bridge to Wi-Fi", "How machines get addresses of a wireless network"),

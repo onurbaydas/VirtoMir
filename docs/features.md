@@ -98,6 +98,9 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - **Busiest machines** right now, and "would N more machines fit?" from live numbers (with an N+1 check in a cluster)
 - **Reports**: capacity, machine inventory and backup compliance over the whole cluster — HTML (prints to PDF), CSV or JSON, on demand or on a schedule
 - **Insights**: capacity forecasts (when a host or pool runs full), right-sizing suggestions for machines that ask for more than they use, and alerts when a machine's metrics leave their usual range
+- **Why is it slow?** *(beta, [how it works](diagnose.md))*: one sentence with the likely cause, one remedy and the measurements behind it, for a machine or a host; a button applies it where that is one safe change
+- **Incidents** *(beta)*: alerts that belong together as one, with the likely root first and what was changed shortly before
+- **What happens if…** *(beta)*: what stops and what goes on when a host, storage pool or network is switched off, and whether the other hosts have room when any one dies
 - **Compliance**: security checks of every host (sVirt confinement, SSH root login, host firewall, kernel pointer hiding, core dumps, time sync) with the FIPS mode shown, and a tamper-evident activity log that can be verified
 - **Approvals** *(experimental)*: deleting machines, disks or backups, switching firewalls off, changing users and other powerful actions can wait for a [second administrator](approvals.md); each runs once, with the rights the requester has then, and running one without approval alerts everybody
 - **Rights for a limited time**: “operate this machine until 18:00”, given by an administrator or asked for with a reason; they end by themselves

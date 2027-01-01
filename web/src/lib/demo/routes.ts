@@ -32,6 +32,7 @@ import { serversDemo, type DemoOS } from './servers'
 import { containersDemo, engineInstalled, enginesDemo, enginesOf } from './containers'
 import { archivesDemo } from './archives'
 import { instantDemo } from './instant'
+import { diagnoseDemo } from './diagnose'
 import { businessDemo } from './business'
 import { cloudOf, cloudsDemo, importsDemo } from './imports'
 import { cloudHypervisors, copyToHvDemo, hypervisorsDemo, hypervisorsOf } from './hypervisors'
@@ -1735,6 +1736,8 @@ export function handle(method: string, url: URL, body: any): Reply {
   const q = url.searchParams
   const op = `${method} ${path}`
   const parts = path.split('/').slice(3).map(decodeURIComponent) // after /api/v1
+  const answer = diagnoseDemo(host, method, parts, q)
+  if (answer) return answer
   if (parts[0] === 'containers' || parts[0] === 'engines') {
     // The machines and servers have an engine each, like the hosts.
     const other = q.get('server')

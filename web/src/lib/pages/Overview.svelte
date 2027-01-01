@@ -7,6 +7,7 @@
   import { isActive, live } from '../live.svelte'
   import { formatKiB, formatMHz, formatPercent, plural } from '../format'
   import StatCard from '../components/StatCard.svelte'
+  import SlowCard from '../components/SlowCard.svelte'
   import Sparkline from '../components/Sparkline.svelte'
   import IOChart from '../components/IOChart.svelte'
   import HistoryChart from '../components/HistoryChart.svelte'
@@ -168,6 +169,7 @@
 </div>
 
 <aside class="ov-side">
+    <SlowCard name={live.host?.hostname ?? ''} />
   <NoisyNeighborsPanel />
   <RecentActivity />
   {#if cluster.clustered}<CapacitySimulator />{/if}

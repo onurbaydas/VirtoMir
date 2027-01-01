@@ -2,6 +2,7 @@
   import { allFailed } from '../reply'
   import { t } from '../i18n.svelte'
   import ObjectXmlDialog from '../components/ObjectXmlDialog.svelte'
+  import WhatIfDialog from '../components/WhatIfDialog.svelte'
   import KeyRound from '@lucide/svelte/icons/key-round'
   import PermissionsPanel from '../components/PermissionsPanel.svelte'
   import FileCode from '@lucide/svelte/icons/file-code'
@@ -320,6 +321,7 @@
   const browsable = (p: Pool) => p.active && ['dir', 'fs', 'netfs'].includes(p.type)
   const usedPct = (p: Pool) => (p.capacityBytes ? (p.allocationBytes / p.capacityBytes) * 100 : 0)
   const fmtLabel = (v: Volume) => (v.format === 'iso' ? 'ISO image' : v.format ? v.format.toUpperCase() : v.type)
+  let whatIfOpen = $state(false)
 </script>
 
 <ObjectXmlDialog
@@ -336,12 +338,15 @@
 
 <svelte:head><title>{t('Storage · VirtoMir')}</title></svelte:head>
 
+<WhatIfDialog bind:open={whatIfOpen} kind="pool" name={current?.name ?? ''} />
+
 <header class="page-head">
   <div>
     <h1>{t('Storage')}</h1>
     <p class="lead">{t('Disk images and installation media live in storage pools, usually directories on this host.')}</p>
   </div>
   <div class="head-right">
+    <button class="ui-btn" onclick={() => (whatIfOpen = true)}>{t('What happens if…')}</button>
     <ActionMenu label={t('More storage tools')} items={moreTools} />
     <button class="ui-btn" onclick={() => (orphanedOpen = true)} title={t('Find disks not attached to any VM')}>
       <HardDrive size={15} /> {t('Unused disks')}

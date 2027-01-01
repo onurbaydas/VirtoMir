@@ -339,6 +339,7 @@ type Server struct {
 	clouds          *imports.Accounts
 	instant         *instant.Service
 	business        *businessAPI
+	diagnose        *diagnoseAPI
 	importSlots     chan struct{} // one for each machine copied at the same time
 	vmwareStore     ConnectionStorer
 	vmwareWaves     WaveRunner
@@ -498,6 +499,7 @@ func NewServer(o Options) *Server {
 		s.contentSync.SetPeers(s)
 	}
 	s.business = newBusinessAPI(s)
+	s.diagnose = newDiagnoseAPI(s)
 	return s
 }
 
@@ -596,6 +598,7 @@ func (s *Server) Handler() http.Handler {
 	s.containerRoutes(mux)
 	s.serverRoutes(mux)
 	s.hypervisorRoutes(mux)
+	s.diagnose.routes(mux)
 
 	s.inner = mux
 	s.approvals = newApprovalsAPI(s, mux)
