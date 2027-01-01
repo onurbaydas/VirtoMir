@@ -853,7 +853,7 @@ func TestUnknownFenceActionDoesNothing(t *testing.T) {
 		t.Error("the BMC was asked")
 		return nil, nil
 	}}
-	if _, err := f.Fence(context.Background(), FenceAgent{Driver: "ipmi", Endpoint: "bmc"}, "on"); err == nil {
+	if _, err := f.Fence(context.Background(), FenceAgent{Driver: "ipmi", Endpoint: "bmc"}, "explode"); err == nil {
 		t.Error("accepted")
 	}
 }

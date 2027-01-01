@@ -42,6 +42,7 @@ type resilienceAPI struct {
 	hardware *health.Collector
 	settings *shared.Doc[healthSettings]
 	apps     *appsAPI
+	power    *powerAPI // switching empty hosts off and on
 
 	looking sync.Mutex
 	mu      sync.Mutex
@@ -71,6 +72,7 @@ func newResilienceAPI(s *Server, dir string) *resilienceAPI {
 		a.settings, _ = shared.Open("host health settings", "", func(*healthSettings) error { return nil })
 	}
 	a.apps = newAppsAPI(s, file("app-checks.json"))
+	a.power = newPowerAPI(s, file("host-power.json"))
 	return a
 }
 
@@ -82,11 +84,13 @@ func (a *resilienceAPI) routes(mux *routeMux) {
 	mux.HandleFunc("GET /api/v1/resilience/evacuation", a.getEvacuation)
 	mux.HandleFunc("POST /api/v1/resilience/evacuation", a.startEvacuation)
 	a.apps.routes(mux)
+	a.power.routes(mux)
 }
 
 // Run looks at the hardware every quarter of an hour and at the applications all the time.
 func (a *resilienceAPI) Run(ctx context.Context) {
 	go a.apps.Run(ctx)
+	go a.power.Run(ctx)
 	t := time.NewTicker(healthEvery)
 	defer t.Stop()
 	for {

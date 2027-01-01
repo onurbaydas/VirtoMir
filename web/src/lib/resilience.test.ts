@@ -28,6 +28,12 @@ describe('resilience', () => {
       const r = resilienceDemo(method, parts, new URLSearchParams(key ? { key } : {}), body, 'a1b2c3d4e5f60718', start as never)!
       return { status: r.status, json: r.body ? JSON.parse(r.body) : undefined }
     }
+    const power = () => call('GET', ['resilience', 'power']).json
+    const busy = power().hosts.find((x: { blockers: string[] }) => x.blockers.length)
+    expect(call('POST', ['resilience', 'power', busy.id, 'sleep']).status).toBe(409)
+    expect(call('POST', ['resilience', 'power', busy.id, 'wake']).status).toBe(409)
+    expect(call('PUT', ['resilience', 'power'], { auto: true, idleMinutes: 5 }).status).toBe(422)
+    expect(call('PUT', ['resilience', 'power'], { auto: true, idleMinutes: 120, maySleep: [busy.id] }).json.hosts.filter((x: { maySleep: boolean }) => x.maySleep)).toHaveLength(1)
     const h = call('GET', ['resilience', 'health']).json
     expect(h.findings.length).toBeGreaterThan(0)
     expect(call('GET', ['resilience', 'health', 'history'], undefined, h.findings[0].key).json.points.length).toBeGreaterThan(10)

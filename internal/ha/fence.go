@@ -26,6 +26,7 @@ const (
 	// FencePXE boots from the network once: on if it is off, reset if it is on (bare-metal
 	// onboarding, ADR-0077).
 	FencePXE FenceAction = "pxe"
+	FenceOn  FenceAction = "on" // switch it on (a host VirtoMir switched off, ADR-0098)
 )
 
 // FenceResult is the outcome of one fence call.
@@ -81,7 +82,7 @@ func (f *Fencer) Fence(ctx context.Context, a FenceAgent, action FenceAction) (F
 	res := FenceResult{NodeID: a.NodeID, Driver: a.Driver, Action: action, Time: time.Now()}
 	var err error
 	switch action {
-	case FenceStatus, FenceOff, FenceReboot, FencePXE:
+	case FenceStatus, FenceOff, FenceReboot, FencePXE, FenceOn:
 	default: // the drivers would take it for "off"
 		err = fmt.Errorf("unknown fence action %q", action)
 		res.Message = err.Error()
@@ -147,6 +148,11 @@ func (f *Fencer) ipmi(ctx context.Context, a FenceAgent, action FenceAction) (st
 		return status()
 	case FenceReboot:
 		if _, err := run("chassis", "power", "cycle"); err != nil {
+			return "", err
+		}
+		return status()
+	case FenceOn:
+		if _, err := run("chassis", "power", "on"); err != nil {
 			return "", err
 		}
 		return status()
@@ -269,6 +275,14 @@ func (f *Fencer) redfish(ctx context.Context, a FenceAgent, action FenceAction) 
 		return status()
 	case FenceReboot:
 		if err := call(http.MethodPost, sys+"/Actions/ComputerSystem.Reset", map[string]string{"ResetType": "ForceRestart"}, nil); err != nil {
+			return "", err
+		}
+		return status()
+	case FenceOn:
+		if power, err := status(); err != nil || power == "on" {
+			return power, err // some BMCs refuse "On" for a server that is on
+		}
+		if err := call(http.MethodPost, sys+"/Actions/ComputerSystem.Reset", map[string]string{"ResetType": "On"}, nil); err != nil {
 			return "", err
 		}
 		return status()

@@ -19,6 +19,23 @@ export interface HostHealth {
 export interface Point { t: string; v: number }
 export interface PlannedMove { vmUuid: string; vmName: string; targetHostId: string; targetHostName: string; memKiB: number }
 export interface Evacuation { moves: PlannedMove[]; stays: string[]; problems: string[]; job?: string }
+/** One host and whether it can be switched off. */
+export interface HostPowerRow {
+  id: string
+  name: string
+  self: boolean
+  awake: boolean
+  asleep: boolean
+  since?: string
+  by?: string
+  maySleep: boolean
+  proven: boolean
+  stays: boolean
+  ways: string[]
+  blockers: string[]
+  idleSince?: string
+}
+export interface HostPower { clustered: boolean; auto: boolean; idleMinutes: number; hosts: HostPowerRow[] }
 
 export type CheckKind = 'tcp' | 'http' | 'service' | 'heartbeat'
 export interface Check { kind: CheckKind; port?: number; tls?: boolean; path?: string; status?: number; name?: string; maxAgeSec?: number }
@@ -42,6 +59,7 @@ export interface AppChecks { watch: SavedWatch | null; state: AppState | null; c
 const enc = encodeURIComponent
 const base = '/api/v1/resilience'
 const health = (h: HostHealth): HostHealth => ({ ...h, readings: list(h.readings), sources: list(h.sources), findings: list(h.findings) })
+const power = (p: HostPower): HostPower => ({ ...p, hosts: list(p.hosts).map((h) => ({ ...h, ways: list(h.ways), blockers: list(h.blockers) })) })
 
 export const resilience = {
   health: async () => health(await api.get<HostHealth>(`${base}/health`)),
@@ -53,6 +71,10 @@ export const resilience = {
     return { ...e, moves: list(e.moves), stays: list(e.stays), problems: list(e.problems) }
   },
   evacuate: () => api.post<Job>(`${base}/evacuation`),
+  power: async () => power(await api.get<HostPower>(`${base}/power`)),
+  savePower: async (s: { auto: boolean; idleMinutes: number; maySleep: string[] }) => power(await api.put<HostPower>(`${base}/power`, s)),
+  sleep: (id: string) => api.post(`${base}/power/${enc(id)}/sleep`),
+  wake: (id: string) => api.post<Job>(`${base}/power/${enc(id)}/wake`),
   appChecks: (uuid: string) => api.get<AppChecks>(`/api/v1/domains/${enc(uuid)}/app-checks`),
   saveAppChecks: (uuid: string, w: Watch) => api.put<AppChecks>(`/api/v1/domains/${enc(uuid)}/app-checks`, w),
   deleteAppChecks: (uuid: string) => api.delete(`/api/v1/domains/${enc(uuid)}/app-checks`),

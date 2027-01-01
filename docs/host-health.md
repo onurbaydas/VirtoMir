@@ -34,6 +34,35 @@ at risk, seen by two looks in a row, and happens at most once in 24 hours, never
 upgrade. Nothing stops other machines from being placed on the host afterwards: repair it, or
 take it out of DRS.
 
+## Switching empty hosts off
+
+On the same page, in a cluster: a host on which nothing runs can be switched off and on again.
+VirtoMir shuts it down normally; nothing is suspended.
+
+A host stays on, and the page says why, while anything speaks against it: a running or paused
+machine, a container, a job, an automatic backup of a machine on it, replicas it receives, a
+service others may use (Ceph, NFS, Samba, iSCSI, a database, a web server, a VPN and so on),
+somebody signed in, a rolling upgrade, or high availability that would lose its quorum.
+
+It is switched on through its **BMC** (the one set up under High availability) or through
+**Wake-on-LAN**: VirtoMir finds the cards that can do it, tells them to before the host goes
+off, and lets every member that is on send the packets. Many servers also need Wake-on-LAN to be
+allowed in their firmware setup, and the packets stay inside one network.
+
+Off unless switched on: do this by itself. Then
+
+- only hosts you ticked are switched off, and only after VirtoMir has once switched them on
+  again successfully; until then do it by hand with somebody near the server;
+- a host goes off after the time you chose with nothing to do, when the others stay below 60 %
+  of their memory and CPU without it;
+- a ticked host is switched on when the others pass 80 %;
+- one host always stays on, one change is followed by 15 minutes of rest, and nothing is
+  switched off while a member does not answer.
+
+Machines are not gathered on fewer hosts to empty one: move them yourself or with the button above.
+
+Tried with made-up hosts only, not yet with a real server, a real BMC or a real network card.
+
 ## Application checks
 
 On a machine's page, Advanced: what has to work, and what to do when it does not.

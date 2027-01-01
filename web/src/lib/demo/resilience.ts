@@ -1,6 +1,6 @@
 // The demo's hardware health, evacuation and application checks.
 import type { Job } from '../api'
-import { missing, type AppChecks, type Finding, type Reading, type Watch } from '../resilience'
+import { missing, type AppChecks, type Finding, type HostPower, type Reading, type Watch } from '../resilience'
 import * as w from './world'
 
 const json = (v: unknown, status = 200) => ({ status, body: JSON.stringify(v), type: 'application/json' })
@@ -51,6 +51,23 @@ function evacuation(host: string) {
   return { moves, stays, problems: [] }
 }
 
+const sleeping = new Map<string, string>() // host → since
+const power = { auto: false, idleMinutes: 60, may: new Set<string>(), proven: new Set<string>() }
+function hostPower(host: string): HostPower {
+  const lead = w.HOSTS.map((h) => h.id).filter((id) => !sleeping.has(id)).sort()[0]
+  return {
+    clustered: true, auto: power.auto, idleMinutes: power.idleMinutes,
+    hosts: w.HOSTS.map((h, i) => {
+      const n = w.onHost(h.id).filter((m) => m.state !== 'shutoff').length
+      const asleep = sleeping.has(h.id)
+      return {
+        id: h.id, name: h.name, self: h.id === host, awake: !asleep, asleep, since: sleeping.get(h.id), by: asleep ? 'demo' : undefined, maySleep: power.may.has(h.id), proven: power.proven.has(h.id),
+        stays: h.id === lead, ways: i === 1 ? ['Wake-on-LAN (eno1)'] : ['BMC', 'Wake-on-LAN (eno1)'], blockers: !asleep && n ? [n === 1 ? 'a machine runs on it' : `${n} machines run on it`] : [],
+      }
+    }),
+  }
+}
+
 function checksOf(uuid: string): AppChecks {
   const x = watches.get(uuid)
   if (!x) return { watch: null, state: null, clustered: true }
@@ -96,6 +113,28 @@ export function resilienceDemo(method: string, parts: string[], q: URLSearchPara
         const vm = w.byUUID(m.vmUuid)
         if (vm) vm.host = m.targetHostId
       }
+    }), 202)
+  }
+  if (what === 'power') {
+    if (method === 'PUT') {
+      const m = Number(body?.idleMinutes) || 60
+      if (m < 15 || m > 7 * 24 * 60) return json({ error: 'a host has to be idle for at least 15 minutes and at most a week before it is switched off' }, 422)
+      Object.assign(power, { auto: !!body?.auto, idleMinutes: m, may: new Set<string>(body?.maySleep ?? []) })
+    }
+    return json(hostPower(host))
+  }
+  if (parts[1] === 'power' && parts[3] && method === 'POST') {
+    const h = hostPower(host).hosts.find((x) => x.id === parts[2])
+    if (!h) return json({ error: 'no such member of this cluster' }, 404)
+    if (parts[3] === 'sleep') {
+      if (h.asleep || h.blockers.length) return json({ error: `${h.name} stays on: ${h.blockers[0] ?? 'it is off already'}` }, 409)
+      sleeping.set(h.id, new Date().toISOString())
+      return json({ ok: true }, 202)
+    }
+    if (!h.asleep) return json({ error: `${h.name} is on` }, 409)
+    return json(startJob('wake-host', `Switch ${h.name} on`, 5000, () => {
+      sleeping.delete(h.id)
+      power.proven.add(h.id)
     }), 202)
   }
   if (what === 'apps') return json({ machines: Object.fromEntries([...watches.keys()].map((id) => [id, checksOf(id).state]).filter(([, s]) => s)) })
