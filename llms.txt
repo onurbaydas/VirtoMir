@@ -24,6 +24,7 @@ Install on Debian or Ubuntu with the signed apt repository, on Fedora, RHEL or o
 - [Going back in time](https://onurbaydas.github.io/VirtoMir/docs/go-back-in-time.html): Keep what a machine writes and get its disks as they were at any moment
 - [Traffic between machines](https://onurbaydas.github.io/VirtoMir/docs/traffic.html): Who talks to whom, proposed firewall rules, segments and why something does not get through
 - [Machines from backups](https://onurbaydas.github.io/VirtoMir/docs/instant.html): Start from a backup, prove backups and notice encrypted ones
+- [Workflows](https://onurbaydas.github.io/VirtoMir/docs/workflows.html): Steps in order, started by hand, at a time, by an alert or by another system
 - [Machines from Git](https://onurbaydas.github.io/VirtoMir/docs/gitops.html): YAML files in a Git repository say what machines there are; what differs is shown or applied
 - [Environments](https://onurbaydas.github.io/VirtoMir/docs/environments.html): Copies of several machines at once, copies for branches, changes tried first
 - [Customers and invoices](https://onurbaydas.github.io/VirtoMir/docs/customers.html): Metering, price lists, invoices, credit notes and budgets
