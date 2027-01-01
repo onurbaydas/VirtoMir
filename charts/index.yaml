@@ -5,8 +5,32 @@ entries:
       artifacthub.io/category: storage
       artifacthub.io/license: MPL-2.0
     apiVersion: v2
+    appVersion: 1.7.0
+    created: "2027-01-01T14:44:58.129118834Z"
+    description: Persistent volumes for Kubernetes on VirtoMir machines (KVM), as
+      virtio disks of the nodes
+    digest: 6dd2e0147487ae440f5f5164ba6c117183303ed36558902f0deca830c799a474
+    home: https://github.com/onurbaydas/VirtoMir
+    icon: https://raw.githubusercontent.com/onurbaydas/VirtoMir/main/docs/brand/logo-512.png
+    keywords:
+    - csi
+    - storage
+    - kvm
+    - libvirt
+    - virtualization
+    name: virtomir-csi
+    sources:
+    - https://github.com/onurbaydas/VirtoMir/tree/main/integrations/virtomir-csi
+    type: application
+    urls:
+    - https://onurbaydas.github.io/VirtoMir/charts/virtomir-csi-1.7.0.tgz
+    version: 1.7.0
+  - annotations:
+      artifacthub.io/category: storage
+      artifacthub.io/license: MPL-2.0
+    apiVersion: v2
     appVersion: 1.6.0
-    created: "2027-01-01T10:14:56.79720327Z"
+    created: "2027-01-01T14:44:58.128619099Z"
     description: Persistent volumes for Kubernetes on VirtoMir machines (KVM), as
       virtio disks of the nodes
     digest: e47af6454c153da2314a1d8edadd67b0c099eee70ec2d2409220ae618f8314f1
@@ -30,8 +54,31 @@ entries:
       artifacthub.io/category: integration-delivery
       artifacthub.io/license: MPL-2.0
     apiVersion: v2
+    appVersion: 1.7.0
+    created: "2027-01-01T14:44:58.130843104Z"
+    description: VirtoMir virtual machines and projects as Kubernetes objects
+    digest: 6bd5d92bb39d736aca87da591c570c5cc91668872b5a400f2d9fbcd25c5dce94
+    home: https://github.com/onurbaydas/VirtoMir
+    icon: https://raw.githubusercontent.com/onurbaydas/VirtoMir/main/docs/brand/logo-512.png
+    keywords:
+    - operator
+    - kvm
+    - libvirt
+    - virtualization
+    - virtual-machines
+    name: virtomir-operator
+    sources:
+    - https://github.com/onurbaydas/VirtoMir/tree/main/integrations/virtomir-operator
+    type: application
+    urls:
+    - https://onurbaydas.github.io/VirtoMir/charts/virtomir-operator-1.7.0.tgz
+    version: 1.7.0
+  - annotations:
+      artifacthub.io/category: integration-delivery
+      artifacthub.io/license: MPL-2.0
+    apiVersion: v2
     appVersion: 1.6.0
-    created: "2027-01-01T10:14:56.797511229Z"
+    created: "2027-01-01T14:44:58.130109086Z"
     description: VirtoMir virtual machines and projects as Kubernetes objects
     digest: daaeadd94f2802b95f32e90f4a242075095fee622ce275f9f4c1cbafaf48d369
     home: https://github.com/onurbaydas/VirtoMir
@@ -49,4 +96,4 @@ entries:
     urls:
     - https://onurbaydas.github.io/VirtoMir/charts/virtomir-operator-1.6.0.tgz
     version: 1.6.0
-generated: "2027-01-01T10:14:56.796680648Z"
+generated: "2027-01-01T14:44:58.127914823Z"
