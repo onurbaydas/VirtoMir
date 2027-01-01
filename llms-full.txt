@@ -83,7 +83,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
   - **Copies to Incus and KubeVirt** connected here
   - Tried with a real SSH server, `qemu-nbd`, `qemu-img`, libvirt and PowerShell, and against stand-ins of every other platform's API; not yet against a real Proxmox, Xen, Hyper-V, oVirt, Nutanix or OpenStack, nor with a paid cloud account
 - **Snapshots** as a tree: take, revert, delete
-- **Backups**: live (no downtime) or offline, restore as a new machine; **automatic snapshots and backups** on a schedule with retention; the Backups page lists the machines without automatic backups (one click protects them) and the automatic backups whose last run failed
+- **Backups**: live (no downtime) or offline, restore as a new machine; **automatic snapshots and backups** on a schedule with retention; the schedules go with a machine that moves to another host; the Backups page lists the machines without automatic backups (one click protects them) and the automatic backups whose last run failed
   - **Consistent**: with the QEMU guest agent in the machine, its file systems are flushed and frozen for the moment a live backup begins (Windows does it through VSS, so SQL Server and the like write out too). Every backup says whether that worked, and why not if it did not
   - **Scripts before and after**: the guest agent runs them itself. On Linux put executables into `/etc/qemu/fsfreeze-hook.d/` (called with `freeze` before and `thaw` after, for example to lock and unlock a MySQL server) and turn them on in `/etc/qemu/qemu-ga.conf`: `[general]`, then `fsfreeze-hook=/etc/qemu/fsfreeze-hook`. Snapshots need none of this: they keep the memory too
 - **Off-site copies** with **restic, Borg, Kopia, Proxmox Backup Server or rclone** — to S3 (or MinIO, Wasabi, Ceph RGW …), Backblaze B2, Azure, Google Cloud Storage, SFTP, a REST server, a Borg server or a disk, and with rclone to Google Drive, OneDrive and 70 others; every scheduled backup can be copied right after it is made, with its own retention, and brought back with one click. All but plain rclone remotes are encrypted
@@ -112,7 +112,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - **Reports**: capacity, machine inventory and backup compliance over the whole cluster — HTML (prints to PDF), CSV or JSON, on demand or on a schedule
 - **Insights**: capacity forecasts (when a host or pool runs full), right-sizing suggestions for machines that ask for more than they use, and alerts when a machine's metrics leave their usual range
 - **Hardware health** *(experimental, [how it works](host-health.md))*: disks, memory, fans, temperatures, power supplies, pools and links judged by their trend: what will probably fail, how soon, and a notice. In a cluster a failing host can be emptied, by hand or, if you switch that on, by itself
-- **Switch empty hosts off** (experimental): and on again through the BMC or Wake-on-LAN, by hand or by itself when the others have room or fill up ([details](host-health.md#switching-empty-hosts-off))
+- **Switch empty hosts off** (experimental): and on again through the BMC or Wake-on-LAN, by hand or by itself when the others have room or fill up; machines can be moved together first so that a host gets empty ([details](host-health.md#switching-empty-hosts-off))
 - **Application checks** *(experimental)*: a port, a web address, a service or a heartbeat of a machine; when it stops answering the service is restarted, then the machine, then it moves to another host, with daily limits
 - **Why is it slow?** *(beta, [how it works](diagnose.md))*: one sentence with the likely cause, one remedy and the measurements behind it, for a machine or a host; a button applies it where that is one safe change
 - **Incidents** *(beta)*: alerts that belong together as one, with the likely root first and what was changed shortly before
@@ -1066,7 +1066,17 @@ Off unless switched on: do this by itself. Then
 - one host always stays on, one change is followed by 15 minutes of rest, and nothing is
   switched off while a member does not answer.
 
-Machines are not gathered on fewer hosts to empty one: move them yourself or with the button above.
+**Empty and switch off** does both in one go for a host that only its running machines keep on:
+they move to the other hosts without being switched off, then the host goes off. Everything is
+checked before the first one moves. It is refused when a machine has no room elsewhere, when a
+placement rule of the kind "must" forbids it, and when a machine has disks that are not on storage
+both hosts share: copying them each time would cost more than the host saves.
+
+**Move machines together** (off unless switched on) does that by itself at quiet times, for ticked
+hosts: when the others could have carried everything of a host below 60 % of their memory and CPU
+for the whole time you chose, the one with the least to move is emptied and switched off. At most
+once in 12 hours per host. When it is on again, machines only come back to it by themselves if
+balancing (DRS) runs fully automatically.
 
 Tried with made-up hosts only, not yet with a real server, a real BMC or a real network card.
 
