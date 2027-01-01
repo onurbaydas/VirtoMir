@@ -101,9 +101,13 @@ func (r *Run) Zero(at time.Time, disk int, off, n int64) error {
 	return r.push(&item{kind: itZero, disk: disk, off: off, n: n, at: at})
 }
 
-// Ready: the disks are the machine's now, and from here on every moment is whole.
+// Ready: the disks are the machine's now, and from here on every moment is whole. It returns
+// once the journal says so itself: nobody is told "protected" before that.
 func (r *Run) Ready(at time.Time) error {
 	if err := r.push(&item{kind: itReady, at: at}); err != nil {
+		return err
+	}
+	if err := r.j.flush(); err != nil {
 		return err
 	}
 	r.mu.Lock()
