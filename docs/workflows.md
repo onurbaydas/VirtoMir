@@ -1,6 +1,6 @@
 # Workflows
 
-*Experimental. Found under Operations → Workflows, for administrators.*
+*Found under Operations → Workflows, for administrators.*
 
 A workflow is a list of steps VirtoMir does one after the other. Press **New workflow** and start from a template
 (update safely, start a machine again when it is down, back up with a service stopped) or from nothing.

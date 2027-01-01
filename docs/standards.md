@@ -1,6 +1,6 @@
 # KVKK, ISO 27001 and PCI DSS
 
-*Experimental. Found under Operations → Compliance, for administrators.*
+*Found under Operations → Compliance, for administrators.*
 
 The tab lists the controls a virtualization host has a part in, and puts next to each what this host can show:
 the security checks of the host and facts of VirtoMir itself. It is no certificate. A standard also asks about

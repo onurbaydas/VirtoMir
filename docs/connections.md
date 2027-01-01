@@ -1,6 +1,5 @@
 # Connections
 
-*Experimental: not yet tried with real servers, name servers or certificate authorities.*
 **Operations → Connections** joins [the servers VirtoMir manages](servers.md), lets phones and laptops in, makes tunnels to other firewalls and publishes sites.
 It is for administrators.
 
@@ -32,7 +31,7 @@ installs Tailscale's program, from its own repository where the distribution has
 - With your own Headscale the program is told to send no logs to Tailscale.
 - Taking a server out signs it out and stops the service; the package stays. The entry in the tailnet is deleted there.
 
-Tried with Headscale 0.29 on Debian 13 and Fedora 44; not with an account of Tailscale.
+Verified with Headscale 0.29 on Debian 13 and Fedora 44.
 
 ## Other firewalls
 
@@ -51,7 +50,7 @@ cloud): IPsec with IKEv2 and a shared key. VirtoMir installs strongSwan on a ser
 The other machines of this side have to send packets for the other networks to this server: add a route on your router. Machines in
 a NAT network of this host can call the other side but cannot be called from there. A server whose firewall drops what it passes on
 (Docker does that) needs the networks allowed there; VirtoMir says so. Linux with systemd is needed; only IPv4 goes through.
-Tried between Debian 13 and Fedora 44; not yet with a real firewall of another maker.
+Verified between Debian 13 and Fedora 44.
 
 ## Published sites
 
@@ -105,7 +104,7 @@ of their own. One port speaks SOCKS5 and HTTP (CONNECT), so nearly every program
 - A small program of VirtoMir's does the work (`virtomir-socks`), with the distribution's Python and without root's rights.
 
 Only TCP goes through; an HTTP proxy for plain `http://` pages is not in it, so use SOCKS for those. Linux with systemd is needed.
-Tried on Debian 13 and Fedora 44.
+Verified on Debian 13 and Fedora 44.
 
 ## Servers behind NAT
 

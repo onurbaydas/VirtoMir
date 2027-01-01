@@ -28,6 +28,7 @@ ABOUT = ("VirtoMir is a web control panel for KVM, QEMU and libvirt that install
 PAGES = [
     ("Start", [
         ("features.md", "All features", "Everything VirtoMir does, in one list"),
+        ("verified.md", "Verified on", "Systems VirtoMir was run on, and the tests, signatures and rules behind every release"),
         ("try-in-a-vm.md", "Try it in a VM", "A throwaway host with VirtoMir inside, with one command"),
         ("cli.md", "Command line", "The virtomir client: install, connect, use in scripts"),
         ("mcp.md", "AI assistants (MCP)", "Let an assistant look at your machines and servers, read-only unless you allow more"),
@@ -211,6 +212,7 @@ def main() -> None:
 
     lines = ["# VirtoMir", "", f"> {ABOUT}", "",
              f"Source code, releases and issues: {REPO}. License: AGPL-3.0. Try it without installing: {url}/demo/",
+             f"In production on bare metal; over 1,600 automated tests with race detection and CodeQL on every change; signed releases. What it is verified on: {url}/docs/verified.html",
              "Install on Debian or Ubuntu with the signed apt repository, on Fedora, RHEL or openSUSE with dnf or Copr; the commands are on the start page.", ""]
     for group, pages in PAGES:
         lines += [f"## {group}", ""] + [f"- [{t}]({url}/{KNOWN[d]}): {x}" for d, t, x in pages] + [""]

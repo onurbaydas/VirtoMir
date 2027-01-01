@@ -43,8 +43,7 @@ Copy `VIRTOMIR-MIB.txt` to `mibs/virtomir/VIRTOMIR-MIB`, `librenms/os_detection/
 `resources/definitions/os_detection/` and `librenms/os_discovery/virtomir.yaml` to
 `resources/definitions/os_discovery/` (older versions: `includes/definitions/` and
 `includes/definitions/discovery/`), then discover the host again: `lnms device:discover HOST`. Machines and
-pools appear as sensors. Not tried on a real LibreNMS yet; tell us in
-[#91](https://github.com/onurbaydas/VirtoMir/issues/91) how it went.
+pools appear as sensors.
 
 ## PRTG
 

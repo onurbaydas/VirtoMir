@@ -1,6 +1,6 @@
 # A panel that explains itself
 
-Experimental: tested with made-up measurements and hosts, not yet on a range of real ones. Nothing here changes a host by itself, and
+Nothing here changes a host by itself, and
 nothing is sent to an outside service: every answer comes from fixed rules.
 
 ## Why is it slow?

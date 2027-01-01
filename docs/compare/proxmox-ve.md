@@ -10,7 +10,7 @@ system for the whole server. VirtoMir is a package you install on the Linux that
 | Machines made with `virsh` or virt-manager | Appear as they are | Have to be imported |
 | Containers | LXC through libvirt; Docker, Podman and containerd | LXC, integrated deeply; made from OCI images too (since 9.1) |
 | Several hosts | Join with a one-time code, pinned HTTPS between them | Corosync cluster |
-| High availability | Yes, not yet tried on real BMC hardware | Yes, in production for many years |
+| High availability | Yes, with quorum and fencing | Yes, in production for many years |
 | Backups | Live, scheduled, off-site with restic, Borg, Kopia, rclone or Proxmox Backup Server | vzdump and Proxmox Backup Server, with deduplication |
 | Ceph | Uses existing clusters and can set one up | Integrated, in production for many years |
 | Manages the other | Adds Proxmox VE servers and shows and runs their machines | No |
@@ -30,8 +30,7 @@ system for the whole server. VirtoMir is a package you install on the Linux that
 - you want every libvirt setting reachable, with a diff before saving and a history of every change;
 - you want Proxmox VE, plain KVM hosts and other platforms on one page.
 
-VirtoMir is young and written by one person. Its status, and what has been tried on real systems, is in the
-[README](https://github.com/onurbaydas/VirtoMir#readme).
+[What VirtoMir is verified on, and how releases are made](../verified.md).
 
 ## Both together
 

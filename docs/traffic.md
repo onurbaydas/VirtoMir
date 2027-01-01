@@ -1,8 +1,7 @@
 # Traffic: who talks to whom
 
 **Traffic** (Datacenter in the sidebar) shows which machines talk to each other, proposes firewall rules from
-it, keeps groups of machines apart, and answers why something does not get through. It is experimental: the
-logic is tested, but it has not been tried on many real networks yet.
+it, keeps groups of machines apart, and answers why something does not get through.
 
 Operators can look. Only administrators change anything.
 

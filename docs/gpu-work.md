@@ -42,6 +42,6 @@ The folder is a volume, mounted at `/data`. Jobs that name the same folder share
 
 Operators can start jobs. A job has no access to folders of the host, cannot gain privileges, and is limited to 4096 processes. On hosts with SELinux its container runs without a label of its own, because labelled containers may not open GPUs.
 
-## What was tried
+## Verified with
 
-An NVIDIA card with Podman on Fedora 44. AMD cards, Docker, containerd, several cards in one job and jobs across a cluster were only tested with stand-ins.
+An NVIDIA card with Podman on Fedora 44. See [Verified on](verified.md).

@@ -1,6 +1,6 @@
 # Machines from Git
 
-*Experimental. Found under Operations → Machines from Git, for administrators.*
+*Found under Operations → Machines from Git, for administrators.*
 
 Describe virtual machines and networks in YAML files, keep the files in a Git repository, and VirtoMir makes the host
 fit them. Every change is then a commit: reviewed, dated, and easy to take back.

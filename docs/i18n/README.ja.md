@@ -59,17 +59,17 @@ KVM / QEMU / libvirt のためのモダンな Web コントロールパネル。
 
 <p align="center"><img src="../screenshots/tour.gif" alt="VirtoMir" width="100%"></p>
 
-VirtoMir は二つのことを同時に目指しています。
+VirtoMir には二つの顔があります。
 
 - **手間いらず。** 仮想化にあまり詳しくなくても VM を作って動かせます。
-- **怖いほど詳細。** libvirt のあらゆる設定にたどり着け、編集でき、そう、壊すこともできます。
+- **怖いほど詳細。** libvirt のすべての設定に手が届き、変更できます。保存前に差分を確認でき、保存後も元に戻せます。
 
 Web UI を内蔵した単一のバイナリです。専用ディストリビューションも、データベースも、VM 内のエージェントもいりません。KVM が動くホストにインストールし、`https://127.0.0.1:8420/` を開いて Linux アカウントでサインインするだけです。
 
-> **状況: 1.7.0。** Ubuntu 26.04 と Fedora 44 で、単一ホストと小規模クラスタでテスト済みです。さらに、物理サーバーの Ubuntu 22.04（libvirt 8.0、QEMU 6.2、ボンディングした NIC）上で 4 台の本番マシンを動かす本番環境でも稼働しています。高可用性はまだ実機の BMC で試しておらず、VMware からのインポートは実験的です。1.4 からは他のプラットフォームのサーバーも管理できます。Proxmox VE、XCP-ng、通常の KVM ホストは実際のサーバーで試しましたが、VMware、Hyper-V、oVirt、Nutanix、OpenStack は実験的です。1.5 からはサーバーの内部（サービス、更新、ディスク、コンテナなど）も管理できます（ベータ版、[6 種類の Linux ディストリビューションと Windows で確認済み](../servers.md)）。1.6 の新機能（実験的）: パブリッククラウドのマシン、サーバー間のプライベートネットワークとサイトの公開、バックアップから直接動くマシン、任意の時点への復帰。1.7 の新機能（実験的）: ホストの GPU で動く言語モデルとジョブの待ち行列、デスクトッププール、第 2 拠点としてのクラウド、メモリの内容ごと別のホストで続きから動くマシン。本番で使う前に必ず試し、問題があれば [#1](https://github.com/onurbaydas/VirtoMir/issues/1) で教えてください。
+> **状況: 1.7.0。** Ubuntu 22.04 の物理サーバーで本番稼働中です。Debian 13、Ubuntu 26.04、Fedora 44 で、単一ホストとクラスタの両方を検証済みです。すべての変更は 1,600 件を超える自動テスト、競合検出、CodeQL を通り、すべてのリリースに署名があります。[検証済みの環境とリリースの作り方](../verified.md)。
 
 > [!TIP]
-> **この方向性が気に入ったら ⭐ を。** VirtoMir は一人で開発しています。スターがあると他の人に見つけてもらえ、プロジェクトが続きます。新しいバージョンの通知は **Watch → Custom → Releases** から。
+> **VirtoMir が気に入ったら ⭐ を。** スターがあると他の人に見つけてもらえます。新しいバージョンの通知は **Watch → Custom → Releases** から。
 
 > [!NOTE]
 > **試してみましたか？30 秒で教えてください。 (アカウント不要)** [クイックフィードバックのフォームを開き](https://tally.so/r/db904z)、😀 😐 😞 💡 のどれかを選んで、よければ一言添えてください。VirtoMir の中では、サイドバー下部の 💬 ボタンからバージョン情報入りの同じフォームが開きます。 GitHub アカウントがあれば[Issue フォーム](https://github.com/onurbaydas/VirtoMir/issues/new?template=quick_feedback.yml)も使えます。
@@ -192,11 +192,11 @@ sudo zypper install virtomir
 <a id="contribute"></a>
 ## 協力者募集
 
-VirtoMir は一人の開発者が AI コーディングエージェントと一緒に作っています。だからこそ速く成長し、だからこそ一般的な個人プロジェクトより多くの目が必要です。
+VirtoMir は、明文化したルール（[AGENTS.md](../../AGENTS.md)）のもとで AI コーディングエージェントを使って開発しています。プルリクエストはすべて読み、返信します。
 
-- 🧪 **動かしてみる**: Debian、古い Ubuntu、Rocky/Alma、Arch で試し、何が壊れたか教えてください。
+- 🧪 **動かしてみる**: お使いのディストリビューションで試し、[テストレポート](https://github.com/onurbaydas/VirtoMir/issues/new?template=test_report.yml)を共有してください。
 - 🔍 **セキュリティ上重要な部分をレビュー**: root で動き、サインインを扱います（`internal/auth`、`internal/api`）。
-- 🔧 **私たちが手の届かないものをテスト**: GPU パススルー、Ceph、実機の BMC、VMware。
+- 🔧 **お手元のハードウェア**を[検証済みシステムの一覧](../verified.md)に追加: GPU、Ceph、BMC、VMware。
 - 🌍 **翻訳**: UI（[`web/src/lib/locales`](../../web/src/lib/locales)）またはこの README（[`docs/i18n`](.)）。
 - 💻 **コードを書く**: サーバーは不要です。`cd web && npm install && npm run dev:demo` で UI 全体が模擬クラスタ上で動きます。[good first issue](https://github.com/onurbaydas/VirtoMir/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) から始め、[CONTRIBUTING.md](../../CONTRIBUTING.md) を参照してください。
 

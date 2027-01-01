@@ -1,6 +1,6 @@
 # What hosts and machines started
 
-*Experimental. Found under Operations → Compliance → Boot trust, and with `virtomir attest`.*
+*Found under Operations → Compliance → Boot trust, and with `virtomir attest`.*
 
 Somebody who got into a host can change its kernel or boot loader and have the changed system say that all is
 well. A chip that is not part of that system can tell: while a host starts, its **TPM 2.0** writes down the

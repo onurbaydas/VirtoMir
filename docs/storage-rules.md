@@ -1,6 +1,6 @@
 # Storage rules and encrypted disks
 
-*Experimental. Found under Operations → Storage rules; a machine's disks are encrypted on its Hardware tab.*
+*Found under Operations → Storage rules; a machine's disks are encrypted on its Hardware tab.*
 
 ## Rules
 
@@ -58,7 +58,7 @@ on LVM, ZFS or Ceph pools.
 
 ## Disks over the network (NVMe over TCP)
 
-*Experimental. Storage → NVMe/TCP.*
+*Found under Storage → NVMe/TCP.*
 
 A host can **offer** a volume to other computers, which then see an NVMe disk as if it were built in, and can **connect** to
 disks that other computers or storage boxes offer.

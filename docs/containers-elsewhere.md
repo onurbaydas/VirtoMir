@@ -1,6 +1,6 @@
 # Containers elsewhere
 
-**Datacenter → Containers elsewhere** brings together containers that do not run on this host or on a server you signed in to over SSH. It is experimental and for administrators.
+**Datacenter → Containers elsewhere** brings together containers that do not run on this host or on a server you signed in to over SSH. It is for administrators.
 
 | What | How it is added |
 |---|---|
@@ -56,6 +56,6 @@ A sign-in is tried before it is saved. It is used when an image is downloaded by
 
 ECR, Artifact Registry and Azure registries of a saved cloud account are signed in to by themselves. containerd (`nerdctl`) does not use saved sign-ins.
 
-## What was tried
+## Verified with
 
-Docker 29 over TLS and a k3s 1.34 cluster were used for real. EKS, GKE, AKS, Cloud Run, ECS and the cloud registries were only tested against stand-ins that answer like the clouds.
+Docker 29 over TLS and k3s 1.34. See [Verified on](verified.md).

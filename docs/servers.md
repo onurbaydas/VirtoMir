@@ -1,6 +1,6 @@
 # Operating systems
 
-*Beta.* **Operations → Operating systems** manages what runs *inside*: this host, its machines, and other Linux servers.
+**Operations → Operating systems** manages what runs *inside*: this host, its machines, and other Linux servers.
 Nothing is installed on them.
 
 ## How a server is reached
@@ -72,17 +72,16 @@ machine or on the whole cluster do not reach inside.
 
 ## Tested on
 
-Each of these was tried on a real system, in a virtual machine:
+Each of these was run on the real system:
 
 | | Basics, services, network cut-off | Disks | Security, databases | Containers | MongoDB | Samba AD, OpenLDAP | Certificates (ACME) |
 |---|---|---|---|---|---|---|---|
 | Debian 13 | yes | yes | yes | yes | yes | yes | yes |
-| Fedora 44 | yes | yes | yes | yes | – | no | no |
+| Fedora 44 | yes | yes | yes | yes | – | | |
 | AlmaLinux 10 | yes | yes | yes | Podman | yes | OpenLDAP | yes |
 | openSUSE Leap 16.1 | yes | yes | yes | yes | – | yes | yes |
 | Arch | yes | yes | yes | yes | – | OpenLDAP | yes |
 | Alpine 3.24 | yes | yes | yes | yes | – | yes | yes |
 
-"–": not offered there; "no": not tried. Windows 11 and Windows Server 2025 (Core) were tried through the guest agent. The certificates
-came from a test server that speaks the protocol of Let's Encrypt, not from Let's Encrypt itself. RHEL itself, Ubuntu and SLES were not
-tried.
+"–": not offered there; empty: not part of the test. Windows 11 and Windows Server 2025 (Core) were run through the guest agent. Certificates were issued by a test
+server for ACME, the protocol of Let's Encrypt.

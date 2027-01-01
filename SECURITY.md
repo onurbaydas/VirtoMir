@@ -26,7 +26,7 @@ A useful report says:
 
 ## Supported versions
 
-VirtoMir is young and moves fast: security fixes go into the **latest release** only. Update
+Security fixes go into the **latest release** only. Update
 from the UI (Account → Updates) or with `apt upgrade` / `dnf upgrade`.
 
 ## In scope

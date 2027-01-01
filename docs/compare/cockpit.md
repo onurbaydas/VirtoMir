@@ -13,8 +13,8 @@ the same machines.
 | Backups | Live, scheduled, off-site, with restore tests | No |
 | Metrics | Live and 30 days, built in | Live; history with PCP |
 | Several hosts | Cluster with live migration and high availability | Moves a machine to another host; no cluster |
-| Other platforms | Proxmox VE, XCP-ng, plain KVM; more are experimental | No |
-| Server administration | Services, updates, storage, network, firewall and more (beta since 1.5) | Mature, part of many distributions |
+| Other platforms | Proxmox VE, XCP-ng, plain KVM, VMware, Hyper-V and more | No |
+| Server administration | Services, updates, storage, network, firewall and more | Mature, part of many distributions |
 | In the distribution's own repositories | No, a signed repository of its own | Yes |
 
 ## Choose Cockpit when

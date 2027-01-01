@@ -59,17 +59,17 @@
 
 <p align="center"><img src="../screenshots/tour.gif" alt="VirtoMir" width="100%"></p>
 
-VirtoMir 想同時做到兩件事：
+VirtoMir 同時是兩樣東西：
 
 - **毫不費力。** 不太懂虛擬化，也能建立並執行虛擬機。
-- **細緻得嚇人。** libvirt 的每一項設定都找得到、改得了，當然，也弄得壞。
+- **細緻得嚇人。** libvirt 的每項設定都找得到、改得了，儲存前可看差異，儲存後可以退回。
 
 一個內建 Web 介面的單一執行檔：不需要專用發行版，沒有資料庫，虛擬機裡也不裝代理程式。在執行 KVM 的主機上安裝，開啟 `https://127.0.0.1:8420/`，用你的 Linux 帳號登入即可。
 
-> **狀態：1.7.0。** 已在 Ubuntu 26.04 與 Fedora 44 上測試，包括單台主機與小型叢集。它也在一台實體伺服器（Ubuntu 22.04、libvirt 8.0、QEMU 6.2、綁定網卡）上的正式環境中運行，管理四台正式虛擬機。高可用性尚未在真實的 BMC 硬體上驗證，VMware 匯入仍屬實驗性質。從 1.4 起它也能管理其他平台的伺服器：Proxmox VE、XCP-ng 與一般 KVM 主機已在真實伺服器上試過；VMware、Hyper-V、oVirt、Nutanix 與 OpenStack 仍屬實驗性質。從 1.5 起它也能管理伺服器內部的服務、更新、磁碟、容器等（測試版，[已在六種 Linux 發行版與 Windows 上試過](../servers.md)）。1.6 新增（實驗性）：公有雲中的虛擬機、伺服器之間的私人網路與網站發布、直接從備份執行的虛擬機，以及回到任意時刻。1.7 新增（實驗性）：在主機 GPU 上執行語言模型與工作佇列、桌面集區、以雲端作為第二站點，以及連同記憶體在另一台主機上繼續執行的虛擬機。投入正式環境前請先測試，並在 [#1](https://github.com/onurbaydas/VirtoMir/issues/1) 告訴我們哪裡出了問題。
+> **狀態：1.7.0。** 已在一台 Ubuntu 22.04 實體伺服器上用於正式環境，並在 Debian 13、Ubuntu 26.04 與 Fedora 44 上通過驗證，包括單台主機與叢集。每次改動都要經過 1,600 多項自動化測試、競態偵測與 CodeQL，每個版本都有簽章。[在哪些系統上驗證過，版本如何發布](../verified.md)。
 
 > [!TIP]
-> **喜歡這個方向嗎？給個 ⭐ 吧。** VirtoMir 由一個人開發：星星能讓更多人發現它，也讓專案持續下去。想收到新版本通知，請點 **Watch → Custom → Releases**。
+> **喜歡 VirtoMir 嗎？給個 ⭐ 吧。** 星星能讓更多人發現它。想收到新版本通知，請點 **Watch → Custom → Releases**。
 
 > [!NOTE]
 > **試過了嗎？花 30 秒告訴我們。 (無需帳號)** [開啟快速回饋表單](https://tally.so/r/db904z)，選 😀 😐 😞 或 💡，想的話再寫一句。在 VirtoMir 裡，側邊欄底部的 💬 按鈕會開啟同一份表單，並自動填好你的版本資訊。 有 GitHub 帳號的話，也可以用[議題表單](https://github.com/onurbaydas/VirtoMir/issues/new?template=quick_feedback.yml)。
@@ -192,11 +192,11 @@ sudo zypper install virtomir
 <a id="contribute"></a>
 ## 歡迎參與
 
-VirtoMir 由一個人與 AI 程式設計助手一起開發。這讓它成長得很快，也代表它比一般的個人專案更需要更多人把關。
+VirtoMir 使用 AI 程式設計助手，依照成文的規則開發（[AGENTS.md](../../AGENTS.md)）。每個 pull request 都會有人閱讀並回覆。
 
-- 🧪 **執行它**：在 Debian、較舊的 Ubuntu、Rocky/Alma 或 Arch 上試試，告訴我們哪裡出錯。
+- 🧪 **執行它**：在你的發行版上使用，並分享一份[測試報告](https://github.com/onurbaydas/VirtoMir/issues/new?template=test_report.yml)。
 - 🔍 **審查安全相關的部分**：它以 root 執行並負責登入（`internal/auth`、`internal/api`）。
-- 🔧 **測試我們接觸不到的環境**：GPU 直通、Ceph、真實 BMC、VMware。
+- 🔧 **把你的硬體**加入[已驗證系統清單](../verified.md)：GPU、Ceph、BMC、VMware。
 - 🌍 **翻譯**：介面（[`web/src/lib/locales`](../../web/src/lib/locales)）或本 README（[`docs/i18n`](.)）。
 - 💻 **貢獻程式碼**：不需要伺服器，`cd web && npm install && npm run dev:demo` 就能在模擬叢集上執行整個介面。可以從 [good first issue](https://github.com/onurbaydas/VirtoMir/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) 開始，參見 [CONTRIBUTING.md](../../CONTRIBUTING.md)。
 

@@ -59,17 +59,17 @@
 
 <p align="center"><img src="../screenshots/tour.gif" alt="VirtoMir" width="100%"></p>
 
-VirtoMir 想同时做到两件事：
+VirtoMir 同时是两样东西：
 
 - **毫不费力。** 不太懂虚拟化，也能创建并运行虚拟机。
-- **细致得吓人。** libvirt 的每一项设置都能找到、能修改，当然，也能改坏。
+- **细致得吓人。** libvirt 的每项设置都能找到、都能修改，保存前可看差异，保存后可以退回。
 
 一个内置 Web 界面的单一二进制文件：不需要专用发行版，没有数据库，虚拟机里也不装代理。在运行 KVM 的主机上安装，打开 `https://127.0.0.1:8420/`，用你的 Linux 账户登录即可。
 
-> **状态：1.7.0。** 已在 Ubuntu 26.04 和 Fedora 44 上测试，包括单台主机和小型集群。它还在一台物理服务器（Ubuntu 22.04、libvirt 8.0、QEMU 6.2、绑定网卡）上的生产环境中运行，管理四台生产虚拟机。高可用尚未在真实的 BMC 硬件上验证，VMware 导入仍属实验性质。从 1.4 起它还能管理其他平台的服务器：Proxmox VE、XCP-ng 和普通 KVM 主机已在真实服务器上试过；VMware、Hyper-V、oVirt、Nutanix 和 OpenStack 仍属实验性质。从 1.5 起它还能管理服务器内部的服务、更新、磁盘、容器等（测试版，[已在六种 Linux 发行版和 Windows 上试过](../servers.md)）。1.6 新增（实验性）：公有云中的虚拟机、服务器之间的专用网络与网站发布、直接从备份运行的虚拟机，以及回到任意时刻。1.7 新增（实验性）：在主机 GPU 上运行语言模型和任务队列、桌面池、以云作为第二站点，以及连同内存在另一台主机上继续运行的虚拟机。投入生产前请先测试，并在 [#1](https://github.com/onurbaydas/VirtoMir/issues/1) 中告诉我们哪里出了问题。
+> **状态：1.7.0。** 已在一台 Ubuntu 22.04 物理服务器上用于生产，并在 Debian 13、Ubuntu 26.04 和 Fedora 44 上通过验证，包括单台主机和集群。每次改动都要经过 1,600 多项自动化测试、竞态检测和 CodeQL，每个版本都有签名。[在哪些系统上验证过，版本如何发布](../verified.md)。
 
 > [!TIP]
-> **喜欢这个方向？点个 ⭐ 吧。** VirtoMir 由一个人开发：Star 能让更多人发现它，也让项目持续下去。想收到新版本通知，请点 **Watch → Custom → Releases**。
+> **喜欢 VirtoMir？点个 ⭐ 吧。** Star 能让更多人发现它。想收到新版本通知，请点 **Watch → Custom → Releases**。
 
 > [!NOTE]
 > **试过了吗？花 30 秒告诉我们。 (无需账号)** [打开快速反馈表单](https://tally.so/r/db904z)，选 😀 😐 😞 或 💡，愿意的话再写一句。在 VirtoMir 里，侧边栏底部的 💬 按钮会打开同一个表单，并自动填好你的版本信息。 有 GitHub 账号的话，也可以用[议题表单](https://github.com/onurbaydas/VirtoMir/issues/new?template=quick_feedback.yml)。
@@ -192,11 +192,11 @@ sudo zypper install virtomir
 <a id="contribute"></a>
 ## 欢迎参与
 
-VirtoMir 由一个人和 AI 编程助手一起开发。这让它成长得很快，也意味着它比一般的个人项目更需要更多人来把关。
+VirtoMir 使用 AI 编程助手，按照成文的规则开发（[AGENTS.md](../../AGENTS.md)）。每个 pull request 都会有人阅读并回复。
 
-- 🧪 **运行它**：在 Debian、较旧的 Ubuntu、Rocky/Alma 或 Arch 上试试，告诉我们哪里出错。
+- 🧪 **运行它**：在你的发行版上使用，并分享一份[测试报告](https://github.com/onurbaydas/VirtoMir/issues/new?template=test_report.yml)。
 - 🔍 **审查安全相关部分**：它以 root 运行并负责登录（`internal/auth`、`internal/api`）。
-- 🔧 **测试我们接触不到的环境**：GPU 直通、Ceph、真实 BMC、VMware。
+- 🔧 **把你的硬件**加入[已验证系统列表](../verified.md)：GPU、Ceph、BMC、VMware。
 - 🌍 **翻译**：界面（[`web/src/lib/locales`](../../web/src/lib/locales)）或本 README（[`docs/i18n`](.)）。
 - 💻 **贡献代码**：不需要服务器，`cd web && npm install && npm run dev:demo` 就能在模拟集群上运行整个界面。可以从 [good first issue](https://github.com/onurbaydas/VirtoMir/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) 开始，参见 [CONTRIBUTING.md](../../CONTRIBUTING.md)。
 

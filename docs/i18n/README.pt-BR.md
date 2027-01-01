@@ -59,17 +59,17 @@ Português ·
 
 <p align="center"><img src="../screenshots/tour.gif" alt="VirtoMir" width="100%"></p>
 
-O VirtoMir tenta ser duas coisas ao mesmo tempo:
+O VirtoMir é duas coisas ao mesmo tempo:
 
 - **Sem esforço.** Crie e rode uma VM sem saber muito sobre virtualização.
-- **Assustadoramente detalhado.** Cada configuração do libvirt é acessível, editável e, sim, quebrável.
+- **Assustadoramente detalhado.** Cada ajuste do libvirt pode ser acessado e alterado, com um diff antes de salvar e um caminho de volta depois.
 
 Um único binário com a interface web embutida: sem distribuição própria, sem banco de dados, sem agentes dentro das suas máquinas. Instale em um host com KVM, abra `https://127.0.0.1:8420/` e entre com sua conta Linux.
 
-> **Situação: 1.7.0.** Testado no Ubuntu 26.04 e no Fedora 44, em hosts únicos e pequenos clusters. Também roda em produção em um servidor físico com Ubuntu 22.04 (libvirt 8.0, QEMU 6.2, placas de rede agregadas) com quatro máquinas de produção. A alta disponibilidade ainda não foi testada em hardware BMC real, e a importação do VMware é experimental. Desde a 1.4 ele também gerencia servidores de outras plataformas: Proxmox VE, XCP-ng e hosts KVM comuns foram testados em servidores reais; VMware, Hyper-V, oVirt, Nutanix e OpenStack são experimentais. Desde a 1.5 ele também gerencia o que roda dentro dos servidores (beta): serviços, atualizações, discos, contêineres e mais, [testado em seis distribuições Linux e no Windows](../servers.md). Novidades da 1.6, experimentais: máquinas em nuvens públicas, redes privadas entre servidores e sites publicados, máquinas que rodam direto de um backup e volta a qualquer momento. Novidades da 1.7, experimentais: modelos de linguagem e uma fila de tarefas nas GPUs do host, pools de desktops, uma nuvem como segundo site e máquinas que continuam em outro host com a memória preservada. Teste antes de confiar a produção a ele e conte o que quebra em [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
+> **Situação: 1.7.0.** Em produção em um servidor físico com Ubuntu 22.04, e verificado no Debian 13, Ubuntu 26.04 e Fedora 44, em hosts únicos e em cluster. Cada mudança passa por mais de 1.600 testes automáticos, detecção de condições de corrida e CodeQL, e cada versão é assinada. [Onde foi verificado e como as versões são feitas](../verified.md).
 
 > [!TIP]
-> **Gostou do rumo? Deixe uma ⭐.** O VirtoMir é feito por uma pessoa: as estrelas fazem outros o encontrarem e mantêm o projeto vivo. Para saber das novas versões: **Watch → Custom → Releases**.
+> **Gostou do VirtoMir? Deixe uma ⭐.** As estrelas fazem outros o encontrarem. Para saber das novas versões: **Watch → Custom → Releases**.
 
 > [!NOTE]
 > **Testou? Conte em 30 segundos. (sem conta)** [Abra o formulário de feedback rápido](https://tally.so/r/db904z), escolha 😀 😐 😞 ou 💡 e acrescente uma frase se quiser. Dentro do VirtoMir, o botão 💬 no rodapé da barra lateral abre o mesmo formulário com suas versões já preenchidas. Com conta no GitHub, [o formulário de issue](https://github.com/onurbaydas/VirtoMir/issues/new?template=quick_feedback.yml) também serve.
@@ -192,11 +192,11 @@ Relate problemas de segurança em particular, veja [SECURITY.md](../../SECURITY.
 <a id="contribute"></a>
 ## Procuramos ajuda
 
-O VirtoMir é construído por uma pessoa, junto com agentes de programação com IA. Foi assim que cresceu tão rápido, e é por isso que precisa de mais olhos que um projeto paralelo comum.
+O VirtoMir é desenvolvido com agentes de programação com IA sob regras escritas ([AGENTS.md](../../AGENTS.md)). Cada pull request é lido e respondido.
 
-- 🧪 **Rode** no Debian, em um Ubuntu mais antigo, Rocky/Alma ou Arch, e conte o que quebra.
+- 🧪 **Rode** na sua distribuição e compartilhe um [relatório de teste](https://github.com/onurbaydas/VirtoMir/issues/new?template=test_report.yml).
 - 🔍 **Revise as partes sensíveis**: ele roda como root e cuida do login (`internal/auth`, `internal/api`).
-- 🔧 **Teste o que não alcançamos**: passthrough de GPU, Ceph, BMCs reais, VMware.
+- 🔧 **Adicione seu hardware** à [lista de sistemas verificados](../verified.md): GPUs, Ceph, BMCs, VMware.
 - 🌍 **Traduza**: a interface ([`web/src/lib/locales`](../../web/src/lib/locales)) ou este README ([`docs/i18n`](.)).
 - 💻 **Escreva código**: não precisa de servidor, `cd web && npm install && npm run dev:demo` roda toda a interface contra um cluster simulado. Comece por um [good first issue](https://github.com/onurbaydas/VirtoMir/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22), veja [CONTRIBUTING.md](../../CONTRIBUTING.md).
 

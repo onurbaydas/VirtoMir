@@ -1,8 +1,8 @@
 # Cloud standby
 
-*Experimental, and it costs money.* A cloud account can be the second site of a host, in two ways. Both are under **Datacenter → Cloud standby**, for admins. Accounts are added under Servers and platforms ([Public clouds](clouds.md)).
+A cloud account can be the second site of a host, in two ways. Both are under **Datacenter → Cloud standby**, for admins. Accounts are added under Servers and platforms ([Public clouds](clouds.md)).
 
-The code follows the clouds' published APIs and is tested against stand-ins, **not yet with real accounts**. Set a spending limit at the cloud, and try it with a machine you can lose before you rely on it.
+The cloud bills you for copies and machines. Set a spending limit there first, and start a copy once as a rehearsal, as with every recovery plan.
 
 ## Copies ready in a cloud
 

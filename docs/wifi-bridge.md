@@ -34,7 +34,7 @@ virtomird copies frames between it and the Wi-Fi card. The bridges are saved in
 - **IPv4 only.** IPv6 is not passed on yet: it would need neighbour discovery to be
   translated too. Machines get no IPv6 address over a Wi-Fi bridge.
 - **One Wi-Fi card per bridge.** Each Wi-Fi bridge uses one card. Put the machines that should
-  share a LAN on the same bridged network; two Wi-Fi bridges on one card are not tested.
+  share a LAN on the same bridged network.
 - **Protocols other than IPv4 and ARP** (for example IPX, or raw Ethernet tools) do not pass.
 - VirtoMir remembers up to 1024 machines and 1024 addresses per bridge, so a machine that
   makes up senders cannot exhaust the host.

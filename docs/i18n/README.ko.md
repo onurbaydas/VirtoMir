@@ -59,17 +59,17 @@ KVM / QEMU / libvirt를 위한 현대적인 웹 제어판. 이미 쓰고 있는 
 
 <p align="center"><img src="../screenshots/tour.gif" alt="VirtoMir" width="100%"></p>
 
-VirtoMir는 두 가지를 동시에 해내려고 합니다.
+VirtoMir는 동시에 두 가지입니다:
 
 - **손쉬움.** 가상화를 잘 몰라도 VM을 만들고 실행할 수 있습니다.
-- **무서울 만큼 세밀함.** libvirt의 모든 설정에 접근하고, 고치고, 네, 망가뜨릴 수도 있습니다.
+- **무서울 만큼 세밀함.** libvirt의 모든 설정을 찾아 바꿀 수 있습니다. 저장하기 전에 차이를 보고, 저장한 뒤에도 되돌릴 수 있습니다.
 
 웹 UI가 내장된 단일 바이너리입니다. 전용 배포판도, 데이터베이스도, 가상 머신 안의 에이전트도 필요 없습니다. KVM이 돌아가는 호스트에 설치하고 `https://127.0.0.1:8420/`을 연 뒤 Linux 계정으로 로그인하면 됩니다.
 
-> **상태: 1.7.0.** Ubuntu 26.04와 Fedora 44에서 단일 호스트와 소규모 클러스터로 테스트했습니다. 또한 물리 서버의 Ubuntu 22.04(libvirt 8.0, QEMU 6.2, 본딩된 NIC)에서 운영 머신 4대를 관리하며 실제 운영 환경에서 쓰이고 있습니다. 고가용성은 아직 실제 BMC 하드웨어에서 시험하지 않았고, VMware 가져오기는 실험적입니다. 1.4부터는 다른 플랫폼의 서버도 관리합니다. Proxmox VE, XCP-ng, 일반 KVM 호스트는 실제 서버에서 시험했고, VMware, Hyper-V, oVirt, Nutanix, OpenStack은 실험적입니다. 1.5부터는 서버 안에서 돌아가는 서비스, 업데이트, 디스크, 컨테이너 등도 관리합니다(베타, [Linux 배포판 6종과 Windows에서 시험함](../servers.md)). 1.6의 새 기능(실험적): 퍼블릭 클라우드의 머신, 서버 간 사설 네트워크와 사이트 게시, 백업에서 바로 실행되는 머신, 원하는 시점으로 되돌리기. 1.7의 새 기능(실험적): 호스트 GPU에서 실행하는 언어 모델과 작업 대기열, 데스크톱 풀, 두 번째 사이트로 쓰는 클라우드, 메모리 상태 그대로 다른 호스트에서 이어서 실행되는 머신. 운영 환경에 맡기기 전에 꼭 테스트하고, 문제가 있으면 [#1](https://github.com/onurbaydas/VirtoMir/issues/1)에 알려 주세요.
+> **상태: 1.7.0.** 물리 서버의 Ubuntu 22.04에서 실제 운영 중이며, Debian 13, Ubuntu 26.04, Fedora 44에서 단일 호스트와 클러스터로 검증했습니다. 모든 변경은 1,600개가 넘는 자동 테스트, 경쟁 상태 검사, CodeQL을 거치고, 모든 릴리스에는 서명이 있습니다. [검증한 환경과 릴리스를 만드는 방법](../verified.md).
 
 > [!TIP]
-> **방향이 마음에 드시나요? ⭐을 눌러 주세요.** VirtoMir는 한 사람이 만듭니다. 스타 덕분에 다른 사람들이 프로젝트를 찾고, 프로젝트가 이어집니다. 새 버전 소식은 **Watch → Custom → Releases**에서 받을 수 있습니다.
+> **VirtoMir가 마음에 드시나요? ⭐을 눌러 주세요.** 스타 덕분에 다른 사람들이 프로젝트를 찾습니다. 새 버전 소식은 **Watch → Custom → Releases**에서 받을 수 있습니다.
 
 > [!NOTE]
 > **써 보셨나요? 30초만 내 주세요. (계정 필요 없음)** [빠른 피드백 양식을 열고](https://tally.so/r/db904z) 😀 😐 😞 💡 중 하나를 고른 뒤, 원하면 한 문장 덧붙여 주세요. VirtoMir 안에서는 사이드바 아래의 💬 버튼이 버전 정보가 채워진 같은 양식을 엽니다. GitHub 계정이 있다면 [이슈 양식](https://github.com/onurbaydas/VirtoMir/issues/new?template=quick_feedback.yml)도 됩니다.
@@ -192,11 +192,11 @@ sudo zypper install virtomir
 <a id="contribute"></a>
 ## 도움을 구합니다
 
-VirtoMir는 한 사람이 AI 코딩 에이전트와 함께 만들고 있습니다. 그래서 이렇게 빨리 자랐고, 그래서 보통의 개인 프로젝트보다 더 많은 눈이 필요합니다.
+VirtoMir는 문서로 정한 규칙([AGENTS.md](../../AGENTS.md))에 따라 AI 코딩 에이전트로 개발합니다. 모든 pull request를 읽고 답합니다.
 
-- 🧪 **실행해 보기**: Debian, 오래된 Ubuntu, Rocky/Alma, Arch에서 돌려 보고 무엇이 깨지는지 알려 주세요.
+- 🧪 **실행해 보기**: 사용하는 배포판에서 돌려 보고 [테스트 보고서](https://github.com/onurbaydas/VirtoMir/issues/new?template=test_report.yml)를 공유해 주세요.
 - 🔍 **보안에 민감한 부분 검토**: root로 실행되고 로그인을 처리합니다(`internal/auth`, `internal/api`).
-- 🔧 **우리가 닿지 못하는 환경 테스트**: GPU 패스스루, Ceph, 실제 BMC, VMware.
+- 🔧 **보유한 하드웨어**를 [검증된 시스템 목록](../verified.md)에 추가해 주세요: GPU, Ceph, BMC, VMware.
 - 🌍 **번역**: UI([`web/src/lib/locales`](../../web/src/lib/locales)) 또는 이 README([`docs/i18n`](.)).
 - 💻 **코드 작성**: 서버가 필요 없습니다. `cd web && npm install && npm run dev:demo`로 모의 클러스터에서 UI 전체가 돌아갑니다. [good first issue](https://github.com/onurbaydas/VirtoMir/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)부터 시작하고 [CONTRIBUTING.md](../../CONTRIBUTING.md)를 참고하세요.
 

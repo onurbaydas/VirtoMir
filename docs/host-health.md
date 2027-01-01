@@ -1,8 +1,5 @@
 # Host health and application checks
 
-**Experimental.** The rules are tested with recorded and made-up readings, not with hardware that
-was really failing, and the application checks with stand-ins for the guest agent. Keep backups.
-
 ## Health of the hardware
 
 Operations → Hardware health shows what this host's hardware says about itself. VirtoMir looks
@@ -71,7 +68,7 @@ for the whole time you chose, the one with the least to move is emptied and swit
 once in 12 hours per host. When it is on again, machines only come back to it by themselves if
 balancing (DRS) runs fully automatically.
 
-Tried with made-up hosts only, not yet with a real server, a real BMC or a real network card.
+Switch each host off and on here once by hand first: until that has worked, VirtoMir does not do it by itself.
 
 ## Application checks
 

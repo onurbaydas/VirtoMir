@@ -1,8 +1,5 @@
 # Going back in time
 
-*Experimental: tried with real machines under libvirt, also with the copy on another host after both hosts'
-services were killed; not yet under heavy load, on NFS or through a real power cut.*
-
 VirtoMir can keep what a machine writes to its disks and give you the disks as they were at a moment you choose.
 Find it on the machine's **Backups** tab under **Go back in time**. It does not replace backups: the journal
 covers hours or days, and it is one copy.

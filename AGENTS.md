@@ -180,6 +180,8 @@ Formula/, bucket/, flake.nix, packaging/{winget,nix,mcp}/ ← the client in pack
 integrations/charts/ ← Helm charts of the CSI driver and operator; scripts/build-charts.sh makes their templates from the deploy manifests
 scripts/site/        ← the website on GitHub Pages (start page, docs with search, comparisons, llms.txt): `python3 scripts/site/build.py OUT`;
                        a new page in docs/ has to be named in PAGES there. .github/workflows/site.yml publishes it
+docs/verified.md     ← the evidence: what was run on the real thing, tests, signatures. Docs say what a part does; what it was verified on goes here,
+                       as facts only (never a system that was not run), instead of "experimental" or "not tried" notes in the pages
 docs/features.md     ← the full feature list (the README keeps the short version and links here)
 docs/i18n/           ← README.<lang>.md: the README front page in 15 languages, generated: edit the template and
                        texts in scripts/readme-i18n/ (gen.py, <lang>.py, extra.py) and run `python3 scripts/readme-i18n/gen.py`;

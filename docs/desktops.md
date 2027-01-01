@@ -1,6 +1,6 @@
 # Desktops
 
-*Experimental.* A pool makes desktops from one template and keeps some of them ready. People open theirs in the browser, under **My desktops**.
+A pool makes desktops from one template and keeps some of them ready. People open theirs in the browser, under **My desktops**.
 
 ## Setting up a pool
 

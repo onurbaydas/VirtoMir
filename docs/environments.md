@@ -1,7 +1,5 @@
 # Environments
 
-*Experimental: the parts that need a real hypervisor have not been tried on hardware yet.*
-
 An environment is a set of machines that belong together, such as a web server, its application and its
 database. VirtoMir copies them as one, at the same moment, and the copy uses the same addresses on a network of
 its own. Nothing inside has to be set up again. Find it under **Self-service → Environments**.

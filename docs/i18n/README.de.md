@@ -59,17 +59,17 @@ Deutsch ·
 
 <p align="center"><img src="../screenshots/tour.gif" alt="VirtoMir" width="100%"></p>
 
-VirtoMir versucht, zwei Dinge zugleich zu sein:
+VirtoMir ist zweierlei zugleich:
 
 - **Mühelos.** Eine VM anlegen und betreiben, ohne viel über Virtualisierung zu wissen.
-- **Erschreckend detailliert.** Jede libvirt-Einstellung ist erreichbar, änderbar und, ja, auch kaputtbar.
+- **Erschreckend detailliert.** Jede libvirt-Einstellung ist erreichbar und änderbar, mit einem Diff vor dem Speichern und einem Weg zurück danach.
 
 Ein einziges Binary mit eingebauter Weboberfläche: keine eigene Distribution, keine Datenbank, keine Agenten in deinen Maschinen. Auf einem Host mit KVM installieren, `https://127.0.0.1:8420/` öffnen und mit dem Linux-Konto anmelden.
 
-> **Stand: 1.7.0.** Getestet auf Ubuntu 26.04 und Fedora 44, auf einzelnen Hosts und kleinen Clustern. Außerdem läuft es produktiv auf einem Bare-Metal-Server mit Ubuntu 22.04 (libvirt 8.0, QEMU 6.2, gebündelte Netzwerkkarten) mit vier Produktionsmaschinen. Hochverfügbarkeit wurde noch nicht mit echter BMC-Hardware erprobt, der VMware-Import ist experimentell. Seit 1.4 verwaltet es auch Server anderer Plattformen: Proxmox VE, XCP-ng und einfache KVM-Hosts wurden auf echten Servern erprobt; VMware, Hyper-V, oVirt, Nutanix und OpenStack sind experimentell. Seit 1.5 verwaltet es auch, was in den Servern läuft (Beta): Dienste, Updates, Festplatten, Container und mehr, [erprobt auf sechs Linux-Distributionen und Windows](../servers.md). Neu in 1.6 und experimentell: Maschinen in öffentlichen Clouds, private Netze und veröffentlichte Websites zwischen Servern, Maschinen, die direkt aus einem Backup laufen, und die Rückkehr zu jedem beliebigen Zeitpunkt. Neu in 1.7 und experimentell: Sprachmodelle und eine Warteschlange für Jobs auf den GPUs des Hosts, Desktop-Pools, eine Cloud als zweiter Standort und Maschinen, die samt Arbeitsspeicher auf einem anderen Host weiterlaufen. Teste es, bevor du ihm Produktion anvertraust, und berichte in [#1](https://github.com/onurbaydas/VirtoMir/issues/1), was nicht funktioniert.
+> **Stand: 1.7.0.** Produktiv im Einsatz auf einem Bare-Metal-Server mit Ubuntu 22.04 und verifiziert auf Debian 13, Ubuntu 26.04 und Fedora 44, auf einzelnen Hosts und im Cluster. Jede Änderung durchläuft mehr als 1.600 automatische Tests, Race-Erkennung und CodeQL, und jedes Release ist signiert. [Worauf es verifiziert ist und wie Releases entstehen](../verified.md).
 
 > [!TIP]
-> **Gefällt dir die Richtung? Gib einen ⭐.** VirtoMir wird von einer Person gebaut: Über Sterne finden andere das Projekt, und sie halten es am Leben. Über neue Versionen informiert dich **Watch → Custom → Releases**.
+> **Gefällt dir VirtoMir? Gib einen ⭐.** Über Sterne finden andere das Projekt. Über neue Versionen informiert dich **Watch → Custom → Releases**.
 
 > [!NOTE]
 > **Ausprobiert? Erzähl es uns in 30 Sekunden. (ohne Konto)** [Kurzes Feedback-Formular öffnen](https://tally.so/r/db904z), 😀 😐 😞 oder 💡 wählen und gern einen Satz dazu. In VirtoMir öffnet der 💬-Knopf unten in der Seitenleiste dasselbe Formular mit deinen Versionen bereits ausgefüllt. Mit GitHub-Konto geht auch [das Issue-Formular](https://github.com/onurbaydas/VirtoMir/issues/new?template=quick_feedback.yml).
@@ -192,11 +192,11 @@ Sicherheitsprobleme bitte vertraulich melden, siehe [SECURITY.md](../../SECURITY
 <a id="contribute"></a>
 ## Hilfe gesucht
 
-VirtoMir wird von einer Person gebaut, zusammen mit KI-Coding-Agenten. Deshalb ist es so schnell gewachsen, und deshalb braucht es mehr Augen als ein typisches Nebenprojekt.
+VirtoMir wird mit KI-Coding-Agenten nach schriftlichen Regeln entwickelt ([AGENTS.md](../../AGENTS.md)). Jeder Pull Request wird gelesen und beantwortet.
 
-- 🧪 **Betreiben** auf Debian, einem älteren Ubuntu, Rocky/Alma oder Arch, und berichten, was kaputtgeht.
+- 🧪 **Betreiben** auf deiner Distribution und einen [Testbericht](https://github.com/onurbaydas/VirtoMir/issues/new?template=test_report.yml) teilen.
 - 🔍 **Die sicherheitskritischen Teile prüfen**: es läuft als root und verwaltet die Anmeldung (`internal/auth`, `internal/api`).
-- 🔧 **Testen, was wir nicht erreichen**: GPU-Passthrough, Ceph, echte BMCs, VMware.
+- 🔧 **Deine Hardware** in die [Liste der verifizierten Systeme](../verified.md) bringen: GPUs, Ceph, BMCs, VMware.
 - 🌍 **Übersetzen**: die Oberfläche ([`web/src/lib/locales`](../../web/src/lib/locales)) oder diese README ([`docs/i18n`](.)).
 - 💻 **Code schreiben**: kein Server nötig, `cd web && npm install && npm run dev:demo` startet die ganze Oberfläche gegen einen simulierten Cluster. Beginne mit einem [good first issue](https://github.com/onurbaydas/VirtoMir/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22), siehe [CONTRIBUTING.md](../../CONTRIBUTING.md).
 

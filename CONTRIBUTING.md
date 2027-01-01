@@ -14,7 +14,7 @@ equally welcome. You do not need to know Go or Svelte to make a difference.
    VM in one command) and open a
    [test report](https://github.com/onurbaydas/VirtoMir/issues/new?template=test_report.yml) (or join
    [pinned issue #1](https://github.com/onurbaydas/VirtoMir/issues/1)).
-   Reports from setups we cannot reach — other distributions, real BMCs for HA fencing, Ceph,
+   Reports from other setups — other distributions, real BMCs for HA fencing, Ceph,
    iSCSI, GPUs — are gold.
 5. **Translate.** The UI is complete in English and Turkish; German, Spanish, French, Brazilian Portuguese and Russian cover the main pages and need native speakers to go on. See [Translations](#translations).
 

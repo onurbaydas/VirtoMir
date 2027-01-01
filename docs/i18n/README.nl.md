@@ -59,17 +59,17 @@ Nederlands ·
 
 <p align="center"><img src="../screenshots/tour.gif" alt="VirtoMir" width="100%"></p>
 
-VirtoMir probeert twee dingen tegelijk te zijn:
+VirtoMir is twee dingen tegelijk:
 
 - **Moeiteloos.** Maak en draai een VM zonder veel van virtualisatie te weten.
-- **Angstaanjagend gedetailleerd.** Elke libvirt-instelling is bereikbaar, aanpasbaar en, ja, ook stuk te maken.
+- **Angstaanjagend gedetailleerd.** Elke libvirt-instelling is bereikbaar en aan te passen, met een diff voor het opslaan en een weg terug erna.
 
 Eén binary met de webinterface ingebouwd: geen eigen distributie, geen database, geen agents in je machines. Installeer het op een host met KVM, open `https://127.0.0.1:8420/` en log in met je Linux-account.
 
-> **Status: 1.7.0.** Getest op Ubuntu 26.04 en Fedora 44, op losse hosts en kleine clusters. Het draait ook in productie op een fysieke Ubuntu 22.04-server (libvirt 8.0, QEMU 6.2, gebundelde netwerkkaarten) met vier productiemachines. Hoge beschikbaarheid is nog niet op echte BMC-hardware geprobeerd en de VMware-import is experimenteel. Sinds 1.4 beheert het ook servers van andere platforms: Proxmox VE, XCP-ng en gewone KVM-hosts zijn op echte servers geprobeerd; VMware, Hyper-V, oVirt, Nutanix en OpenStack zijn experimenteel. Sinds 1.5 beheert het ook wat er binnen de servers draait (bèta): services, updates, schijven, containers en meer, [geprobeerd op zes Linux-distributies en Windows](../servers.md). Nieuw in 1.6 en experimenteel: machines in publieke clouds, privénetwerken tussen servers en gepubliceerde sites, machines die rechtstreeks vanuit een back-up draaien, en terug naar elk gewenst moment. Nieuw in 1.7 en experimenteel: taalmodellen en een wachtrij voor taken op de GPU's van de host, pools van desktops, een cloud als tweede locatie en machines die met hun geheugen verdergaan op een andere host. Test het voordat je er productie aan toevertrouwt en meld in [#1](https://github.com/onurbaydas/VirtoMir/issues/1) wat er misgaat.
+> **Status: 1.7.0.** In productie op een fysieke Ubuntu 22.04-server, en geverifieerd op Debian 13, Ubuntu 26.04 en Fedora 44, op losse hosts en in een cluster. Elke wijziging doorloopt meer dan 1.600 automatische tests, racedetectie en CodeQL, en elke release is ondertekend. [Waarop het geverifieerd is en hoe releases gemaakt worden](../verified.md).
 
 > [!TIP]
-> **Bevalt de richting? Geef een ⭐.** VirtoMir wordt door één persoon gebouwd: via sterren vinden anderen het, en ze houden het project gaande. Voor nieuwe versies: **Watch → Custom → Releases**.
+> **Bevalt VirtoMir? Geef een ⭐.** Via sterren vinden anderen het. Voor nieuwe versies: **Watch → Custom → Releases**.
 
 > [!NOTE]
 > **Geprobeerd? Vertel het ons in 30 seconden. (zonder account)** [Open het snelle feedbackformulier](https://tally.so/r/db904z), kies 😀 😐 😞 of 💡 en voeg eventueel een zin toe. In VirtoMir opent de 💬-knop onderaan de zijbalk hetzelfde formulier met je versies al ingevuld. Met een GitHub-account kan ook [het issueformulier](https://github.com/onurbaydas/VirtoMir/issues/new?template=quick_feedback.yml).
@@ -192,11 +192,11 @@ Meld beveiligingsproblemen vertrouwelijk, zie [SECURITY.md](../../SECURITY.md).
 <a id="contribute"></a>
 ## Hulp gezocht
 
-VirtoMir wordt gebouwd door één persoon, samen met AI-programmeeragents. Daardoor groeide het zo snel, en daardoor heeft het meer ogen nodig dan een gemiddeld hobbyproject.
+VirtoMir wordt ontwikkeld met AI-programmeeragents volgens geschreven regels ([AGENTS.md](../../AGENTS.md)). Elke pull request wordt gelezen en beantwoord.
 
-- 🧪 **Draai het** op Debian, een oudere Ubuntu, Rocky/Alma of Arch, en vertel wat er stukgaat.
+- 🧪 **Draai het** op jouw distributie en deel een [testrapport](https://github.com/onurbaydas/VirtoMir/issues/new?template=test_report.yml).
 - 🔍 **Bekijk de gevoelige delen**: het draait als root en regelt het inloggen (`internal/auth`, `internal/api`).
-- 🔧 **Test wat wij niet kunnen bereiken**: GPU-passthrough, Ceph, echte BMC's, VMware.
+- 🔧 **Voeg je hardware toe** aan de [lijst met geverifieerde systemen](../verified.md): GPU's, Ceph, BMC's, VMware.
 - 🌍 **Vertaal**: de interface ([`web/src/lib/locales`](../../web/src/lib/locales)) of deze README ([`docs/i18n`](.)).
 - 💻 **Schrijf code**: geen server nodig, `cd web && npm install && npm run dev:demo` draait de hele interface tegen een gesimuleerd cluster. Begin met een [good first issue](https://github.com/onurbaydas/VirtoMir/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22), zie [CONTRIBUTING.md](../../CONTRIBUTING.md).
 

@@ -1,7 +1,5 @@
 # Approvals and limited rights
 
-*New and experimental: tried with tests, not yet in a large installation.*
-
 ## A second person for powerful actions
 
 An administrator chooses under **Approvals → Rules** what needs a second person: deleting machines, disks or backups, going back over a machine, switching firewalls off or changing them, ways into servers (private networks, published sites), users and permissions, raw definitions and commands, and where logs and alerts go. Changing these rules then always needs one, too.

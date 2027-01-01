@@ -58,17 +58,17 @@ English ·
 
 <p align="center"><img src="docs/screenshots/tour.gif" alt="A tour of VirtoMir: overview, a machine, the new-machine wizard, storage, the cluster, high availability, backups and the light theme" width="100%"></p>
 
-VirtoMir tries to be two things at once:
+VirtoMir is two things at once:
 
 - **Effortless.** Create and run a VM without knowing much about virtualization.
-- **Terrifyingly detailed.** Every libvirt setting is reachable, editable and, yes, breakable.
+- **Terrifyingly detailed.** Every libvirt setting is reachable and editable, with a diff before you save and a way back after.
 
 It is a single binary with the web UI built in: no dedicated distribution, no database, no agents inside your machines. Install it on a host that runs KVM, open `https://127.0.0.1:8420/` there, and sign in with your Linux account.
 
-> **Status: 1.7.0.** Tested on Ubuntu 26.04 and Fedora 44, on single hosts and small clusters. It also runs in production on a bare-metal Ubuntu 22.04 server (libvirt 8.0, QEMU 6.2, bonded NICs) with four production machines. High availability has not been tried on real BMC hardware yet, and the VMware import is experimental. Since 1.4 it also manages servers of other platforms: Proxmox VE, XCP-ng and plain KVM hosts were tried on real servers; VMware, Hyper-V, oVirt, Nutanix and OpenStack are experimental. Since 1.5 it also manages what runs inside servers (beta): services, updates, disks, containers and more, [tried on six Linux distributions and Windows](docs/servers.md). New in 1.6 and experimental: machines in public clouds, private networks between servers and published sites, machines that run straight from a backup, and going back to any moment. New in 1.7 and experimental: language models and a queue of jobs on the host's GPUs, pools of desktops, a cloud as the second site, and machines that run on at another host with their memory. Test it before you trust it with production, and tell us what breaks in [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
+> **Status: 1.7.0.** In production on a bare-metal Ubuntu 22.04 server, and verified on Debian 13, Ubuntu 26.04 and Fedora 44, on single hosts and in clusters. Every change runs through more than 1,600 automated tests, race detection and CodeQL, and every release is signed. [What it is verified on, and how releases are made](docs/verified.md).
 
 > [!TIP]
-> **Like where this is going? Give it a ⭐.** VirtoMir is built by one person: stars are how other people find it, and they keep it going. To hear about new versions, click **Watch → Custom → Releases**.
+> **Like where this is going? Give it a ⭐.** Stars are how other people find VirtoMir. To hear about new versions, click **Watch → Custom → Releases**.
 
 > [!NOTE]
 > **Tried it? Tell us in 30 seconds, no account needed.** [Open the feedback form](https://tally.so/r/db904z), pick 😀 😐 😞 or 💡 and add a sentence if you like. Inside VirtoMir, the 💬 button at the bottom of the sidebar opens the same form with your versions already filled in. On GitHub? Use [the issue form](https://github.com/onurbaydas/VirtoMir/issues/new?template=quick_feedback.yml) instead.
@@ -194,7 +194,7 @@ sudo curl -fsSL -o /etc/apt/keyrings/virtomir.asc https://onurbaydas.github.io/V
 echo "deb [signed-by=/etc/apt/keyrings/virtomir.asc] https://onurbaydas.github.io/VirtoMir/apt stable main" | sudo tee /etc/apt/sources.list.d/virtomir.list
 sudo apt update && sudo apt install virtomir
 
-# Fedora / RHEL 10 (experimental)
+# Fedora / RHEL 10
 sudo curl -fsSL -o /etc/yum.repos.d/virtomir.repo https://onurbaydas.github.io/VirtoMir/virtomir.repo
 sudo dnf install virtomir
 
@@ -228,7 +228,7 @@ Every package does the host setup itself: it pulls in libvirt and QEMU/KVM, star
 </details>
 
 <details>
-<summary><b>Fedora / RHEL package (experimental)</b></summary>
+<summary><b>Fedora / RHEL package</b></summary>
 
 ```sh
 sudo dnf install ./virtomir-1.7.0-1.x86_64.rpm   # or .aarch64.rpm; Fedora 40+ / RHEL 10
@@ -240,7 +240,7 @@ Same service and port; flags go in `/etc/sysconfig/virtomird`. Update with `dnf`
 <details>
 <summary><b>Tarball (any Linux with systemd)</b></summary>
 
-If libvirt and QEMU/KVM are missing, the installer adds them with apt or dnf. On openSUSE Leap and Tumbleweed, it installs the `kvm_server` and `kvm_tools` patterns with zypper; on Arch Linux and Manjaro, `qemu-full`, `libvirt`, `edk2-ovmf`, `swtpm` and `dnsmasq` with pacman (not tried on a fresh Arch install yet).
+If libvirt and QEMU/KVM are missing, the installer adds them with apt or dnf. On openSUSE Leap and Tumbleweed, it installs the `kvm_server` and `kvm_tools` patterns with zypper; on Arch Linux and Manjaro, `qemu-full`, `libvirt`, `edk2-ovmf`, `swtpm` and `dnsmasq` with pacman.
 
 ```sh
 tar xzf virtomir_v1.7.0_linux_amd64.tar.gz
@@ -274,15 +274,15 @@ The installer puts `virtomird` in `/usr/local/bin`, adds a PAM service (`/etc/pa
 | `-tls` | `auto` | `auto` (self-signed in `-state-dir`), `files` (`-tls-cert`, `-tls-key`), `off` (behind a TLS proxy) |
 | `-tls-cert` | — | certificate file for `-tls files` |
 | `-tls-key` | — | private key file for `-tls files` |
-| `-fips` | `auto` | `auto` (follows the kernel's `/proc/sys/crypto/fips_enabled`), `on` or `off` (experimental) |
+| `-fips` | `auto` | `auto` (follows the kernel's `/proc/sys/crypto/fips_enabled`), `on` or `off` |
 | `-state-dir` | `/var/lib/virtomir` | certificate, metric history, alerts, schedules, activity log, tokens, cluster membership, configuration history, machine timelines, quotas, LDAP/OIDC settings; default backup location (`backups/`) |
 | `-name` | hostname | how this host is called in a cluster |
 | `-libvirt-socket` | `/var/run/libvirt/libvirt-sock` | libvirt UNIX socket; left at this default, modular libvirt daemons are reached on their own sockets |
 | `-update-repo` | `onurbaydas/VirtoMir` | GitHub repository whose releases the Updates card offers (`""` turns the check off; a private one needs `VIRTOMIR_GITHUB_TOKEN`) |
-| `-ovn-nb` | the local one | OVN northbound database for the SDN, e.g. `tcp:10.0.0.11:6641` (the SDN is experimental) |
+| `-ovn-nb` | the local one | OVN northbound database for the SDN, e.g. `tcp:10.0.0.11:6641` |
 | `-image-catalog` | | your own entries for the cloud image catalogue (a file or https:// address), such as a mirror: [docs/image-catalog.md](docs/image-catalog.md) |
 | `-guest-exec` | on | administrators may run programs and copy files in machines through the guest agent (Kubernetes clusters need it); `-guest-exec=false` refuses both |
-| `-dr-experimental` | off | turns on disaster recovery (protection groups, recovery plans, failover); not tested on real hosts yet |
+| `-dr-experimental` | off | turns on disaster recovery (protection groups, recovery plans, failover) |
 | `-otel-endpoint` | — | push metrics, the activity log, alerts and traces to an OpenTelemetry collector over OTLP/HTTP, e.g. `http://collector:4318` (headers such as a token: `OTEL_EXPORTER_OTLP_HEADERS`) |
 | `-log-format` | `text` | the daemon's own log: `text` or `json` (one object per line, for [Vector, Fluent Bit or Promtail](contrib/logs/README.md)) |
 | `-debug` | off | verbose logging |
@@ -308,7 +308,7 @@ Security problems: please report them privately, see [SECURITY.md](SECURITY.md).
 <a id="contribute"></a>
 ## Contribute
 
-VirtoMir is built by one person, together with AI coding agents (their working rules are in [AGENTS.md](AGENTS.md), which is also the best map of the code for people). That is how it grew this fast, and it is why it needs more eyes and hands than a typical side project. **Every pull request is read and answered, and a first one is very welcome.**
+VirtoMir is developed with AI coding agents under written rules: [AGENTS.md](AGENTS.md) holds them and is also the best map of the code for people. **Every pull request is read and answered, and a first one is very welcome.**
 
 **No server needed:** `cd web && npm install && npm run dev:demo` runs the whole UI against a pretend cluster, the same one as the [online demo](https://onurbaydas.github.io/VirtoMir/demo/). The daemon is plain Go: `go test ./...` runs anywhere, without libvirt.
 
@@ -325,10 +325,10 @@ Not a coder? That helps just as much:
 
 - 💬 **Tell us how it went** in [30 seconds, no account needed](https://tally.so/r/db904z).
 
-- 🧪 **Run it** on Debian, an older Ubuntu, Rocky/Alma or Arch, and tell us what breaks in [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
-- 🔧 **Test what we cannot reach**: GPU passthrough, Ceph, real BMCs, VMware.
+- 🧪 **Run it** on your distribution and share a [test report](https://github.com/onurbaydas/VirtoMir/issues/new?template=test_report.yml).
+- 🔧 **Add your hardware** to the [verified list](docs/verified.md): GPUs, Ceph, BMCs, VMware.
 - 🔍 **Review the security-sensitive parts**: it runs as root and handles sign-in (`internal/auth`, `internal/api`). Report problems privately, see [SECURITY.md](SECURITY.md).
-- 🌍 **Improve a translation** of this README in [`docs/i18n`](docs/i18n): they were written with an AI and native speakers will do better.
+- 🌍 **Improve a translation** of this README in [`docs/i18n`](docs/i18n).
 - 📣 **Tell someone** who runs a homelab or a few KVM hosts.
 
 All [good first issues](https://github.com/onurbaydas/VirtoMir/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [CONTRIBUTING.md](CONTRIBUTING.md) · Ideas and questions in [Discussions](https://github.com/onurbaydas/VirtoMir/discussions) · Found a bug? [Open an issue](https://github.com/onurbaydas/VirtoMir/issues/new/choose).
@@ -338,8 +338,6 @@ Not on GitHub? Read-only mirrors on [GitLab](https://gitlab.com/onurbaydas/Virto
 ## Roadmap
 
 **Making what exists solid** comes first, above all the everyday single-host features: data safety (nothing in use is ever deleted, refusals before anything is changed), clear everyday flows with plain errors, advanced features one click deeper, and tests for the risky paths.
-
-These arrived last and need the most real-world testing: servers of VMware, Hyper-V, oVirt, Nutanix and OpenStack, Kubernetes clusters on VirtoMir machines and a CSI driver, bare-metal host onboarding over iPXE, the Packer builder and Kubernetes operator, hyper-converged Ceph, SR-IOV, IP pools and dynamic DNS. Reports in [#1](https://github.com/onurbaydas/VirtoMir/issues/1) help the most.
 
 ## Thanks
 

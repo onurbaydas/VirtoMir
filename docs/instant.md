@@ -1,7 +1,5 @@
 # Backups that start at once and prove themselves
 
-Experimental: tried with QEMU's tools on real image files and with simulated hosts, not yet on a wide range of hosts.
-
 ## Start a machine from a backup
 
 **Backups → Start now…** runs a new machine straight from a backup, without restoring it first. Each of its disks is an

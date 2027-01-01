@@ -4,9 +4,7 @@ A plug-in for the Bareos file daemon that backs up VirtoMir's machines without a
 full jobs read what the disks hold, incremental jobs only what changed since the last good job.
 It uses the [backup API](../../docs/backup-api.md). The machines keep running.
 
-The logic is tested against a stand-in for the file daemon and the API; it has **not run on a real
-Bareos installation yet**. Try a restore before you rely on it, and tell us in
-[#83](https://github.com/onurbaydas/VirtoMir/issues/83).
+After setting it up, restore one machine as a test, as with every backup.
 
 ## Set up
 

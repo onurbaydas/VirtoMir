@@ -59,17 +59,17 @@ Türkçe ·
 
 <p align="center"><img src="../screenshots/tour.gif" alt="VirtoMir" width="100%"></p>
 
-VirtoMir aynı anda iki şey olmaya çalışır:
+VirtoMir iki şeydir:
 
 - **Zahmetsiz.** Sanallaştırmayı pek bilmeden bir VM oluşturup çalıştırırsın.
-- **Korkutucu derecede ayrıntılı.** libvirt'in her ayarına ulaşılabilir, değiştirilebilir ve evet, bozulabilir.
+- **Korkutucu derecede ayrıntılı.** libvirt'in her ayarına ulaşılır ve değiştirilir; kaydetmeden önce farkı görürsün, sonra geri alabilirsin.
 
 Web arayüzü içine gömülü tek bir ikili dosyadır: ayrı bir dağıtım, veritabanı ya da makinelerinin içinde ajan yok. KVM çalışan bir hosta kur, `https://127.0.0.1:8420/` adresini aç ve Linux hesabınla giriş yap.
 
-> **Durum: 1.7.0.** Ubuntu 26.04 ve Fedora 44 üzerinde, tek host ve küçük cluster'larda test edildi. Ayrıca çıplak donanım üzerinde bir Ubuntu 22.04 sunucusunda (libvirt 8.0, QEMU 6.2, bond'lanmış ağ kartları) dört production makinesiyle canlı ortamda çalışıyor. Yüksek erişilebilirlik henüz gerçek BMC donanımında denenmedi, VMware içe aktarma deneyseldir. 1.4'ten beri diğer platformların sunucularını da yönetiyor: Proxmox VE, XCP-ng ve düz KVM host'ları gerçek sunucularda denendi; VMware, Hyper-V, oVirt, Nutanix ve OpenStack deneyseldir. 1.5'ten beri sunucuların içini de yönetiyor (beta): servisler, güncellemeler, diskler, konteynerler ve daha fazlası, [altı Linux dağıtımında ve Windows'ta denendi](../servers.md). 1.6 ile gelen ve deneysel olanlar: genel bulutlardaki makineler, sunucular arası özel ağlar ve yayınlanan siteler, doğrudan yedekten çalışan makineler ve geçmişteki herhangi bir ana dönüş. 1.7 ile gelen ve deneysel olanlar: host'un GPU'larında dil modelleri ve iş kuyruğu, masaüstü havuzları, ikinci site olarak bulut ve başka bir host'ta belleğiyle birlikte kaldığı yerden devam eden makineler. Üretimde güvenmeden önce test et ve neyin bozulduğunu [#1](https://github.com/onurbaydas/VirtoMir/issues/1)'de anlat.
+> **Durum: 1.7.0.** Çıplak donanım üzerindeki bir Ubuntu 22.04 sunucusunda canlı ortamda çalışıyor; Debian 13, Ubuntu 26.04 ve Fedora 44 üzerinde, tek host'ta ve cluster'da doğrulandı. Her değişiklik 1.600'den fazla otomatik testten, yarış durumu denetiminden ve CodeQL'den geçer, her sürüm imzalıdır. [Nerelerde doğrulandı, sürümler nasıl hazırlanıyor](../verified.md).
 
 > [!TIP]
-> **Gidişatı beğendin mi? Bir ⭐ ver.** VirtoMir'i tek bir kişi geliştiriyor: başkaları onu yıldızlar sayesinde buluyor ve proje yıldızlarla ayakta kalıyor. Yeni sürümlerden haberdar olmak için **Watch → Custom → Releases**'e tıkla.
+> **VirtoMir'i beğendin mi? Bir ⭐ ver.** Başkaları onu yıldızlar sayesinde buluyor. Yeni sürümlerden haberdar olmak için **Watch → Custom → Releases**'e tıkla.
 
 > [!NOTE]
 > **Denedin mi? 30 saniyede anlat. (hesap gerekmez)** [Hızlı geri bildirim formunu aç](https://tally.so/r/db904z), 😀 😐 😞 ya da 💡 seç, istersen bir cümle ekle. VirtoMir'in içinde kenar çubuğunun altındaki 💬 düğmesi aynı formu sürüm bilgilerin doldurulmuş olarak açar. GitHub hesabın varsa [issue formu](https://github.com/onurbaydas/VirtoMir/issues/new?template=quick_feedback.yml) da olur.
@@ -192,11 +192,11 @@ Güvenlik sorunlarını lütfen gizli olarak bildir, bkz. [SECURITY.md](../../SE
 <a id="contribute"></a>
 ## Yardım aranıyor
 
-VirtoMir'i tek bir kişi, yapay zekâ kodlama ajanlarıyla birlikte geliştiriyor. Bu kadar hızlı büyümesinin sebebi bu; tipik bir yan projeden daha fazla göze ihtiyaç duymasının sebebi de bu.
+VirtoMir, yazılı kurallarla çalışan yapay zekâ kodlama ajanlarıyla geliştiriliyor ([AGENTS.md](../../AGENTS.md)). Her pull request okunur ve yanıtlanır.
 
-- 🧪 **Çalıştır**: Debian, eski bir Ubuntu, Rocky/Alma ya da Arch üzerinde; neyin bozulduğunu anlat.
+- 🧪 **Çalıştır**: kendi dağıtımında kullan ve bir [test raporu](https://github.com/onurbaydas/VirtoMir/issues/new?template=test_report.yml) paylaş.
 - 🔍 **Güvenliğe duyarlı kısımları incele**: root olarak çalışır ve girişi yönetir (`internal/auth`, `internal/api`).
-- 🔧 **Bizim ulaşamadığımızı test et**: GPU passthrough, Ceph, gerçek BMC'ler, VMware.
+- 🔧 **Donanımını** [doğrulanmış sistemler listesine](../verified.md) ekle: GPU, Ceph, BMC, VMware.
 - 🌍 **Çevir**: arayüzü ([`web/src/lib/locales`](../../web/src/lib/locales)) ya da bu README'yi ([`docs/i18n`](.)).
 - 💻 **Kod yaz**: sunucu gerekmez, `cd web && npm install && npm run dev:demo` tüm arayüzü sahte bir cluster'a karşı çalıştırır. Bir [good first issue](https://github.com/onurbaydas/VirtoMir/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) ile başla, bkz. [CONTRIBUTING.md](../../CONTRIBUTING.md).
 

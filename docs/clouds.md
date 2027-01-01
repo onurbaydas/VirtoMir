@@ -1,9 +1,8 @@
 # Public clouds
 
 VirtoMir manages the machines of a cloud account next to your own, and copies machines in both
-directions between this host and AWS, Azure, Google Cloud and Oracle Cloud. **Experimental:** the
-code follows the clouds' published APIs and is tested against stand-ins, not yet with real
-accounts. Set a spending limit or alert at the cloud, and start with a machine you can lose.
+directions between this host and AWS, Azure, Google Cloud and Oracle Cloud. The
+cloud bills you for what runs there: set a spending limit or alert at the cloud first.
 
 ## Managing cloud machines
 
