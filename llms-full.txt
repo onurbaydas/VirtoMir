@@ -118,6 +118,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - **Incidents** *(beta)*: alerts that belong together as one, with the likely root first and what was changed shortly before
 - **What happens if…** *(beta)*: what stops and what goes on when a host, storage pool or network is switched off, and whether the other hosts have room when any one dies
 - **Compliance**: security checks of every host (sVirt confinement, SSH root login, host firewall, kernel pointer hiding, core dumps, time sync) with the FIPS mode shown, and a tamper-evident activity log that can be verified; what this host can show for KVKK, ISO/IEC 27001 and PCI DSS, control by control, and what is left to you ([details](standards.md))
+- **Boot trust** *(experimental, [how it works](attestation.md))*: the hosts of a cluster check each other's TPM and raise an alert when one started another firmware, boot loader, kernel or command line than what was accepted; confidential machines (AMD SEV-SNP, Intel TDX) prove with their processor that the host cannot look in; `virtomir attest` does both from your own computer
 - **Approvals** *(experimental)*: deleting machines, disks or backups, switching firewalls off, changing users and other powerful actions can wait for a [second administrator](approvals.md); each runs once, with the rights the requester has then, and running one without approval alerts everybody
 - **Rights for a limited time**: “operate this machine until 18:00”, given by an administrator or asked for with a reason; they end by themselves
 - **Transparent Memory Deduplication (KSM)**: monitor and control Kernel Samepage Merging (`/sys/kernel/mm/ksm`), automatically sharing identical memory pages across virtual machines and displaying live saved GiB
@@ -160,7 +161,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - **Storage policies**: name the pool new disks go to by intent ("fast", "cold"), with a cluster-wide default
 - **Storage efficiency**: what ZFS and Ceph compression and deduplication save, and their settings (dedup only after confirming its memory cost); compact a stopped machine's disk image (virt-sparsify); new disks pass the guest's TRIM to the host
 - **Storage tiers**: label pools NVMe, SSD or HDD and move a disk to a tier, live
-- **NVMe over TCP** *(experimental)*: discover and connect storage targets (reconnected after a reboot) and turn their namespaces into pools
+- **NVMe over TCP** *(experimental, [how it works](storage-rules.md#disks-over-the-network-nvme-over-tcp))*: offer volumes of a host to other hosts as NVMe disks, each with a secret of its own and connected in the same step; discover and connect disks of storage targets (reconnected after a reboot) and turn them into pools
 - **IP pools**: fixed addresses for machines made from cloud images (set through cloud-init), the same pools on every host so addresses never collide, reservations for anything else; an address that something on the network already uses is never given out, and shown
 - **Dynamic DNS**: machines with a pool address get A/AAAA and PTR records (RFC 2136 updates signed with TSIG — BIND, Knot, PowerDNS, Windows DNS), removed when the machine is deleted
 - **BGP and EVPN through FRR** *(experimental)*: announce a host's networks to your routers, and its VXLAN overlays with EVPN; VirtoMir writes only its own section of FRR's configuration and shows the sessions. It fills in what it can see (neighbours, networks), lets FRR check the change first, and puts the old settings back if FRR does not take them
@@ -867,7 +868,32 @@ back when the key service or this host is lost.
 ## Not there yet
 
 Attestation of confidential machines before they get a key, hardware security modules over PKCS#11, encryption of disks
-on LVM, ZFS or Ceph pools, and NVMe over fabrics targets.
+on LVM, ZFS or Ceph pools.
+
+## Disks over the network (NVMe over TCP)
+
+*Experimental. Storage → NVMe/TCP.*
+
+A host can **offer** a volume to other computers, which then see an NVMe disk as if it were built in, and can **connect** to
+disks that other computers or storage boxes offer.
+
+**Offer a disk** makes a raw volume in a pool of this host, offers it on one address and lets the chosen hosts of the
+cluster connect, all in one step. On those hosts the disk appears in the same dialog: **Make an LVM pool** puts machines on
+it. VirtoMir installs `nvme-cli` there if it is missing.
+
+- Other computers need their NVMe name, the line in `/etc/nvme/hostnqn`. **How to connect** then shows the command for them.
+- Everybody who connects has to know a secret of their own (DH-HMAC-CHAP). Kernels that cannot ask for one (older
+  than Linux 6.0, or built without it) are refused, rather than offering the disk to everybody in the network.
+- **The data is not encrypted on the way.** Choose the address of a network that only your hosts are in.
+- Port 4420/tcp has to be open in the firewall of the host that offers. VirtoMir does not change that firewall.
+- One disk is for one computer, unless the software on it is made for shared disks. Two hosts with the same LVM or
+  file system on it destroy it.
+- While a volume is offered, no machine can have it, and it cannot be deleted or resized. Offering ends only
+  when no host of the cluster uses the disk any more.
+- After a restart everything is set up again. Hosts that were connected wait for the disk and go on where they
+  stopped; until then, programs that read or write it stand still.
+- The disk is only as safe as the host that offers it: if that host fails, it is gone until the host is back. For copies on
+  several hosts use Ceph or LINSTOR.
 
 
 ---
@@ -1119,6 +1145,82 @@ All are `GET`, for the viewer role; the first also for people who may see only t
 | `/api/v1/inventory` | what the calculation is made from |
 
 Sentences come as an English template with values: `{"t": "Give it {n} vCPUs", "v": {"n": "4"}}`.
+
+
+---
+
+Source: https://onurbaydas.github.io/VirtoMir/docs/attestation.html
+
+# What hosts and machines started
+
+*Experimental. Found under Operations → Compliance → Boot trust, and with `virtomir attest`.*
+
+Somebody who got into a host can change its kernel or boot loader and have the changed system say that all is
+well. A chip that is not part of that system can tell: while a host starts, its **TPM 2.0** writes down the
+firmware, the boot loader, the kernel and its command line, and signs that on request.
+
+## Hosts of a cluster
+
+Nothing has to be set up. Every ten minutes each host asks every other one for a signed statement and compares it
+with what it remembers.
+
+| State | Meaning |
+|---|---|
+| Trusted | The TPM is the same as before, and the host started what was accepted |
+| Changed | The TPM is the same, but something else was started; the page says which part, and where the firmware's log allows it, which file |
+| Another TPM | Another computer, or its board was replaced |
+| No proof | The answer was forged or old, or the TPM of a host that had one is gone |
+| No TPM | There is none, and there never was. This raises no alert |
+| Not measured | There is a TPM, but the firmware writes nothing into it |
+| Not reachable | The host did not answer; nothing is known |
+
+*Changed*, *Another TPM* and *No proof* raise the alert **Another host does not prove that it started what was accepted**.
+
+- **The first state seen is accepted by itself.** If a host was broken into before that, this does not show it.
+- **After an update** of the kernel or firmware and a restart, a host is *Changed*. An administrator looks at the
+  difference and presses **Accept**. Up to 16 accepted states are remembered for each host, so going back to an older kernel
+  needs no new consent.
+- GRUB notes in `grubenv` how the last start went, and that file is measured too. After a crash a host can therefore be
+  *Changed* although nobody touched it; the page then names that file. Accepted once, it stays accepted.
+- **Every host has a memory of its own**, and looks for itself before it believes that something was accepted. A host
+  cannot accept its own state, neither directly nor through another one.
+- The page shows the view of the host you opened. If you doubt that one, open another.
+
+## A single host, or a whole cluster in doubt
+
+A host cannot judge itself. The [command-line client](cli.md) does it from your computer:
+
+```
+virtomir attest                 # all hosts; the first time it remembers them
+virtomir attest hv-02 --accept  # after an update that was yours
+```
+
+What it saw is kept in `attestation.json` next to the client's configuration. The command ends with code 1 if a
+host cannot be trusted, so it can run from a timer.
+
+## Confidential machines
+
+A machine with **AMD SEV-SNP** or **Intel TDX** can prove more: its processor signs that the memory is encrypted, that
+the host may not look in, and what the machine was started from. The hardware tab of such a machine has **Check now**;
+the machine needs Linux 6.7 or newer and the guest agent. SEV without SNP has no such report.
+
+That check runs on the host the machine runs on. To leave the host out of it, run
+`virtomir attest machine NAME` on your own computer: it makes up the question, and checks the signature there.
+
+To check a signature, the certificate of the processor is fetched from AMD (`kdsintf.amd.com`) or Intel
+(`api.trustedservices.intel.com`), which learn the processor's ID that way. If the site cannot be reached, the page says what was not checked.
+
+With SEV-SNP the report covers the machine's firmware, but not its kernel. With TDX it covers both.
+
+## What it does not show
+
+- What happened **after** the start. A program that got in later through a hole changes nothing in the TPM.
+- Files on the disk, other than boot loader, kernel, first file system and command line. The last two are covered when the
+  boot loader measures them, as GRUB and systemd-boot do with UEFI.
+- Whether the TPM is a real one: the maker in its certificate is shown, but not checked. A virtual TPM proves only as much as
+  the computer that provides it.
+- A confidential machine's report says that *a* machine on a genuine processor was started from this. It does not say
+  that it is the one your data goes to.
 
 
 ---
