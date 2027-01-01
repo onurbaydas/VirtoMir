@@ -122,6 +122,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - **Rights for a limited time**: “operate this machine until 18:00”, given by an administrator or asked for with a reason; they end by themselves
 - **Transparent Memory Deduplication (KSM)**: monitor and control Kernel Samepage Merging (`/sys/kernel/mm/ksm`), automatically sharing identical memory pages across virtual machines and displaying live saved GiB
 - **Log forwarding**: every entry of the activity log also goes to syslog / a SIEM (**RFC 5424** over UDP, TCP or TLS: Splunk, QRadar, rsyslog), **Graylog** (GELF), **Grafana Loki** or **Elasticsearch / OpenSearch**, with host, user, action and machine as searchable fields
+- **Desktops for people** (experimental): a pool makes desktops from a template and keeps some ready; each person opens theirs in the browser, and it is kept for them or made anew every time ([Desktops](desktops.md))
 - **Language models** on your own card or processor: one click sets Ollama up in a container, programs reach it through VirtoMir with a key that can do nothing else; and a **queue for GPU jobs** that start when a card is free ([Models and GPU jobs](gpu-work.md))
 - **Electricity**: what each host draws (from its BMC, mainboard or processor, or worked out from the load), which machine causes how much of it, kWh per day, cost and CO₂ ([Electricity](energy.md))
 - **Uptime checks**: `GET /readyz` (no sign-in) says whether libvirt answers, the state directory is writable and, with high availability, whether there is quorum; a heartbeat to **Healthchecks.io**, **Better Stack** or **Uptime Kuma** every minute lets them notice a dead host that nothing can reach
@@ -1238,6 +1239,37 @@ POST /api/v1/ha/sites/{site}/simulate  what would start where
 
 Every host of the cluster needs a version that knows sites; an older one ignores them, also when it is the
 one that restarts machines.
+
+
+---
+
+Source: https://onurbaydas.github.io/VirtoMir/docs/desktops.html
+
+# Desktops
+
+*Experimental.* A pool makes desktops from one template and keeps some of them ready. People open theirs in the browser, under **My desktops**.
+
+## Setting up a pool
+
+1. Install a machine the way everybody should get it, and turn it into a template on its page. Prepare Windows with Sysprep first, so that each desktop has an identity of its own.
+2. **Self-service → Desktops → New pool**: a name, the template, how many desktops at most, and how many always wait ready.
+3. Choose who may use it: users or groups, from this host, a directory or single sign-on. They can sign in with that alone, and see their desktop and nothing else.
+
+There are two kinds:
+
+- **Personal**: whoever gets a desktop keeps it, with everything on it. Only an admin deletes it.
+- **As new every time**: a desktop is deleted when its user gives it back, when they shut it down from inside, or some time after they closed its screen. What was saved on it is gone.
+
+Desktops are linked clones: they are made in seconds and only take the space of what changes on them. They stay on the host that has the template.
+
+## Good to know
+
+- **When nobody uses them.** After the minutes you choose, a closed personal desktop is shut down, and starts again when its user comes back. Only screens opened in VirtoMir count. If people connect with a remote desktop program instead, set the minutes to 0.
+- **Remote desktop programs.** *RDP file* opens the desktop in the program of your own computer. Remote desktop has to be switched on inside, and your computer has to reach the desktop's network.
+- **A new template.** Choose another template in the pool: desktops nobody has are made again from it, those in use stay as they are.
+- **Memory.** A pool is refused when all of its desktops together need more memory than the host has.
+- **Permissions.** Roles do not open the pools: viewers and operators need the permission too, only admins do not. Taking it away closes the desktop to its user at once; the desktop itself stays until an admin deletes it.
+- **Clusters.** Each host has its own pools. People see those of all hosts in one list.
 
 
 ---
