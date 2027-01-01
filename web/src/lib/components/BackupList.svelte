@@ -16,6 +16,7 @@
   import { toasts } from '../toast.svelte'
   import Dialog from './Dialog.svelte'
   import ConfirmButton from './ConfirmButton.svelte'
+  import InstantBackup from './InstantBackup.svelte'
 
   /** host: the cluster member the backups are on, when it is not necessarily the one shown. */
   /** offsite: this host copies backups off-site (ADR-0043); shows "Copy off-site". */
@@ -121,6 +122,7 @@
       <button class="ui-btn sm ghost" disabled={!session.can('admin')} title={session.why('admin') || t('Check that the backup files are intact')} onclick={() => verify(b)}>
         <ShieldCheck size={14} /> {t('Verify')}
       </button>
+      <InstantBackup backup={b} {host} {onchange} />
       <button class="ui-btn sm" disabled={!session.can('admin')} title={session.why('admin') || t('Create a new machine from this backup')} onclick={() => openRestore(b)}>
         <ArchiveRestore size={14} /> {t('Restore…')}
       </button>

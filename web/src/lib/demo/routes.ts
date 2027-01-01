@@ -31,6 +31,7 @@ import type { BMHost } from '../baremetal'
 import { serversDemo, type DemoOS } from './servers'
 import { containersDemo, engineInstalled, enginesDemo, enginesOf } from './containers'
 import { archivesDemo } from './archives'
+import { instantDemo } from './instant'
 import { businessDemo } from './business'
 import { cloudOf, cloudsDemo, importsDemo } from './imports'
 import { cloudHypervisors, copyToHvDemo, hypervisorsDemo, hypervisorsOf } from './hypervisors'
@@ -1754,6 +1755,18 @@ export function handle(method: string, url: URL, body: any): Reply {
     if (a.job) return json(job('server', a.job.title, a.job.ms, a.job.run), a.status)
     if (a.text !== undefined) return { status: a.status, body: a.text, type: 'text/plain; charset=utf-8' }
     return a.json === undefined ? none() : json(a.json, a.status)
+  }
+  const inst = instantDemo(method, '/' + parts.join('/'), body, { backups: w.backups, machines: w.machines.map((x) => x.name) })
+  if (inst) {
+    const { job: j, remove } = inst
+    if (remove) w.machines.splice(0, w.machines.length, ...w.machines.filter((x) => x.uuid !== remove))
+    if (j)
+      return json(job(j.kind, j.title, 4000, () => {
+        const uuid = j.machine ? addMachine(host.id, { name: j.machine, state: 'running' }).uuid : ''
+        j.done(uuid)
+        return uuid
+      }), inst.status)
+    return inst.json === undefined ? none() : json(inst.json, inst.status)
   }
   const arch = archivesDemo(
     method, '/' + parts.join('/'), q, body,

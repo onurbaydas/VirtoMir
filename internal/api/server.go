@@ -42,6 +42,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/images"
 	"github.com/onurbaydas/virtomir/internal/imports"
 	"github.com/onurbaydas/virtomir/internal/insights"
+	"github.com/onurbaydas/virtomir/internal/instant"
 	"github.com/onurbaydas/virtomir/internal/jobs"
 	"github.com/onurbaydas/virtomir/internal/k8s"
 	"github.com/onurbaydas/virtomir/internal/lcm"
@@ -280,6 +281,8 @@ type Options struct {
 	Remotes *remotes.Store
 	// Clouds are the public cloud accounts; nil: none can be set up.
 	Clouds *imports.Accounts
+	// Instant are the machines started from backups and the proofs of backups; nil: off.
+	Instant *instant.Service
 	// Images is the catalogue of cloud images new machines can start from (-image-catalog).
 	Images images.Catalog
 }
@@ -332,6 +335,7 @@ type Server struct {
 	hostnet         *hostnet.Manager
 	offsite         *offsite.Store
 	clouds          *imports.Accounts
+	instant         *instant.Service
 	business        *businessAPI
 	importSlots     chan struct{} // one for each machine copied at the same time
 	vmwareStore     ConnectionStorer
@@ -443,7 +447,7 @@ func NewServer(o Options) *Server {
 		importSlots: make(chan struct{}, 2),
 		vmwareStore: o.VMwareStore, vmwareWaves: o.VMwareWaves, vmwareLister: vl, vmwarePreflight: vp, vmwareConverter: vc,
 		drs: o.DRS, placement: o.Placement, projects: o.Projects, rateLimiter: rl, zfsRep: o.ZFSRep,
-		catalog: o.Catalog, leaseMgr: o.LeaseMgr,
+		catalog: o.Catalog, leaseMgr: o.LeaseMgr, instant: o.Instant,
 		content: o.Content, contentSync: o.ContentSync, insights: o.Insights,
 		drStore: o.DRStore, drOrchestrator: o.DROrchestrator, drFailover: o.DRFailover,
 		lcm: o.LCM, upgrader: o.Upgrader, gpools: o.GPools, profiles: o.Profiles,
@@ -530,6 +534,9 @@ func (s *Server) Handler() http.Handler {
 	s.alertRoutes(mux)
 	s.insightsRoutes(mux)
 	s.backupRoutes(mux)
+	if s.instant != nil {
+		(&instantAPI{s, s.instant}).routes(mux)
+	}
 	s.templateRoutes(mux)
 	s.clusterRoutes(mux)
 	s.moveRoutes(mux)

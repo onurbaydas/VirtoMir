@@ -144,6 +144,9 @@ func (c *Client) DeleteBackup(dir BackupDir, id string) error {
 	if deps := dependents(loc, id); len(deps) > 0 {
 		return refusedf("Incremental backup %s builds on %s. Delete the newer backups of its chain first.", deps[0], id)
 	}
+	if err := refuseUsed(loc, id); err != nil {
+		return err
+	}
 	if err := os.RemoveAll(p); err != nil {
 		return err
 	}
@@ -912,6 +915,7 @@ func (c *Client) PruneBackups(dir BackupDir, uuid string, keep func([]time.Time)
 			drop[auto[i].ID] = true
 		}
 	}
+	c.keepUsed(dir, drop)
 	parent := map[string]string{}
 	for _, b := range all {
 		parent[b.ID] = b.Parent

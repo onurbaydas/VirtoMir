@@ -243,6 +243,9 @@
 </Dialog>
 
 <style>
+  .tabs {
+    overflow-y: hidden;
+  }
   .check {
     display: flex;
     align-items: center;

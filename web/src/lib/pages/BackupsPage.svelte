@@ -12,6 +12,7 @@
   import { toasts } from '../toast.svelte'
   import BackupList from '../components/BackupList.svelte'
   import OffsitePanel from '../components/OffsitePanel.svelte'
+  import InstantPanel from '../components/InstantPanel.svelte'
   import BackupSoftware from '../components/BackupSoftware.svelte'
 
   import { cluster } from '../cluster.svelte'
@@ -209,6 +210,8 @@
     {/each}
   </section>
 {/if}
+
+<InstantPanel />
 
 {#if unprotected.length}
   <section class="ui-panel card">

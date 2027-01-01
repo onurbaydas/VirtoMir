@@ -34,6 +34,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/confighist"
 	"github.com/onurbaydas/virtomir/internal/content"
 	"github.com/onurbaydas/virtomir/internal/dnszone"
+	"github.com/onurbaydas/virtomir/internal/dr"
 	"github.com/onurbaydas/virtomir/internal/drs"
 	"github.com/onurbaydas/virtomir/internal/gpool"
 	"github.com/onurbaydas/virtomir/internal/ha"
@@ -44,6 +45,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/images"
 	"github.com/onurbaydas/virtomir/internal/imports"
 	"github.com/onurbaydas/virtomir/internal/insights"
+	"github.com/onurbaydas/virtomir/internal/instant"
 	"github.com/onurbaydas/virtomir/internal/jobs"
 	"github.com/onurbaydas/virtomir/internal/k8s"
 	"github.com/onurbaydas/virtomir/internal/lcm"
@@ -541,6 +543,29 @@ func run(c config, log *slog.Logger) error {
 	logStoreErr(log, "cloud accounts", err)
 	opts.Clouds = clouds
 	opts.Images = images.Catalog{Extra: c.imageCatalog}
+	inst, err := instant.Open(instant.Options{
+		Dir: filepath.Join(c.stateDir, "instant"), Host: client, Log: log,
+		BackupDir: func() string { return scheduler.Settings().BackupDir },
+		Start:     instant.Starter(jobStarter(jobManager)),
+		Recovery: func() []dr.RecoveryPlan {
+			if opts.DRStore == nil {
+				return nil
+			}
+			return opts.DRStore.ListPlans("")
+		},
+		OnProof: func(uuid, name string, err error) {
+			if alertEngine != nil {
+				alertEngine.RestoreTest(uuid, name, err)
+			}
+		},
+		OnSuspect: func(name, reason string) {
+			if alertEngine != nil {
+				alertEngine.Notice("Suspicious backup of "+name, reason)
+			}
+		},
+	})
+	logStoreErr(log, "machines from backups", err)
+	opts.Instant = inst
 	apiServer := api.NewServer(opts)
 	if c.otelEndpoint != "" {
 		sent, err := apiServer.EnableOTel(ctx, c.otelEndpoint, os.Getenv("OTEL_EXPORTER_OTLP_HEADERS"))
@@ -557,6 +582,9 @@ func run(c config, log *slog.Logger) error {
 	safeGo(ctx, log, "report schedules", apiServer.RunReportSchedules)
 	safeGo(ctx, log, "DRS", apiServer.RunDRS)
 	safeGo(ctx, log, "metering", apiServer.RunBusiness)
+	if inst != nil {
+		safeGo(ctx, log, "machines from backups", inst.Run)
+	}
 	safeGo(ctx, log, "heartbeat", apiServer.RunHeartbeat)
 	safeGo(ctx, log, "snmp", apiServer.RunSNMP)
 	safeGo(ctx, log, "watched servers", apiServer.WatchServers)

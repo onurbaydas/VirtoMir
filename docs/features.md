@@ -79,6 +79,9 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
   - **Locked copies**: on S3 with Object Lock nobody can delete a copy for the days you choose, not even with this host's keys; append-only repositories are respected
   - Proxmox Backup Server was only tried against a stand-in of its client so far. Its encryption key is made on this host: download it and keep it elsewhere
 - **Restore tests**: on a schedule the newest backup is restored, started without a network, checked and deleted again; a backup that does not come up raises an alert
+- **Start from a backup** *(experimental, [how it works](instant.md))*: a machine runs from its backup within seconds, without copying it first; the backup is never written to. Move it to its pool while it runs, or throw it away
+- **Proof that backups work** *(experimental)*: backups of one machine, several or a recovery plan start in a network that leads nowhere; their ports, services and web pages are asked through the guest agent, the screen is photographed, and a dated report is kept. By hand or on a schedule
+- **Backups that look encrypted** *(experimental)*: each new backup is compared with the machine's own past; when it looks like ransomware was there, the last clean backup is named and kept
 - **Backup API** for other backup software: whole disks or only what changed since the last time, over HTTPS with a token that can do nothing else ([the API](backup-api.md), [which products](backup-products.md)); with a plug-in for **Bareos**
 - **Firewall per machine**: in/out rules by protocol, port and IPv4/IPv6 address, default policies and anti-spoofing — enforced on the host (libvirt network filters), so the guest cannot switch it off; applied live
 - **As code**: the new-machine form shows its exact API request (curl, Ansible) and an equivalent `virt-install`
