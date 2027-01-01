@@ -43,7 +43,8 @@ func (c *Client) JournalMachine(uuid string) (journal.Machine, error) {
 	if err != nil {
 		return m, err
 	}
-	m.Why = journalRefusal(x, c.meta(l, d).Kind)
+	m.Why, m.NoMemory = journalRefusal(x, c.meta(l, d).Kind), memoryRefusal(x)
+	m.XML = readyRE.ReplaceAllString(m.XML, "")
 	for _, disk := range backupDisks(x) {
 		t := disk.Target.Dev
 		used, size, _, err := l.DomainGetBlockInfo(d, t, 0)
@@ -52,7 +53,7 @@ func (c *Client) JournalMachine(uuid string) (journal.Machine, error) {
 		}
 		src, _ := diskSource(disk.Source)
 		m.Qcow2 = m.Qcow2 && diskFormat(disk) == "qcow2"
-		m.Disks = append(m.Disks, journal.MachineDisk{Disk: journal.Disk{Target: t, Size: int64(size)}, Path: src, Used: int64(used)})
+		m.Disks = append(m.Disks, journal.MachineDisk{Disk: journal.Disk{Target: t, Size: int64(size)}, Path: ownImage(src), Used: int64(used)})
 	}
 	return m, nil
 }

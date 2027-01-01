@@ -3,7 +3,7 @@
   import { ago } from '../format'
   import { t } from '../i18n.svelte'
   import { track } from '../jobs'
-  import { journals, type ForeignJournal, type Journal } from '../journal'
+  import { exact, journals, type ForeignJournal, type Journal } from '../journal'
   import { session } from '../session.svelte'
   import ConfirmButton from './ConfirmButton.svelte'
   import JournalMachineDialog from './JournalMachineDialog.svelte'
@@ -21,6 +21,9 @@
     }
   }
   $effect(() => void load())
+  async function runOn(j: Journal) {
+    track(await journals.runOn(j.uuid), { success: t('{name} runs on here', { name: j.name }), onSuccess: load })
+  }
   async function take(f: ForeignJournal) {
     track(await journals.take(f.pool, f.uuid), { success: t('{name}: the journal belongs to this host now', { name: f.name }), onSuccess: load })
   }
@@ -40,6 +43,8 @@
     {#each taken as j (j.uuid)}
       <div class="row">
         <strong>{j.name}</strong><span class="muted">{t('taken over from {host}', { host: j.from ?? '' })}</span>
+        {#if j.timeline.memory}<ConfirmButton label={t('Let it run on here')} confirm={t('{host} is off', { host: j.from ?? '' })} disabled={!session.can('admin')} title={session.why('admin')} failure={t('Could not let it run on')} run={() => runOn(j)} />
+          <span class="muted">{t('from {time}', { time: exact(j.timeline.memory) })}</span>{/if}
         <button class="ui-btn sm" disabled={!session.can('admin') || !j.timeline.spans.length} title={session.why('admin')} onclick={() => (making = j)}>{t('Make the machine here…')}</button>
         <ConfirmButton label={t('Delete the journal')} confirm={t('Delete every kept moment')} disabled={!session.can('admin')} title={session.why('admin')} failure={t('Could not delete the journal')} run={() => journals.remove(j.uuid, true).then(load)} />
       </div>

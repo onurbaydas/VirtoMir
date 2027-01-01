@@ -25,7 +25,7 @@ func Serve(ctx context.Context, path, format string, writable bool) (socket stri
 	if writable {
 		args = append(args, "--discard=unmap")
 	} else {
-		args = append(args, "--read-only")
+		args = append(args, "--read-only", "--allocation-depth")
 	}
 	cmd := exec.Command("qemu-nbd", append(args, "--", path)...)
 	var stderr strings.Builder

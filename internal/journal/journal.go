@@ -112,6 +112,7 @@ type meta struct {
 	Copy        bool         `json:"copy,omitempty"`
 	Bookmarks   []Bookmark   `json:"bookmarks,omitempty"`
 	Definitions []definition `json:"definitions,omitempty"`
+	Memories    []memory     `json:"memories,omitempty"` // ready.go
 }
 
 // Span is a stretch of time one can go back to. In a Point span only its one moment is whole.
@@ -297,6 +298,7 @@ func (j *Journal) start() (_ *Journal, err error) {
 	if err := j.load(); err != nil {
 		return nil, err
 	}
+	j.dropStrayMemories()
 	// A crash of the daemon alone leaves records that are not on the disk yet.
 	if k := len(j.segs) - 1; k >= 0 {
 		if f, err := os.Open(j.segs[k].path); err == nil {
@@ -1306,6 +1308,9 @@ type Status struct {
 	// LagMs is the age of the oldest write a power cut on the journal's host would lose.
 	LagMs int64  `json:"lagMs"`
 	Error string `json:"error,omitempty"`
+	// Memory is the moment a machine can run on from; zero: it would start anew.
+	Memory      time.Time `json:"memory,omitzero"`
+	MemoryBytes int64     `json:"memoryBytes,omitempty"`
 }
 
 var phaseNames = map[phase]string{idle: "idle", fresh: "first", syncing: "compare", live: "live"}
@@ -1337,6 +1342,9 @@ func (j *Journal) Status() Status {
 	}
 	if !j.unsaved.IsZero() && j.phase != fresh {
 		s.LagMs = max(0, now.Sub(j.unsaved).Milliseconds())
+	}
+	if k := len(j.meta.Memories) - 1; k >= 0 && j.meta.Memories[k].Seq >= max(j.meta.Horizon, j.meta.RollTo) {
+		s.Memory, s.MemoryBytes = j.meta.Memories[k].At, j.meta.Memories[k].Bytes
 	}
 	if j.err != nil {
 		s.Error = j.err.Error()

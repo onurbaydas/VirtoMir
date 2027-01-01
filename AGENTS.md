@@ -133,7 +133,7 @@ internal/energy/      ← watts of this host (BMC, ACPI meter, RAPL, or worked o
 internal/journal/     ← continuous protection: an NBD server QEMU mirrors every write into (server.go), a log with checksums over a base (record.go,
                        journal.go), reading it at a moment (view.go), manager.go decides what runs; internal/virt/journal.go is its libvirt side.
                        copy.go ships records to another member
-                       (ADR-0120). API: internal/api/journal.go, journalcopy.go; docs/go-back-in-time.md
+                       (ADR-0120), ready.go keeps the memory too (ADR-0121, virt/ready.go). API: internal/api/journal.go, journalcopy.go; docs/go-back-in-time.md
 internal/diagnose/    ← why a machine or host is slow (slow.go, load.go), alerts folded into incidents, what stops when something dies; reads only.
                        API: internal/api/diagnose.go; docs/diagnose.md
 internal/compliance/  ← host checks (checks.go) and frameworks.go: KVKK, ISO 27001 and PCI DSS controls matched with evidence; the demo keeps a copy

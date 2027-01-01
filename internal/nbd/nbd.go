@@ -54,6 +54,10 @@ const (
 // Allocation is the context every QEMU export has: which parts of the disk hold data.
 const Allocation = "base:allocation"
 
+// AllocationDepth says in which image of a chain data is: 1 the exported one, 2 the one below.
+// Only what Serve exports read-only has it. Its flags are a number.
+const AllocationDepth = "qemu:allocation-depth"
+
 // DirtyBitmap is the context of a backup job's bitmap: what changed since its checkpoint.
 func DirtyBitmap(name string) string { return "qemu:dirty-bitmap:" + name }
 

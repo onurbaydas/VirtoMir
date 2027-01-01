@@ -42,6 +42,8 @@ type CopyState struct {
 	Journal string `json:"journal"`
 	Seq     uint64 `json:"seq"`
 	TS      int64  `json:"ts"`
+	// Memory is the record the newest saved memory belongs to.
+	Memory uint64 `json:"memory,omitempty"`
 	// Until: the copy has every moment up to here.
 	Until time.Time `json:"until,omitzero"`
 }
@@ -240,7 +242,7 @@ func (s shipment) write(ctx context.Context, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		at = h.Seq
+		at, s.to.Memory = h.Seq, 0
 	}
 	t := &tail{j: j, next: at + 1}
 	defer t.close()
@@ -294,6 +296,9 @@ func (s shipment) write(ctx context.Context, out io.Writer) error {
 			if err := w.send(header{kind: recNames}, names); err != nil {
 				return err
 			}
+		}
+		if err := s.memory(ctx, w, t.next-1); err != nil {
+			return err
 		}
 		if !until.IsZero() {
 			if err := w.send(header{kind: recAlive, ts: until.UnixNano()}, nil); err != nil {
@@ -419,6 +424,8 @@ func take(ctx context.Context, in io.Reader, open func(hello) (*Journal, error),
 	r := bufio.NewReaderSize(in, 1<<20)
 	raw := make([]byte, headerSize)
 	var j *Journal
+	var mem memoryIn
+	defer mem.close()
 	beaten := time.Now()
 	for ctx.Err() == nil {
 		if j != nil && time.Since(beaten) > time.Second {
@@ -434,7 +441,7 @@ func take(ctx context.Context, in io.Reader, open func(hello) (*Journal, error),
 			return err
 		}
 		var h header
-		if err := h.decodeUpTo(raw, recNames); err != nil {
+		if err := h.decodeUpTo(raw, recRemember); err != nil {
 			return fmt.Errorf("the stream is damaged: %w", err)
 		}
 		p := make([]byte, h.payload)
@@ -469,6 +476,13 @@ func take(ctx context.Context, in io.Reader, open func(hello) (*Journal, error),
 			}
 		case recXML:
 			err = push(&item{kind: itXML, text: string(p)})
+		case recMemory:
+			if !j.Started() {
+				return invalidf("The stream has records without a beginning.")
+			}
+			err = mem.write(j, h.off, p)
+		case recRemember:
+			err = mem.done(j, p)
 		case recNames:
 			var b []Bookmark
 			if err = errors.Join(json.Unmarshal(p, &b), j.flush()); err == nil {
@@ -571,7 +585,7 @@ func (m *Manager) ship(ctx context.Context, p *protection, host, pool string) {
 			return
 		case err == nil:
 			wait, broken = m.tickEvery, time.Time{}
-			m.alertCopy(p, nil)
+			m.alertCopy(from, nil)
 			set(func(c *CopyInfo) { *c = CopyInfo{State: "live", Done: 1, Until: st.Until} })
 		default:
 			set(func(c *CopyInfo) { c.State, c.Error = "broken", err.Error() })
@@ -579,9 +593,9 @@ func (m *Manager) ship(ctx context.Context, p *protection, host, pool string) {
 				broken = time.Now()
 			}
 			if time.Since(broken) > 10*m.backoff { // a restart over there is no news
-				m.alertCopy(p, err)
+				m.alertCopy(from, err)
 			}
-			m.log.Warn("copy of a journal interrupted", "machine", p.Name, "host", host, "err", err, "again in", wait)
+			m.log.Warn("copy of a journal interrupted", "machine", from.Name, "host", host, "err", err, "again in", wait)
 			if !sleep(ctx, wait) {
 				return
 			}
@@ -590,7 +604,7 @@ func (m *Manager) ship(ctx context.Context, p *protection, host, pool string) {
 	}
 }
 
-func (m *Manager) alertCopy(p *protection, err error) {
+func (m *Manager) alertCopy(p owner, err error) {
 	if m.CopyAlert != nil {
 		m.CopyAlert(p.UUID, p.Name, err)
 	}
@@ -603,12 +617,12 @@ func (m *Manager) endCopy(p *protection) {
 		p.stopCopy()
 		p.stopCopy = nil
 	}
-	done := p.copyDone
+	done, from := p.copyDone, m.owner(p)
 	m.mu.Unlock()
 	if done != nil {
 		<-done
 	}
-	m.alertCopy(p, nil)
+	m.alertCopy(from, nil)
 }
 
 // startCopy begins, changes or ends the sending of a protection. Under mu.
@@ -779,7 +793,11 @@ func (m *Manager) stillIncoming(c *incoming, uuid string, stop context.CancelFun
 func (j *Journal) copyState() CopyState {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return CopyState{j.meta.ID, j.seq, j.ts, j.until}
+	st := CopyState{Journal: j.meta.ID, Seq: j.seq, TS: j.ts, Until: j.until}
+	if k := len(j.meta.Memories) - 1; k >= 0 {
+		st.Memory = j.meta.Memories[k].Seq
+	}
+	return st
 }
 
 // interrupt ends a stream whose sender has come back with a new one.

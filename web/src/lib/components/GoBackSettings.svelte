@@ -11,7 +11,7 @@
 
   function start(): Settings {
     const j = view.journal
-    return j ? { mode: j.mode, pool: j.pool, keepHours: j.keepHours, maxGiB: j.maxGiB, intervalMinutes: j.intervalMinutes, enabled: j.enabled, copyTo: j.copyTo ?? '', copyPool: j.copyPool ?? '' } : defaults(view)
+    return j ? { mode: j.mode, pool: j.pool, keepHours: j.keepHours, maxGiB: j.maxGiB, intervalMinutes: j.intervalMinutes || 5, intervalSeconds: j.intervalSeconds || 60, enabled: j.enabled, copyTo: j.copyTo ?? '', copyPool: j.copyPool ?? '' } : defaults(view)
   }
   let s = $state(start())
   let busy = $state(false)
@@ -39,6 +39,7 @@
     !s.pool ? t('A started directory or NFS pool is needed for the journal.')
       : !between(s.keepHours, 1, 720) ? t('Keep between 1 and 720 hours.')
         : !between(s.maxGiB, 1, 65536) ? t('The size limit is between 1 and 65536 GiB.')
+          : s.mode === 'ready' && !between(s.intervalSeconds ?? 0, 10, 3600) ? t('Save the memory every 10 to 3600 seconds.')
           : s.mode === 'interval' && !between(s.intervalMinutes, 1, 1440) ? t('The interval is between 1 and 1440 minutes.')
             : s.copyTo && !s.copyPool ? (there || thereError ? t('The other host has no started directory or NFS pool.') : t('Asking the other host for its pools…')) : '',
   )
@@ -63,6 +64,12 @@
       <span><strong>{t('Every write')}</strong><small>{t('Any moment can be chosen. Each write of the machine waits until the journal has it, which makes writing somewhat slower.')}</small></span></label>
     <label class="choice" class:off={!view.interval}><input type="radio" value="interval" bind:group={s.mode} disabled={!view.interval} />
       <span><strong>{t('A state every few minutes')}</strong><small>{view.interval ? t('Writing stays as fast as it is, but only whole states can be chosen.') : t('Not possible: this needs all disks to be qcow2.')}</small></span></label>
+    <label class="choice" class:off={!!view.noMemory}><input type="radio" value="ready" bind:group={s.mode} disabled={!!view.noMemory} />
+      <span><strong>{t('Disks and memory, ready to run on')}</strong><small>{view.noMemory || t('When this host fails, the machine goes on elsewhere from its last saved moment instead of starting anew. It stands still for a moment each time.')}</small></span></label>
+    {#if s.mode === 'ready'}
+      <label class="ui-field"><span class="label">{t('Seconds between two states')}</span><input class="ui-input" type="number" min="10" max="3600" bind:value={s.intervalSeconds} />
+        <span class="hint">{t('Each time the whole memory in use is written, and sent to the second copy. Everything since the last time is lost when the host fails.')}</span></label>
+    {/if}
     {#if s.mode === 'interval'}
       <label class="ui-field"><span class="label">{t('Minutes between two states')}</span><input class="ui-input" type="number" min="1" max="1440" bind:value={s.intervalMinutes} /></label>
     {/if}

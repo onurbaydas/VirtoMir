@@ -4,14 +4,14 @@ import { api, type Job } from './api'
 import { t } from './i18n.svelte'
 import { list } from './reply'
 
-export type Mode = 'continuous' | 'interval'
-export interface Settings { mode: Mode; pool: string; keepHours: number; maxGiB: number; intervalMinutes: number; enabled: boolean; copyTo?: string; copyPool?: string }
+export type Mode = 'continuous' | 'interval' | 'ready'
+export interface Settings { mode: Mode; pool: string; keepHours: number; maxGiB: number; intervalMinutes: number; intervalSeconds?: number; enabled: boolean; copyTo?: string; copyPool?: string }
 /** The copy on another member of the cluster. */
 export interface JournalCopy { state: 'waiting' | 'first' | 'live' | 'broken'; done: number; until?: string; error?: string }
 export interface Span { from: string; to: string; point?: boolean; open?: boolean }
 export interface Bookmark { id: string; name: string; at: string }
 export interface Activity { from: string; to: string; bytes: number }
-export interface Timeline { disks: { target: string; size: number }[]; spans: Span[]; bookmarks: Bookmark[]; activity: Activity[]; logBytes: number; baseBytes: number; lagMs: number }
+export interface Timeline { disks: { target: string; size: number }[]; spans: Span[]; bookmarks: Bookmark[]; activity: Activity[]; logBytes: number; baseBytes: number; lagMs: number; memory?: string; memoryBytes?: number }
 export type State = 'off' | 'starting' | 'copying' | 'comparing' | 'live' | 'between' | 'waiting' | 'held' | 'disabled'
 export interface Journal extends Settings {
   uuid: string
@@ -26,7 +26,7 @@ export interface Journal extends Settings {
   undo?: { at: string; moment: string }
   timeline: Timeline
 }
-export interface JournalView { protected: boolean; journal?: Journal; why?: string; interval: boolean; running: boolean; diskBytes: number; pools: string[] }
+export interface JournalView { protected: boolean; journal?: Journal; why?: string; interval: boolean; noMemory?: string; running: boolean; diskBytes: number; pools: string[] }
 export interface ForeignJournal { uuid: string; name: string; host: string; pool: string; copy?: boolean; complete?: boolean; seen?: string }
 export interface Colo { version: string; migration: boolean; replication: boolean; proxy: boolean; complete: boolean }
 /** at is empty for the newest state. */
@@ -56,13 +56,15 @@ export const journals = {
   dropBookmark: (uuid: string, id: string) => api.delete(of(uuid, `/bookmarks/${enc(id)}`)),
   machine: (uuid: string, q: MachineRequest) => api.post<Job>(of(uuid, '/machine'), q),
   back: (uuid: string, at: string) => api.post<Job>(of(uuid, '/back'), { at }),
+  /** Lets a lost host's machine go on here from its saved memory. */
+  runOn: (uuid: string) => api.post<Job>(of(uuid, '/run'), { sourceOff: true }),
   undo: (uuid: string) => api.post(of(uuid, '/undo')),
 }
 
 /** What is set when someone turns it on: enough room for a day of ordinary writing. */
 export function defaults(v: JournalView): Settings {
   const gib = Math.ceil(v.diskBytes / 2 ** 30)
-  return { mode: 'continuous', pool: v.pools.find((p) => p !== 'default') ?? v.pools[0] ?? '', keepHours: 24, maxGiB: Math.max(20, gib * 2), intervalMinutes: 5, enabled: true }
+  return { mode: 'continuous', pool: v.pools.find((p) => p !== 'default') ?? v.pools[0] ?? '', keepHours: 24, maxGiB: Math.max(20, gib * 2), intervalMinutes: 5, intervalSeconds: 60, enabled: true }
 }
 
 const ms = (s: string) => Date.parse(s)
@@ -126,7 +128,7 @@ export const exact = (at: number | string) => new Date(at).toLocaleString(undefi
 export function stateText(j: Journal): string {
   switch (j.state) {
     case 'live': return t('Every write is kept')
-    case 'between': return t('A state is kept every {n} minutes', { n: j.intervalMinutes })
+    case 'between': return j.mode === 'ready' ? t('Disks and memory are kept every {n} s', { n: j.intervalSeconds ?? 60 }) : t('A state is kept every {n} minutes', { n: j.intervalMinutes })
     case 'copying': return t('First copy: {p} %', { p: Math.floor(j.copied * 100) })
     case 'comparing': return t('Comparing the disks after a break: {p} %', { p: Math.floor(j.copied * 100) })
     case 'starting': return t('Starting…')

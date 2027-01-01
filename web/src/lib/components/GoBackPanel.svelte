@@ -171,12 +171,13 @@
     <details ontoggle={(e) => { if (e.currentTarget.open && !colo) journals.colo().then((c) => (colo = c), () => {}) }}>
       <summary>{t('How exact it is, and what it takes')}</summary>
       <ul class="muted">
-        <li>{j.mode === 'continuous' ? t('Every single write is a moment of its own, in the same order on all disks.') : t('One moment every {n} minutes; what was written in between cannot be chosen.', { n: j.intervalMinutes })}</li>
+        <li>{j.mode === 'continuous' ? t('Every single write is a moment of its own, in the same order on all disks.') : j.mode === 'ready' ? t('One moment every {n} seconds; what was written in between cannot be chosen.', { n: j.intervalSeconds ?? 60 }) : t('One moment every {n} minutes; what was written in between cannot be chosen.', { n: j.intervalMinutes })}</li>
         {#if j.state === 'live'}<li>{t('If this host loses power now, the journal lacks the last {n} ms.', { n: j.timeline.lagMs })}</li>{/if}
         <li>{t('Journal: {log}, full copy: {base}, in pool {pool}.', { log: formatBytes(j.timeline.logBytes), base: formatBytes(j.timeline.baseBytes), pool: j.pool })}</li>
-        <li>{t('Only disks are kept, not the memory: a machine starts as after a power cut.')}</li>
+        {#if j.timeline.memory}<li>{t('The memory of {time} is kept too ({size}): on another host the machine can run on from there.', { time: exact(j.timeline.memory), size: formatBytes(j.timeline.memoryBytes ?? 0) })}</li>
+        {:else}<li>{t('Only disks are kept, not the memory: a machine starts as after a power cut.')}</li>{/if}
         <li>{t('If the journal is too slow or gone, the machine is not held up: recording stops, an alert says so, and the disks are compared later.')}</li>
-        {#if colo}<li>{t('Running on without a restart when a host dies is not offered.')} {colo.complete ? t('QEMU {v} here has the parts for it, but VirtoMir does not use them.', { v: colo.version }) : t('QEMU {v} here lacks parts for it, too.', { v: colo.version })}</li>{/if}
+        {#if colo}<li>{t('Keeping a second machine in step with every moment of this one (COLO) is not offered.')} {colo.complete ? t('QEMU {v} here has the parts for it, but VirtoMir does not use them.', { v: colo.version }) : t('QEMU {v} here lacks parts for it, too.', { v: colo.version })}</li>{/if}
       </ul>
       {#if admin}
         <div class="acts">

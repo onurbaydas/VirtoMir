@@ -56,6 +56,13 @@ func (h *journalHost) MakeMachine(_ context.Context, _ string, disks []journal.D
 func (h *journalHost) SwapDisks(context.Context, string, []journal.Disk, func(int, string) error) ([]journal.Image, error) {
 	return nil, errors.New("not here")
 }
+func (h *journalHost) Capture(context.Context, string, string, func(journal.ChangeSet) error) error {
+	return errors.New("not here")
+}
+func (h *journalHost) Uncapture(context.Context, string) error { return nil }
+func (h *journalHost) RunOn(context.Context, string, string) ([]string, error) {
+	return nil, errors.New("not here")
+}
 func (h *journalHost) PointDisks(string, []journal.Image) ([]journal.Image, error) {
 	return nil, errors.New("not here")
 }
@@ -109,6 +116,8 @@ func TestJournalRoutes(t *testing.T) {
 		{"PUT", base, settings, 200},
 		{"POST", base + "/back", `{}`, http.StatusUnprocessableEntity},
 		{"POST", base + "/undo", "", http.StatusConflict},
+		{"POST", base + "/run", `{"pool":"vault"}`, http.StatusConflict},
+		{"POST", base + "/run", `{"sourceOff":true}`, http.StatusConflict},
 		{"POST", base + "/machine", `{"name":"db-old","keepIdentity":true}`, http.StatusConflict},
 	} {
 		if code, body := req(c.method, c.path, c.body); code != c.want {

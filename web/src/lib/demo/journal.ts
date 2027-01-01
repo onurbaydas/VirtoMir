@@ -1,6 +1,6 @@
 // The demo's journals: one machine has a day behind it, others can be recorded from now on.
 import type { Job } from '../api'
-import type { Journal, Settings } from '../journal'
+import type { Journal, Settings, Span } from '../journal'
 import * as w from './world'
 
 const json = (v: unknown, status = 200) => ({ status, body: v === undefined ? '' : JSON.stringify(v), type: 'application/json' })
@@ -25,8 +25,10 @@ function show(k: Kept): Journal {
   const now = Date.now()
   const on = k.enabled && w.byUUID(k.uuid)?.state === 'running'
   const from = Math.max(k.since, now - k.keepHours * H)
-  const spans = []
+  const spans: Span[] = []
+  const step = (k.intervalSeconds ?? 60) * 1e3
   if (k.mode === 'interval') for (let at = from; at <= now; at += Math.max(k.intervalMinutes * 60e3, (now - from) / 300)) spans.push({ from: iso(at), to: iso(at), point: true })
+  else if (k.mode === 'ready') for (let at = now - ((now - from) % step); at >= from && spans.length < 300; at -= step) spans.unshift({ from: iso(at), to: iso(at), point: true })
   else if (now - from > 12 * H) spans.push({ from: iso(from), to: iso(now - 9 * H) }, { from: iso(now - 8.6 * H), to: iso(now), open: on })
   else spans.push({ from: iso(from), to: iso(now), open: on })
   const hours = (now - from) / H
@@ -36,8 +38,8 @@ function show(k: Kept): Journal {
   }))
   const { since: _, ...rest } = k
   return {
-    ...rest, state: !k.enabled ? 'disabled' : !on ? 'off' : k.mode === 'interval' ? 'between' : 'live', copied: 1, copy: k.copyTo ? { state: now - k.since < 5000 ? 'first' : 'live', done: Math.min(1, (now - k.since) / 5000), until: iso(now - 1500) } : undefined, sameStorage: k.pool === 'default',
-    timeline: { disks: [{ target: 'vda', size: 120 * 2 ** 30 }], spans, bookmarks: k.bookmarks.filter((b) => Date.parse(b.at) >= from), activity, logBytes: activity.reduce((s, a) => s + a.bytes, 0), baseBytes: 41 * 2 ** 30, lagMs: on && k.mode === 'continuous' ? 380 : 0 },
+    ...rest, state: !k.enabled ? 'disabled' : !on ? 'off' : k.mode === 'continuous' ? 'live' : 'between', copied: 1, copy: k.copyTo ? { state: now - k.since < 5000 ? 'first' : 'live', done: Math.min(1, (now - k.since) / 5000), until: iso(now - 1500) } : undefined, sameStorage: k.pool === 'default',
+    timeline: { disks: [{ target: 'vda', size: 120 * 2 ** 30 }], spans, bookmarks: k.bookmarks.filter((b) => Date.parse(b.at) >= from), activity, logBytes: activity.reduce((s, a) => s + a.bytes, 0), baseBytes: 41 * 2 ** 30, ...(k.mode === 'ready' && spans.length ? { memory: spans[spans.length - 1].from, memoryBytes: 1.4 * 2 ** 30 } : {}), lagMs: on && k.mode === 'continuous' ? 380 : 0 },
   }
 }
 
@@ -86,6 +88,7 @@ export function journalDemo(host: string, method: string, parts: string[], q: UR
     k.bookmarks = [...k.bookmarks, b]
     return json(b, 201)
   }
+  if (what === 'run') return sorry('Not available in the demo: this needs a host that has failed.', 422)
   if (what === 'machine') {
     if (body.keepIdentity && !body.sourceOff) return sorry('Confirm that the original is off and will not start again.')
     if (w.machines.some((x) => x.name === body.name)) return sorry(`A machine named ${body.name} exists already.`)

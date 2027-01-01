@@ -7,17 +7,25 @@ VirtoMir can keep what a machine writes to its disks and give you the disks as t
 Find it on the machine's **Backups** tab under **Go back in time**. It does not replace backups: the journal
 covers hours or days, and it is one copy.
 
-## Two ways to record
+## Three ways to record
 
-| | Every write | A state every few minutes |
-|---|---|---|
-| Moments to choose | each single write | one per interval, 1 minute at the shortest |
-| Cost for the machine | each write waits until the journal has it | a short pass over what changed |
-| Disks | any image or block device that is not encrypted or shared | qcow2 only |
-| Lost when this host loses power | about the last second; the panel shows how much now | up to one interval |
+| | Every write | A state every few minutes | Disks and memory |
+|---|---|---|---|
+| Moments to choose | each single write | one per interval, 1 minute at the shortest | one per interval, 10 seconds at the shortest |
+| Cost for the machine | each write waits until the journal has it | a short pass over what changed | its memory is read while it runs, then it stands still for a moment as at the end of a live migration |
+| Disks | any image or block device that is not encrypted or shared | qcow2 only | image files |
+| Lost when this host loses power | about the last second; the panel shows how much now | up to one interval | up to one interval |
 
-All disks of a machine share one journal, so a moment is the same moment on every disk. Memory is not kept: a
-machine made from a moment starts as after a power cut, and its programs repair what they were writing.
+All disks of a machine share one journal, so a moment is the same moment on every disk. With the first two
+ways memory is not kept: a machine made from a moment starts as after a power cut, and its programs repair what
+they were writing.
+
+The third way keeps a machine ready to run on. When its host fails, it goes on elsewhere from the last saved moment,
+with everything that was open, instead of starting anew. Between two moments the machine writes into an extra
+image next to its own; what is in there gets into its own image the next time, when recording pauses, and when the
+machine is off. The newest two memories are kept, each about as large as the memory the machine uses, and each is
+sent to the second copy, so choose the interval to suit the line. It is not possible with passed-through devices,
+folders of the host and confidential machines.
 
 ## What it takes
 
@@ -55,9 +63,12 @@ Then:
 1. Make sure the failed host is off. VirtoMir cannot switch it off for you here.
 2. Open **Backups** on another host. Machines recorded by other hosts are listed there; choose **Take over**.
    VirtoMir watches the journal for a few seconds and refuses if the other host still writes it.
-3. Choose **Make the machine here**, with the identity of the original, and start it.
+3. Choose **Make the machine here**, with the identity of the original, and start it. If its memory was kept,
+   **Let it run on here** does both, and it goes on where it was. Open connections are usually lost, and what it
+   told others since the last moment has not happened for it: an order confirmed in the last seconds is not in its
+   database. If the processor here is too different for the memory, it starts as after a power cut and the job says so.
 
-This is a restart with at most about a second lost, not a machine that runs on. Running on without a restart needs
+Either way something is lost: about a second with every write, one interval with memory. Losing nothing needs
 memory checkpoints many times a second and a comparison of both copies' network traffic (QEMU calls it COLO).
 libvirt has no support for it, and some distributions build QEMU without all of its parts. VirtoMir shows what the
 host's QEMU has and does not offer the feature.

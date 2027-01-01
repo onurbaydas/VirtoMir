@@ -43,6 +43,9 @@ const (
 	recWhole kind = 10 // the base is complete; the payload says what it is
 	recAlive kind = 11 // nothing newer than the header's time is missing
 	recNames kind = 12 // the bookmarks
+
+	recMemory   kind = 13 // a part of the machine's memory
+	recRemember kind = 14 // it is complete
 )
 
 func (k kind) mark() bool { return k == recSync || k == recReady || k == recPoint || k == recLost }

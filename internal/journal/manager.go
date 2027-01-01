@@ -49,6 +49,8 @@ type Machine struct {
 	Why string
 	// Qcow2: every disk is one, so what changes can be recorded for interval mode.
 	Qcow2 bool
+	// NoMemory says why its memory cannot be kept along with its disks; "" when it can.
+	NoMemory string
 }
 
 // MachineDisk is a writable disk.
@@ -119,6 +121,14 @@ type Host interface {
 	// SwapDisks points a machine that is off at new images, made by create, and answers the old
 	// ones, which stay.
 	SwapDisks(ctx context.Context, uuid string, disks []Disk, create func(i int, path string) error) ([]Image, error)
+	// Capture saves the memory of a running machine in file and hands f its disks as they are at
+	// the same moment: whole the first time, then what changed since the last time. The machine
+	// goes on meanwhile, writing into extra images.
+	Capture(ctx context.Context, uuid, file string, f func(ChangeSet) error) error
+	// Uncapture brings what is in the extra images back into the machine's own ones.
+	Uncapture(ctx context.Context, uuid string) error
+	// RunOn starts a machine that is off with a saved memory.
+	RunOn(ctx context.Context, uuid, file string) (notes []string, err error)
 	// PointDisks makes the machine use these images and answers those it used.
 	PointDisks(uuid string, images []Image) ([]Image, error)
 }
@@ -136,7 +146,9 @@ type Settings struct {
 	KeepHours int    `json:"keepHours"`
 	MaxGiB    int    `json:"maxGiB"`
 	// IntervalMinutes between two states in interval mode.
-	IntervalMinutes int  `json:"intervalMinutes"`
+	IntervalMinutes int `json:"intervalMinutes"`
+	// IntervalSeconds between two states with memory.
+	IntervalSeconds int  `json:"intervalSeconds,omitempty"`
 	Enabled         bool `json:"enabled"`
 	// CopyTo is the cluster member that keeps a second copy, in its pool CopyPool. Empty: none.
 	CopyTo   string `json:"copyTo,omitempty"`
@@ -460,6 +472,14 @@ func (m *Manager) cycle(ctx context.Context, p *protection) error {
 	if x.Why != "" {
 		return errors.New(x.Why)
 	}
+	m.mu.Lock()
+	mode := p.Mode
+	m.mu.Unlock()
+	if mode == Ready { // what a crash or a shutdown left
+		if err := m.host.Uncapture(ctx, p.UUID); err != nil {
+			return err
+		}
+	}
 	if !x.Running {
 		return errOff
 	}
@@ -468,14 +488,16 @@ func (m *Manager) cycle(ctx context.Context, p *protection) error {
 	for _, d := range x.Disks {
 		p.same = p.same || sameDevice(p.Dir, d.Path)
 	}
-	mode := p.Mode
 	m.mu.Unlock()
 	j, err := m.current(p, x)
 	if err != nil {
 		return err
 	}
-	if mode == Interval {
+	switch mode {
+	case Interval:
 		return m.interval(ctx, p, j, x)
+	case Ready:
+		return m.ready(ctx, p, j, x)
 	}
 	return m.continuous(ctx, p, j, x)
 }
@@ -685,31 +707,7 @@ func (m *Manager) interval(ctx context.Context, p *protection, j *Journal, x Mac
 	if from == "" {
 		m.set(p, StateCopying, nil)
 	}
-	next, err := m.host.Changes(ctx, x.UUID, from, func(c ChangeSet) (err error) {
-		run, err := j.Begin(!c.Incremental)
-		if err != nil {
-			return err
-		}
-		defer func() {
-			if err != nil {
-				run.Lost("reading the changes failed")
-			}
-		}()
-		if run.Fresh() && c.Incremental {
-			return errors.New("the journal has nothing to add changes to")
-		}
-		if err := run.Define(x.XML); err != nil {
-			return err
-		}
-		for i, d := range x.Disks {
-			if err := c.Each(d.Target, func(off int64, b []byte) error {
-				return errors.Join(ctx.Err(), run.Write(time.Now(), i, off, slices.Clone(b)))
-			}, func(off, n int64) error { return run.Zero(time.Now(), i, off, n) }); err != nil {
-				return err
-			}
-		}
-		return errors.Join(run.Point(c.At), j.Sync())
-	})
+	next, err := m.host.Changes(ctx, x.UUID, from, func(c ChangeSet) error { return takeChanges(ctx, j, x, c) })
 	if err != nil {
 		return err
 	}
@@ -761,7 +759,7 @@ func (m *Manager) expire(p *protection) {
 func (m *Manager) Hold(uuid string) (release func()) {
 	m.mu.Lock()
 	p := m.ps[strings.ToLower(uuid)]
-	if p == nil || p.Mode != Continuous || !p.Enabled {
+	if p == nil || p.Mode == Interval || !p.Enabled {
 		m.mu.Unlock()
 		return func() {}
 	}

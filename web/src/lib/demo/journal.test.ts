@@ -30,5 +30,10 @@ describe('demo journals', () => {
     expect(call('POST', `domains/${ci}/journal/bookmarks`, { name: 'x' })!.status).toBe(201)
     expect(call('DELETE', `domains/${ci}/journal`)!.status).toBe(204)
   })
+  it('keeps memory too when asked', () => {
+    const j = call('PUT', `domains/${db}/journal`, { mode: 'ready', pool: 'nas-nfs', keepHours: 24, maxGiB: 20, intervalMinutes: 5, intervalSeconds: 30, enabled: true })!.json
+    expect(j.state).toBe('between')
+    expect(j.timeline.memory).toBe(j.timeline.spans.at(-1).from)
+  })
   it('says what needs a real host', () => expect(call('POST', 'journals/take', {})!.status).toBe(422))
 })

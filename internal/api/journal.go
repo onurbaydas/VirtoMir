@@ -69,6 +69,7 @@ func (a *journalAPI) routes(mux *routeMux) {
 	mux.HandleFunc("POST /api/v1/domains/{uuid}/journal/machine", a.journalMachine)
 	mux.HandleFunc("POST /api/v1/domains/{uuid}/journal/back", a.journalBack)
 	mux.HandleFunc("POST /api/v1/domains/{uuid}/journal/undo", a.journalUndo)
+	mux.HandleFunc("POST /api/v1/domains/{uuid}/journal/run", a.journalRunOn)
 }
 
 func (a *journalAPI) fail(w http.ResponseWriter, err error) {
@@ -125,9 +126,11 @@ type JournalView struct {
 	// Why it cannot be protected; empty when it can.
 	Why string `json:"why,omitempty"`
 	// Interval: the interval mode is possible (all disks are qcow2).
-	Interval  bool  `json:"interval"`
-	Running   bool  `json:"running"`
-	DiskBytes int64 `json:"diskBytes"`
+	Interval bool `json:"interval"`
+	// NoMemory says why the memory cannot be kept too; empty when it can.
+	NoMemory  string `json:"noMemory,omitempty"`
+	Running   bool   `json:"running"`
+	DiskBytes int64  `json:"diskBytes"`
 	// Pools a journal can be kept in.
 	Pools []string `json:"pools"`
 }
@@ -148,7 +151,7 @@ func (a *journalAPI) view(uuid string) (JournalView, error) {
 		}
 		return v, err
 	}
-	v.Why, v.Interval, v.Running = x.Why, x.Qcow2, x.Running
+	v.Why, v.Interval, v.NoMemory, v.Running = x.Why, x.Qcow2, x.NoMemory, x.Running
 	for _, d := range x.Disks {
 		v.DiskBytes += d.Used
 	}
@@ -306,6 +309,42 @@ func (a *journalAPI) journalBack(w http.ResponseWriter, r *http.Request) {
 		return uuid, err
 	})
 	a.s.writeJSON(w, http.StatusAccepted, job)
+}
+
+// journalRunOn lets the machine of a failed host go on here from its last saved memory.
+func (a *journalAPI) journalRunOn(w http.ResponseWriter, r *http.Request) {
+	var b struct {
+		Pool      string `json:"pool"` // for its disks; empty: where the journal is
+		SourceOff bool   `json:"sourceOff"`
+	}
+	if !a.s.decode(w, r, &b) {
+		return
+	}
+	info, err := a.m.Get(r.PathValue("uuid"))
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	if !b.SourceOff {
+		a.fail(w, &httpError{http.StatusConflict, sourceOff})
+		return
+	}
+	if info.Timeline.Memory.IsZero() {
+		a.fail(w, &httpError{http.StatusConflict, "This journal has no memory of the machine. Make the machine from it instead; it starts as after a power cut."})
+		return
+	}
+	if b.Pool == "" {
+		b.Pool = info.Pool
+	}
+	noteDetail(r, info.Name+" runs on from "+info.Timeline.Memory.Format(time.RFC3339))
+	a.s.writeJSON(w, http.StatusAccepted, a.s.jobs.Start("journal-run", "Let "+info.Name+" run on here", func(ctx context.Context, report func(string)) (string, error) {
+		notes, err := a.m.RunOn(ctx, info.UUID, b.Pool, report)
+		a.s.live.Refresh()
+		if len(notes) > 0 {
+			return info.Name + " runs here. " + strings.Join(notes, " "), err
+		}
+		return info.Name + " runs here.", err
+	}))
 }
 
 func (a *journalAPI) journalUndo(w http.ResponseWriter, r *http.Request) {

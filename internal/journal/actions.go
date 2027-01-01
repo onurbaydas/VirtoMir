@@ -56,6 +56,9 @@ func (m *Manager) info(p *protection) Info {
 		t := &i.Timeline
 		t.Disks, t.Phase, t.QueuedBytes, t.LagMs = s.Disks, s.Phase, s.QueuedBytes, s.LagMs
 		t.Spans, t.Bookmarks, t.Activity = append(t.Spans, s.Spans...), append(t.Bookmarks, s.Bookmarks...), append(t.Activity, s.Activity...)
+		if !s.Memory.IsZero() {
+			t.Memory, t.MemoryBytes = s.Memory, s.MemoryBytes
+		}
 		t.LogBytes, t.BaseBytes = t.LogBytes+s.LogBytes, t.BaseBytes+s.BaseBytes
 	}
 	return i
@@ -86,8 +89,10 @@ func (m *Manager) List() []Info {
 
 func (s Settings) check() error {
 	switch {
-	case s.Mode != Continuous && s.Mode != Interval:
-		return invalidf("The mode is continuous or interval.")
+	case s.Mode != Continuous && s.Mode != Interval && s.Mode != Ready:
+		return invalidf("The mode is continuous, interval or ready.")
+	case s.Mode == Ready && (s.IntervalSeconds < 10 || s.IntervalSeconds > 3600):
+		return invalidf("Save the memory every 10 seconds to 1 hour.")
 	case s.KeepHours < 1 || s.KeepHours > 24*30:
 		return invalidf("Keep between 1 hour and 30 days.")
 	case s.MaxGiB < 1 || s.MaxGiB > 64<<10:
@@ -134,6 +139,9 @@ func (m *Manager) Put(uuid string, s Settings) (Info, error) {
 		}
 		if s.Mode == Interval && !x.Qcow2 {
 			return Info{}, refusedf("Only machines whose disks are all qcow2 can record what changes. Use the continuous mode.")
+		}
+		if s.Mode == Ready && x.NoMemory != "" {
+			return Info{}, refusedf("%s", x.NoMemory)
 		}
 		if p == nil {
 			pools, err := m.host.PoolFolders()

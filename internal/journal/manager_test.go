@@ -79,12 +79,16 @@ type fakeHost struct {
 	swapped [][]byte
 	changed []Extent // for interval mode, disk 0
 	point   int
+	// captured: it writes into an extra image.
+	captured bool
+	memory   []byte
+	gone     bool
 }
 
 func (f *fakeHost) JournalMachine(uuid string) (Machine, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if uuid != fakeUUID {
+	if uuid != fakeUUID || f.gone {
 		return Machine{}, errors.New("no such machine")
 	}
 	m := Machine{UUID: uuid, Name: "db", Running: f.running, XML: "<domain/>", Qcow2: true}
@@ -193,6 +197,41 @@ func (f *fakeHost) SwapDisks(_ context.Context, _ string, disks []Disk, create f
 		}
 	}
 	return []Image{{"vda", "/old", "qcow2"}}, nil
+}
+
+// Capture is every byte the first time, then what the guest wrote since.
+func (f *fakeHost) Capture(ctx context.Context, _, file string, do func(ChangeSet) error) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.refuse != nil {
+		return f.refuse
+	}
+	if err := os.WriteFile(file, f.disks[0], 0o600); err != nil { // the memory knows the disk
+		return err
+	}
+	runs, whole := f.changed, !f.captured
+	if whole {
+		runs = []Extent{{0, int64(len(f.disks[0]))}}
+	}
+	f.captured, f.changed = true, nil
+	return do(ChangeSet{At: time.Now(), Incremental: !whole, Each: func(_ string, data func(int64, []byte) error, _ func(int64, int64) error) error {
+		for _, r := range runs {
+			if err := data(r.Offset, f.disks[0][r.Offset:r.Offset+r.Length]); err != nil {
+				return err
+			}
+		}
+		return nil
+	}})
+}
+func (f *fakeHost) Uncapture(context.Context, string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.captured = false
+	return nil
+}
+func (f *fakeHost) RunOn(_ context.Context, _, file string) (notes []string, err error) {
+	f.memory, err = os.ReadFile(file)
+	return nil, err
 }
 func (f *fakeHost) PointDisks(_ string, images []Image) ([]Image, error) {
 	return []Image{{"vda", "/instead-of-" + images[0].Path[1:], "qcow2"}}, nil
