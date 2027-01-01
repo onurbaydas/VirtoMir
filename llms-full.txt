@@ -175,6 +175,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - Install VirtoMir on each host and join them with a **one-time join code** — no shared database, no extra services; if one host is down, the others carry on
 - Manage every host from any of them: **cluster overview** with live host cards and all machines in one list, host switcher, consoles and live charts of any host
 - **Single-Pane Fleet Deck & DRS**: every machine of the cluster in one list, and a Distributed Resource Scheduler that measures the load skew, honours affinity/anti-affinity rules, recommends live migrations you apply with one click — or, fully automated, carries them out itself — and suggests the best host for a new machine
+- **Move or copy…**: one list of every place a machine can go (hosts, clouds, other platforms, another VirtoMir), what going there means, and what each connected cloud would cost a month ([Move or copy a machine](moving.md))
 - **Move machines between hosts**: stopped ones are copied, running ones are **live-migrated** — without copying disks on shared NFS storage, or copying them live
 - Alerts, activity and backups of all hosts in one place, history charts of every host side by side; roles apply on every host
 - Alert rules, notifications and the backup location saved **the same on every host** in one step
@@ -788,6 +789,40 @@ on LVM, ZFS or Ceph pools, and NVMe over fabrics targets.
 
 ---
 
+Source: https://onurbaydas.github.io/VirtoMir/docs/moving.html
+
+# Move or copy a machine
+
+A machine's menu has one entry for every way out: **Move or copy…**. It lists each place this VirtoMir
+knows, what going there means for the machine, and what it would cost.
+
+| Where | What happens | Needs |
+| --- | --- | --- |
+| A host of this cluster | It moves. Running: it keeps running and pauses only for a moment. Off: its disks are copied | The host is in the cluster |
+| A cloud | A copy is made there: an image (AWS, Google, Oracle) or managed disks (Azure) | An account ([Clouds](clouds.md)) |
+| Another platform | A copy is made there, switched off, with a new address: Proxmox VE, XCP-ng, Incus or KubeVirt | The platform is added ([Platforms](platforms.md)) |
+| Another VirtoMir | A copy is made there | Its address and an API token ([Machine archive](machine-archive.md)) |
+
+A copy leaves the machine here as it is. Do not run both with the same address: switch this one off before
+you start the copy.
+
+## What it costs
+
+For each cloud account the list shows the cheapest size that has at least the machine's vCPUs and
+memory and its processor type, in the first region of the account. This works for all nine clouds, also for
+those VirtoMir cannot copy machines to.
+
+- They are list prices for a month that runs all the time, without traffic, tax and discounts.
+- A size whose own disk is large enough is preferred. Otherwise it says that the disk costs extra.
+- Currencies are not converted. Hetzner asks for euros, most others for dollars.
+- Where a cloud does not say its price, the list says so instead of guessing.
+
+If the price of electricity is entered ([Electricity](energy.md)), the list also says what the machine's
+electricity costs here. That is not all a server costs: the hardware, the room and your time are not in it.
+
+
+---
+
 Source: https://onurbaydas.github.io/VirtoMir/docs/clouds.html
 
 # Public clouds
@@ -837,7 +872,8 @@ is administered under Servers, over SSH.
 
 - **Here:** Machines → Import → Another platform → the cloud. Only instances that are stopped are
   copied, and they are only read. The copy stays off until you start it.
-- **There:** a machine's menu → Copy to a cloud…. The result is an image (AWS, Google, Oracle) or
+- **There:** a machine's menu → **Move or copy…** → the cloud (see [Move or copy a machine](moving.md), which also compares
+  prices). The result is an image (AWS, Google, Oracle) or
   managed disks (Azure), from which you start an instance there. A running machine is copied as it
   is at that moment.
 
