@@ -7,7 +7,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -20,10 +22,13 @@ import (
 
 const guestID = "11111111-2222-3333-4444-555555555555"
 
-// agentBackend is a machine whose guest agent runs programs here, without any rights.
+// agentBackend is a machine whose guest agent runs programs here, without any rights. Its
+// systemctl is a stand-in from bin that only writes down what it was asked: the real one would
+// ask whoever sits at this computer for a password, and restart their services.
 type agentBackend struct {
 	fakeBackend
 	calls int
+	bin   string
 }
 
 func (a *agentBackend) GuestExecIn(ctx context.Context, uuid string, argv []string, in []byte) ([]byte, []byte, int, error) {
@@ -33,6 +38,7 @@ func (a *agentBackend) GuestExecIn(ctx context.Context, uuid string, argv []stri
 	}
 	c := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	var out, errout bytes.Buffer
+	c.Env = append(os.Environ(), "PATH="+a.bin+":"+os.Getenv("PATH"))
 	c.Stdin, c.Stdout, c.Stderr = bytes.NewReader(in), &out, &errout
 	err := c.Run()
 	if _, ok := err.(*exec.ExitError); ok {
@@ -43,7 +49,10 @@ func (a *agentBackend) GuestExecIn(ctx context.Context, uuid string, argv []stri
 
 func adminServer(t *testing.T, change func(*Options)) (http.Handler, *agentBackend, *activity.Log) {
 	t.Helper()
-	b := &agentBackend{fakeBackend: fakeBackend{domains: []virt.Domain{{UUID: guestID, Name: "web", State: virt.StateRunning}}}}
+	b := &agentBackend{fakeBackend: fakeBackend{domains: []virt.Domain{{UUID: guestID, Name: "web", State: virt.StateRunning}}}, bin: t.TempDir()}
+	if err := os.WriteFile(filepath.Join(b.bin, "systemctl"), []byte("#!/bin/sh\necho \"$*\" >> \"$0.asked\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	m := auth.New(stubAuthn{}, func(u string) auth.Role {
 		return map[string]auth.Role{"onur": auth.Admin, "op": auth.Operator, "view": auth.Viewer}[u]
 	})
@@ -150,7 +159,7 @@ func TestServerGrant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, _, _ := adminServer(t, func(o *Options) { o.Perms = store })
+	h, b, _ := adminServer(t, func(o *Options) { o.Perms = store })
 	at := "/api/v1/servers/vm-" + guestID
 	grant := func(id, user, kind, object string, rel ...string) {
 		g, err := perm.Grant{ID: id, Subject: perm.Subject{Kind: "user", Name: user}, Rule: perm.Rule{Object: perm.Object{Kind: kind, ID: object}, Relations: rel}}.Tidy()
@@ -194,6 +203,9 @@ func TestServerGrant(t *testing.T) {
 	} {
 		check("view", view, x.method, at+x.path, x.view)
 		check("operate", op, x.method, at+x.path, x.operate)
+	}
+	if asked, _ := os.ReadFile(filepath.Join(b.bin, "systemctl.asked")); !strings.Contains(string(asked), "restart -- nginx.service") || strings.Contains(string(asked), "mask") {
+		t.Errorf("systemctl was asked: %s", asked)
 	}
 	check("another server", op, "GET", "/api/v1/servers/host/system", false)
 	check("containers of it", op, "GET", "/api/v1/containers?server=vm-"+guestID, false)
