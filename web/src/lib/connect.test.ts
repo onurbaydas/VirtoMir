@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('./router.svelte', () => ({ router: {} }))
-import { deviceLink, exceptions, gatewayLacks, memberState, missing, netsOf, newProxy, sent, shareable, type Caught, type Health, type PrivateNetwork, type Proxy } from './connect'
+import { deviceLink, exceptions, gatewayLacks, memberState, missing, netsOf, newProxy, sent, serviceLacks, shareable, type Caught, type Health, type PrivateNetwork, type Proxy, type Service } from './connect'
 
 const net = { members: [{ server: 'a' }, { server: 'b' }, { server: 'c' }], devices: [] } as unknown as PrivateNetwork
 const link = (from: string, to: string, up: boolean, seen = '') => ({ from, to, up, seen, receivedBytes: 0, sentBytes: 0 })
@@ -100,6 +100,15 @@ describe('the demo', async () => {
     put(here[1].id, 'tskey-auth-demo1234')
     expect(state(here[1].id)).toBe('Running')
     expect(JSON.stringify(connectDemo(here, 'GET', [], null)!.json)).not.toContain('tskey')
+  })
+  it('says what a service lacks, and the demo keeps one service per port', () => {
+    const x: Service = { id: '', name: 'DB', server: here[0].id, port: 3306, balance: 'spare', backends: [{ address: '10.0.0.5', port: 3306 }] }
+    expect(serviceLacks(x)).toBe('')
+    expect(serviceLacks({ ...x, port: 0 })).toBe('port')
+    expect(serviceLacks({ ...x, backends: [{ address: ' ', port: 3306 }] })).toBe('backend')
+    connectDemo(here, 'PUT', ['services'], x)!.job!.run()
+    expect(connectDemo(here, 'PUT', ['services'], x)!.status).toBe(409)
+    expect(Object.keys(connectDemo(here, 'GET', ['services', here[0].id], null)!.json as object)).toHaveLength(2)
   })
   it('says what needs a real host', () => {
     expect(connectDemo(here, 'POST', ['tunnels'], {})!.status).toBe(422)

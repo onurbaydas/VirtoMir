@@ -40,7 +40,11 @@ export interface OtherSide { key: string; texts: Record<string, string> }
 export interface Tailnet { server: string; control?: string; routes: string[]; exit?: boolean; accept?: boolean; changed?: string }
 export interface TailPeer { name: string; os?: string; addresses: string[]; online: boolean; seen?: string; direct?: boolean; networks: string[]; receivedBytes: number; sentBytes: number }
 export interface TailnetState { state: string; signIn?: string; name?: string; host?: string; addresses: string[]; waiting: string[]; peers: TailPeer[]; health: string[] }
-export interface Connections { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[]; gateways: Gateway[]; tailnets: Tailnet[] }
+/** A TCP port of a server with several machines behind it; spare: the first, and the others when it is down. */
+export interface Service { id: string; name: string; server: string; port: number; backends: Backend[]; balance: 'round' | 'least' | 'address' | 'spare'; allow?: string[]; tell?: boolean; changed?: string }
+export interface BackendState { up: boolean; seconds: number; connections: number; total: number; why?: string }
+export interface ServiceState { connections: number; total: number; refused: number; receivedBytes: number; sentBytes: number; backends: BackendState[] }
+export interface Connections { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[]; gateways: Gateway[]; tailnets: Tailnet[]; services: Service[] }
 export interface Profile { device: NetDevice; text: string; qr: string }
 
 const q = (force: boolean) => (force ? '?force=true' : '')
@@ -58,6 +62,7 @@ export const connections = {
       networks: list(r.networks).map((n) => ({ ...n, members: list(n.members), devices: list(n.devices) })),
       proxies: list(r.proxies).map((p) => ({ ...p, domains: list(p.domains), backends: list(p.backends) })),
       tunnels: list(r.tunnels),
+      services: list(r.services).map((x) => ({ ...x, backends: list(x.backends) })),
       tailnets: list(r.tailnets).map((x) => ({ ...x, routes: list(x.routes) })),
       gateways: list(r.gateways).map((g) => ({ ...g, ours: list(g.ours), theirs: list(g.theirs) })),
     }
@@ -88,6 +93,10 @@ export const connections = {
   createTunnel: (b: { name: string; relay: string; address: string }) => api.post<{ tunnel: ReverseTunnel; script: string }>(`${BASE}/tunnels`, b),
   tunnelUp: (id: string) => api.get<{ up: boolean }>(`${BASE}/tunnels/${enc(id)}`),
   deleteTunnel: (id: string) => api.delete<void>(`${BASE}/tunnels/${enc(id)}`),
+  saveService: (b: Service) => api.put<Job>(`${BASE}/services`, b),
+  servicesState: async (server: string): Promise<Record<string, ServiceState>> =>
+    Object.fromEntries(Object.entries((await api.get<Record<string, ServiceState>>(`${BASE}/services/${enc(server)}`)) ?? {}).map(([k, v]) => [k, { ...v, backends: list(v.backends) }])),
+  deleteService: (id: string, force = false) => api.delete<Job>(`${BASE}/services/${enc(id)}${q(force)}`),
   saveTailnet: (b: Tailnet & { key?: string }) => api.put<Job>(`${BASE}/tailnets`, b),
   tailnetState: async (server: string): Promise<TailnetState> => {
     const s = await api.get<TailnetState>(`${BASE}/tailnets/${enc(server)}`)
@@ -159,5 +168,20 @@ export function gatewayLacks(g: NewGateway): '' | 'name' | 'server' | 'address' 
   if (!g.ours.length) return 'ours'
   if (!g.theirs.length || g.theirs.some((n) => !NET.test(n))) return 'theirs'
   if (g.key && g.key.length < 8) return 'key'
+  return ''
+}
+
+/** What is often shared: its name, its port, and whether only one of them may be used at a time. */
+export const KNOWN_SERVICES: [string, number, Service['balance']][] = [
+  ['PostgreSQL', 5432, 'spare'], ['MariaDB / MySQL', 3306, 'spare'], ['Redis', 6379, 'spare'], ['SMTP', 25, 'round'], ['IMAP', 993, 'address'], ['LDAP', 636, 'round'], ['RDP', 3389, 'address'], ['Kubernetes API', 6443, 'round'], ['MQTT', 1883, 'address'],
+]
+
+/** What a service still lacks. */
+export function serviceLacks(s: Service): '' | 'name' | 'server' | 'port' | 'backend' {
+  const port = (p: number) => Number.isInteger(p) && p >= 1 && p <= 65535
+  if (!s.name.trim()) return 'name'
+  if (!s.server) return 'server'
+  if (!port(s.port)) return 'port'
+  if (!s.backends.length || s.backends.some((b) => (!b.machine && !b.address.trim()) || !port(b.port))) return 'backend'
   return ''
 }

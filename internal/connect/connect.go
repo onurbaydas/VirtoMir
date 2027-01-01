@@ -66,6 +66,7 @@ type State struct {
 	Tunnels  []Tunnel  `json:"tunnels"`
 	Gateways []Gateway `json:"gateways"`
 	Tailnets []Tailnet `json:"tailnets"`
+	Services []Service `json:"services"`
 }
 
 // Open reads the state of path; empty: it lives in memory. The Manager works also with an error.
@@ -499,6 +500,7 @@ func (m *Manager) tick(ctx context.Context) {
 	m.expire(ctx)
 	m.catchUp(ctx)
 	m.follow(ctx)
+	m.followServices(ctx)
 }
 
 func (m *Manager) warn(what string, err error) {

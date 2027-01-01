@@ -482,9 +482,9 @@ certbot certonly -n --agree-tos -m "$mail" --cert-name "$n" --renew-with-new-dom
 for t in certbot.timer certbot-renew.timer; do systemctl enable --now $t >/dev/null 2>&1; done; true`
 
 // resolve fills in where machines are now.
-func (m *Manager) resolve(p *Proxy) error {
-	for i := range p.Backends {
-		b := &p.Backends[i]
+func (m *Manager) resolve(bs []Backend) error {
+	for i := range bs {
+		b := &bs[i]
 		if b.Machine == "" {
 			continue
 		}
@@ -548,7 +548,7 @@ func (m *Manager) PreviewProxy(p Proxy) (string, error) {
 	if p.ID == "" {
 		p.ID = "00000000"
 	}
-	if err := m.resolve(&p); err != nil {
+	if err := m.resolve(p.Backends); err != nil {
 		return "", err
 	}
 	for i := range p.Users {
@@ -611,7 +611,7 @@ func (m *Manager) SaveProxy(ctx context.Context, p Proxy, force bool, w io.Write
 	if err := m.secrets(p.Users, was, p.Engine); err != nil {
 		return p, err
 	}
-	if err := m.resolve(&p); err != nil {
+	if err := m.resolve(p.Backends); err != nil {
 		return p, err
 	}
 	h, err := m.host(p.Server)
@@ -759,7 +759,7 @@ func (m *Manager) DeleteProxy(ctx context.Context, id string, force bool) error 
 func (m *Manager) follow(ctx context.Context) {
 	for _, p := range m.State().Proxies {
 		next := clone(p)
-		if m.resolve(&next) != nil || slices.Equal(next.Backends, p.Backends) {
+		if m.resolve(next.Backends) != nil || slices.Equal(next.Backends, p.Backends) {
 			continue
 		}
 		h, err := m.host(p.Server)

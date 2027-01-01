@@ -101,6 +101,9 @@ func (a *connectAPI) routes(mux *routeMux) {
 		"PUT /api/v1/connections/tailnets":                                     a.putServerInTailnet,
 		"GET /api/v1/connections/tailnets/{server}":                            a.tailnetState,
 		"DELETE /api/v1/connections/tailnets/{server}":                         a.takeServerOutOfTailnet,
+		"PUT /api/v1/connections/services":                                     a.putSharedService,
+		"GET /api/v1/connections/services/{server}":                            a.sharedServicesState,
+		"DELETE /api/v1/connections/services/{service}":                        a.deleteSharedService,
 	} {
 		mux.named(pattern, handlerName(h), a.adminsOnly(h))
 	}
@@ -160,7 +163,7 @@ func (a *connectAPI) listConnections(w http.ResponseWriter, _ *http.Request) {
 	for i := range st.Proxies {
 		st.Proxies[i] = st.Proxies[i].Public()
 	}
-	a.s.writeJSON(w, http.StatusOK, map[string]any{"networks": st.Networks, "proxies": st.Proxies, "tunnels": st.Tunnels, "gateways": st.Gateways, "tailnets": st.Tailnets})
+	a.s.writeJSON(w, http.StatusOK, map[string]any{"networks": st.Networks, "proxies": st.Proxies, "tunnels": st.Tunnels, "gateways": st.Gateways, "tailnets": st.Tailnets, "services": st.Services})
 }
 
 func (a *connectAPI) lookAtConnectionServer(w http.ResponseWriter, r *http.Request) {
@@ -393,4 +396,27 @@ func (a *connectAPI) takeServerOutOfTailnet(w http.ResponseWriter, r *http.Reque
 	name := a.s.serverName(server)
 	noteDetail(r, name)
 	a.job(w, "Take "+name+" out of its tailnet", func(ctx context.Context, l *lastLine) error { return a.m.LeaveTailnet(ctx, server, f, l) })
+}
+
+func (a *connectAPI) putSharedService(w http.ResponseWriter, r *http.Request) {
+	var b connect.Service
+	if !a.s.decode(w, r, &b) {
+		return
+	}
+	if err := b.Check(); err != nil {
+		a.s.writeError(w, err)
+		return
+	}
+	noteDetail(r, b.Name+" on "+a.s.serverName(b.Server))
+	a.job(w, "Service "+b.Name, func(ctx context.Context, l *lastLine) error { return a.m.SaveService(ctx, b, l) })
+}
+
+// sharedServicesState answers for all services of one server, by their id.
+func (a *connectAPI) sharedServicesState(w http.ResponseWriter, r *http.Request) {
+	a.answer(w, r, func(ctx context.Context) (any, error) { return a.m.ServicesUp(ctx, r.PathValue("server")) })
+}
+
+func (a *connectAPI) deleteSharedService(w http.ResponseWriter, r *http.Request) {
+	id, f := r.PathValue("service"), force(r)
+	a.job(w, "Delete a service", func(ctx context.Context, l *lastLine) error { return a.m.DeleteService(ctx, id, f, l) })
 }

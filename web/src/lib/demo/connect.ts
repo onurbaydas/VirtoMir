@@ -1,6 +1,6 @@
 // The demo's connections: one private network, one published site, one tunnel to another firewall and one from behind NAT, which can be
 // added to and taken away.
-import type { Gateway, PrivateNetwork, Proxy, ReverseTunnel, Tailnet } from '../connect'
+import type { Gateway, PrivateNetwork, Proxy, ReverseTunnel, Service, Tailnet } from '../connect'
 
 export interface ConnectDemo {
   status: number
@@ -15,7 +15,7 @@ const id = () => Math.floor(Math.random() * 2 ** 32).toString(16).padStart(8, '0
 const key = (s: string) => (s.replace(/[^A-Za-z0-9]/g, '') + 'demodemodemodemodemodemodemodemodemodemodemo').slice(0, 43) + '='
 const REAL = { status: 422, json: { error: 'This needs a real host; the demo has no servers to ask.' } }
 
-let st: { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[]; gateways: Gateway[]; tailnets: Tailnet[] } | null = null
+let st: { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[]; gateways: Gateway[]; tailnets: Tailnet[]; services: Service[] } | null = null
 
 const signedIn = new Set<string>()
 
@@ -33,6 +33,7 @@ function state(here: Here[]) {
     tunnels: [{ id: '90abcdef', name: 'Branch office', relay: here[0].id, address: 'vpn.example.com', sshPort: 22, port: 22100, publicKey: 'ssh-ed25519 AAAA', created: iso(-2 * DAY) }],
     gateways: [{ id: '7c8d9e0f', name: 'Ankara office', server: here[0].id, address: '203.0.113.5', peer: '198.51.100.9', ours: ['192.168.50.0/24'], theirs: ['192.168.70.0/24'], changed: iso(-5 * DAY) }],
     tailnets: [{ server: here[0].id, routes: ['192.168.50.0/24'], changed: iso(-3 * DAY) }],
+    services: [{ id: '1b2c3d4e', name: 'PostgreSQL', server: here[0].id, port: 5432, balance: 'spare', backends: [{ address: web.address, machine: web.id.startsWith('vm-') ? web.id.slice(3) : undefined, port: 5432 }, { address: '192.168.50.32', port: 5432 }], allow: ['192.168.50.0/24'], changed: iso(-6 * DAY) }],
   }
   return st
 }
@@ -103,6 +104,23 @@ export function connectDemo(here: Here[], method: string, parts: string[], body:
       s.proxies = s.proxies.filter((x) => x !== p)
       return { status: 204 }
     }
+  }
+  if (what === 'services') {
+    if (op === 'PUT 1') {
+      if (s.services.some((x) => x.id !== body.id && x.server === body.server && x.port === body.port)) return { status: 409, json: { error: `port ${body.port} is used already` } }
+      const x: Service = { ...body, id: body.id || id(), changed: iso() }
+      x.backends = x.backends.map((b) => (b.machine ? { ...b, address: here.find((y) => y.id === 'vm-' + b.machine)?.address ?? '' } : b))
+      return { status: 202, job: { title: `Service ${x.name}`, ms: 2500, run: () => (s.services = [...s.services.filter((y) => y.id !== x.id), x]) } }
+    }
+    if (op === 'GET 2') {
+      const own = s.services.filter((x) => x.server === one)
+      if (!own.length) return gone
+      return { status: 200, json: Object.fromEntries(own.map((x) => [x.id, { connections: 14, total: 20931, refused: 3, receivedBytes: 1_900_000_000, sentBytes: 7_400_000_000,
+        backends: x.backends.map((_, i) => ({ up: true, seconds: 5 * 86400, connections: x.balance === 'spare' ? (i ? 0 : 14) : Math.ceil(14 / x.backends.length), total: x.balance === 'spare' ? (i ? 212 : 20719) : Math.ceil(20931 / x.backends.length) })) }])) }
+    }
+    const x = s.services.find((y) => y.id === one)
+    if (!x) return gone
+    if (op === 'DELETE 2') return { status: 202, job: { title: 'Delete a service', ms: 1500, run: () => (s.services = s.services.filter((y) => y !== x)) } }
   }
   if (what === 'tailnets') {
     if (op === 'PUT 1') {

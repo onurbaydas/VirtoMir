@@ -87,7 +87,7 @@ internal/admin/      ← operating systems of this host, its machines and server
                        storage, network, firewall, security, software, database, shares, netservices, compose …) with one sh script per question;
                        openrc.go: a systemctl for servers with OpenRC, put before every script; trial.go: risky changes undo themselves on the server; watch.go feeds the alerts. API: internal/api/servers.go and the table in
                        servercalls.go. TestLiveMachine* run on real machines (VIRTOMIR_LIVE_SSH=user:password@addr:port, disposable ones only)
-internal/connect/    ← connections between servers: wireguard.go (private networks, devices), gateway.go (IPsec to other firewalls), tailnet.go (Tailscale, Headscale), proxy.go (nginx, Caddy), guard.go (web application firewall), tunnel.go (servers behind NAT);
+internal/connect/    ← connections between servers: wireguard.go (private networks, devices), gateway.go (IPsec to other firewalls), tailnet.go (Tailscale, Headscale), proxy.go (nginx, Caddy), guard.go (web application firewall), balance.go (TCP services, HAProxy), tunnel.go (servers behind NAT);
                        configuration builders are pure, golden files in testdata/ (`go test ./internal/connect -write`); admin/connect.go has what it
                        needs of servers. API: internal/api/connect.go; docs/connections.md
 internal/nbd/        ← NBD client and server behind the backup API (docs/backup-api.md; internal/virt/backupsession.go, readmachine.go)

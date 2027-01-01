@@ -69,6 +69,21 @@ own; your other sites stay as they are.
   piece of the request that was found, but no headers. On Fedora and Red Hat systems the rules bring the httpd package along, which stays off.
 - **Preview** shows the file before anything changes. **Test** asks the site on its server and shows what it answers.
 
+## Shared services
+
+One TCP port of a server for a database, mail, a game or remote desktops, with several machines behind it. HAProxy does the work,
+as a service of its own (`virtomir-balance`): an HAProxy that is on the server already stays as it is.
+
+- **Shared** in turn, to the least busy, each client to the same machine, or **the first does the work and the others step in**. For
+  databases that is the one to choose; copying the data between them is up to the database (replication), and so is making the spare
+  writable.
+- Each machine is tried every 3 seconds; after three failures it gets no more connections, and those it had are closed so that
+  clients connect again. Machines of this host are followed when their address changes.
+- Only the networks you name may come in. The port is opened in firewalld or ufw.
+- The page shows who answers, and how much goes through.
+
+Linux with systemd is needed. UDP is not passed on. The server in the middle is itself a single one: when it is off, so is the service.
+
 ## Servers behind NAT
 
 A server nobody can call can call one that is reachable. VirtoMir makes a script that is run there once, as root; it is shown
