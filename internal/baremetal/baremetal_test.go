@@ -108,7 +108,7 @@ func TestScripts(t *testing.T) {
 		t.Errorf("ipxe:\n%s", sc)
 	}
 	for _, sc := range []string{IPXE(Host{}, false, s), IPXE(Host{State: StateInstalled}, true, s)} {
-		if !strings.Contains(sc, "\nexit\n") {
+		if !strings.Contains(sc, "\nexit 1\n") {
 			t.Errorf("not installing must boot from disk:\n%s", sc)
 		}
 	}
@@ -151,8 +151,8 @@ func TestBootServer(t *testing.T) {
 	dir := t.TempDir()
 	_ = os.MkdirAll(filepath.Join(dir, "debian13"), 0o755)
 	_ = os.WriteFile(filepath.Join(dir, "debian13", "linux"), []byte("kernel"), 0o644)
-	invited := ""
-	srv := httptest.NewServer(&Server{Store: st, Dir: dir, RepoKey: []byte("KEY"),
+	invited, finished := "", 0
+	srv := httptest.NewServer(&Server{Store: st, Dir: dir, RepoKey: []byte("KEY"), Installed: func() { finished++ },
 		Invite: func(_ context.Context, name string) (string, error) { invited = name; return "vmj1-code", nil }})
 	defer srv.Close()
 	ua := "iPXE/1.21.1"
@@ -213,6 +213,9 @@ func TestBootServer(t *testing.T) {
 		if c, b := call(step.method, step.path); c != 200 || !strings.Contains(b, step.want) {
 			t.Fatalf("%s %s: %d %s", step.method, step.path, c, b)
 		}
+	}
+	if finished != 1 {
+		t.Errorf("the end of the installation was told %d times", finished)
 	}
 	got, _ := st.Host(h.ID)
 	if got.State != StateJoined || got.Token != "" || invited != "hv3" {

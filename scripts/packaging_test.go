@@ -106,7 +106,9 @@ func TestInstallersLeaveTheHostAlone(t *testing.T) {
 // has no user for its machines, fails again and again, and systemd gives up on it.
 func TestLibvirtIsSetUpFirst(t *testing.T) {
 	deb := read(t, "build-deb.sh")
-	for _, want := range []string{"interest-noawait virtomir-start", "dpkg-trigger --no-await virtomir-start", `[ "$1" = triggered ]`, "virtomir_unlock"} {
+	for _, want := range []string{"interest-noawait virtomir-start", "dpkg-trigger --no-await virtomir-start", `[ "$1" = triggered ]`, "virtomir_unlock",
+		// In the installer of a new system no systemd runs, and the service has to start at the first boot.
+		`[ ! -d /run/systemd/system ] || systemctl enable virtomird.service`} {
 		if !strings.Contains(deb, want) {
 			t.Errorf("build-deb.sh lacks %q", want)
 		}

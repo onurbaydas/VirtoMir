@@ -135,9 +135,10 @@ if [ "$1" = configure ]; then
 		getent group "$g" >/dev/null || addgroup --system --quiet "$g"
 	done
 	[ -n "$2" ] || virtomir_config "$conf"
+	# Also without a running systemd: in the installer of a new system it starts at the first boot.
+	[ -n "$2" ] && [ ! -d /run/systemd/system ] || systemctl enable virtomird.service >/dev/null 2>&1 || true
 	if [ -d /run/systemd/system ]; then
 		systemctl daemon-reload
-		systemctl enable virtomird.service >/dev/null 2>&1 || true
 		if [ -n "$2" ]; then
 			virtomir_unlock
 			systemctl try-restart virtomird.service || true # upgrade

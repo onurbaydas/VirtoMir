@@ -41,6 +41,8 @@ type netboot struct {
 	srv  *http.Server
 	addr string
 	err  string
+
+	proxy sync.Mutex
 }
 
 func (s *Server) noBaremetal(w http.ResponseWriter) bool {
@@ -104,6 +106,14 @@ func (s *Server) applyNetboot(ctx context.Context) {
 
 func (s *Server) bootHandler() http.Handler {
 	return &baremetal.Server{Store: s.baremetal, Dir: s.netbootDir(), RepoKey: signature.VirtoMirArmored(), Log: s.log,
+		// The proxy DHCP only answers machines being installed, and this one is done.
+		Installed: func() {
+			go func() {
+				if err := s.applyProxy(context.Background()); err != nil {
+					s.log.Warn("proxy DHCP", "err", err)
+				}
+			}()
+		},
 		Invite: func(_ context.Context, name string) (string, error) {
 			if s.cluster == nil {
 				return "", errors.New("this host cannot form a cluster (TLS is off)")
@@ -120,6 +130,8 @@ func (s *Server) bootHandler() http.Handler {
 
 // applyProxy runs dnsmasq for the hosts being installed (ModeProxy).
 func (s *Server) applyProxy(ctx context.Context) error {
+	s.netboot.proxy.Lock() // one at a time: each stops the unit and starts it with the present list
+	defer s.netboot.proxy.Unlock()
 	set := s.baremetal.Settings()
 	var macs []string
 	for _, h := range s.baremetal.Hosts() {

@@ -94,7 +94,8 @@ func IPXE(h Host, known bool, s Settings) string {
 		if !known {
 			why = "VirtoMir does not know it"
 		}
-		return "#!ipxe\necho This machine boots from its disk: " + why + ".\nexit\n"
+		// Exit with an error: after a success UEFI firmware stops in its boot menu instead of trying the disk.
+		return "#!ipxe\necho This machine boots from its disk: " + why + ".\nexit 1\n"
 	}
 	b := s.Base()
 	if h.OS == OSUbuntu {
@@ -183,6 +184,8 @@ apt-get update
 echo 'VIRTOMIRD_ARGS="-listen 0.0.0.0:8420"' > /etc/default/virtomird
 DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dpkg::Options::=--force-confold virtomir
 ! virtomird -h 2>&1 | grep -q root-login || sed -i 's/0:8420"/0:8420 -root-login=false"/' /etc/default/virtomird
+# Nothing runs in the installer, and packages up to 1.6.0 only enable the service where systemd does.
+systemctl enable virtomird.service
 usermod -aG libvirt virtomir
 `, h.Name, base, repo[0], strings.Join(repo[1:], " "))
 	if len(h.SSHKeys) > 0 {
@@ -259,7 +262,9 @@ type Server struct {
 	RepoKey []byte
 	// Invite makes a join code for the host named name.
 	Invite func(ctx context.Context, name string) (string, error)
-	Log    *slog.Logger
+	// Installed, when set, hears that an installation finished.
+	Installed func()
+	Log       *slog.Logger
 
 	mu     sync.Mutex
 	booted map[string]string // IP → ID of the host being installed that booted from it
@@ -376,6 +381,9 @@ func (b *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		text(http.StatusOK, LateScript(h, s))
 	case "installed":
 		_, _ = b.Store.SetState(h.ID, StateInstalled, "installed; it restarts from its disk and joins the cluster")
+		if b.Installed != nil {
+			b.Installed()
+		}
 		text(http.StatusOK, "ok\n")
 	case "join":
 		code, err := b.Invite(r.Context(), h.Name)
