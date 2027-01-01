@@ -1,5 +1,6 @@
 // Package connect joins servers and publishes what runs on them: private networks (WireGuard),
-// devices let into them, reverse proxies and tunnels from servers behind NAT. The servers are those of internal/admin. What is
+// devices let into them, tunnels to firewalls of others (IPsec), reverse proxies and tunnels from
+// servers behind NAT. The servers are those of internal/admin. What is
 // written on them is made by pure functions from the state kept here; nothing secret but
 // hashes of passwords is in it, and private keys of servers never leave them.
 //
@@ -63,6 +64,7 @@ type State struct {
 	Networks []Network `json:"networks"`
 	Proxies  []Proxy   `json:"proxies"`
 	Tunnels  []Tunnel  `json:"tunnels"`
+	Gateways []Gateway `json:"gateways"`
 }
 
 // Open reads the state of path; empty: it lives in memory. The Manager works also with an error.

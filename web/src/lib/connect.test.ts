@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('./router.svelte', () => ({ router: {} }))
-import { deviceLink, exceptions, memberState, missing, newProxy, sent, shareable, type Caught, type Health, type PrivateNetwork, type Proxy } from './connect'
+import { deviceLink, exceptions, gatewayLacks, memberState, missing, netsOf, newProxy, sent, shareable, type Caught, type Health, type PrivateNetwork, type Proxy } from './connect'
 
 const net = { members: [{ server: 'a' }, { server: 'b' }, { server: 'c' }], devices: [] } as unknown as PrivateNetwork
 const link = (from: string, to: string, up: boolean, seen = '') => ({ from, to, up, seen, receivedBytes: 0, sentBytes: 0 })
@@ -74,6 +74,23 @@ describe('the demo', async () => {
     expect(rules()).not.toContain(941160)
     p.guard = ''
     expect(connectDemo(here, 'GET', ['proxies', p.id, 'caught'], null)!.status).toBe(409)
+  })
+  it('says what a tunnel to another firewall lacks', () => {
+    const g = { id: '', name: 'Ankara', server: 'host', address: '203.0.113.5', peer: '198.51.100.9', ours: ['10.0.0.0/24'], theirs: netsOf('192.168.70.0/24, 192.168.71.5\n') }
+    expect(gatewayLacks(g)).toBe('')
+    expect(gatewayLacks({ ...g, theirs: ['192.168.70/24'] })).toBe('theirs')
+    expect(gatewayLacks({ ...g, peer: '' })).toBe('peer')
+    expect(gatewayLacks({ ...g, peer: '', peerId: 'branch.example.com' })).toBe('')
+    expect(gatewayLacks({ ...g, key: '1234567' })).toBe('key')
+  })
+  it('the demo keeps no key and hides the other side', () => {
+    const a = connectDemo(here, 'PUT', ['gateways'], { id: '', name: 'X', server: 'host', ours: ['10.0.0.0/24'], theirs: ['10.1.0.0/24'], key: 'secretsecret' })!
+    a.job!.run()
+    const all = (connectDemo(here, 'GET', [], null)!.json as { gateways: { id: string; name: string }[] }).gateways
+    expect(JSON.stringify(all)).not.toContain('secretsecret')
+    const x = all.find((g) => g.name === 'X')!
+    expect(connectDemo(here, 'GET', ['gateways', x.id], null)!.json).toMatchObject({ up: 0, what: 'silent' })
+    expect(connectDemo(here, 'GET', ['gateways', x.id, 'other-side'], null)!.status).toBe(422)
   })
   it('says what needs a real host', () => {
     expect(connectDemo(here, 'POST', ['tunnels'], {})!.status).toBe(422)

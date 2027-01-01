@@ -1,7 +1,7 @@
 package api
 
-// Connections: private networks between servers, devices let into them, published sites and
-// tunnels from servers behind NAT (internal/connect). All of it is root's work on servers, so
+// Connections: private networks between servers, devices let into them, tunnels to
+// firewalls of others, published sites and tunnels from servers behind NAT (internal/connect). All of it is root's work on servers, so
 // all of it, reading too, is for admins.
 
 import (
@@ -93,6 +93,11 @@ func (a *connectAPI) routes(mux *routeMux) {
 		"POST /api/v1/connections/tunnels":                                     a.createReverseTunnel,
 		"GET /api/v1/connections/tunnels/{tunnel}":                             a.reverseTunnelState,
 		"DELETE /api/v1/connections/tunnels/{tunnel}":                          a.deleteReverseTunnel,
+		"PUT /api/v1/connections/gateways":                                     a.putIPsecTunnel,
+		"GET /api/v1/connections/gateways/{gateway}":                           a.ipsecTunnelState,
+		"POST /api/v1/connections/gateways/{gateway}/test":                     a.testIPsecTunnel,
+		"GET /api/v1/connections/gateways/{gateway}/other-side":                a.ipsecTunnelOtherSide,
+		"DELETE /api/v1/connections/gateways/{gateway}":                        a.deleteIPsecTunnel,
 	} {
 		mux.named(pattern, handlerName(h), a.adminsOnly(h))
 	}
@@ -152,7 +157,7 @@ func (a *connectAPI) listConnections(w http.ResponseWriter, _ *http.Request) {
 	for i := range st.Proxies {
 		st.Proxies[i] = st.Proxies[i].Public()
 	}
-	a.s.writeJSON(w, http.StatusOK, map[string]any{"networks": st.Networks, "proxies": st.Proxies, "tunnels": st.Tunnels})
+	a.s.writeJSON(w, http.StatusOK, map[string]any{"networks": st.Networks, "proxies": st.Proxies, "tunnels": st.Tunnels, "gateways": st.Gateways})
 }
 
 func (a *connectAPI) lookAtConnectionServer(w http.ResponseWriter, r *http.Request) {
@@ -326,4 +331,38 @@ func (a *connectAPI) reverseTunnelState(w http.ResponseWriter, r *http.Request) 
 
 func (a *connectAPI) deleteReverseTunnel(w http.ResponseWriter, r *http.Request) {
 	a.answer(w, r, func(ctx context.Context) (any, error) { return nil, a.m.DeleteTunnel(ctx, r.PathValue("tunnel")) })
+}
+
+func (a *connectAPI) putIPsecTunnel(w http.ResponseWriter, r *http.Request) {
+	var b connect.NewGateway
+	if !a.s.decode(w, r, &b) {
+		return
+	}
+	if err := b.Check(); err != nil {
+		a.s.writeError(w, err)
+		return
+	}
+	noteDetail(r, b.Name+" on "+a.s.serverName(b.Server))
+	a.job(w, "Tunnel "+b.Name, func(ctx context.Context, l *lastLine) error {
+		_, err := a.m.SaveGateway(ctx, b, l)
+		return err
+	})
+}
+
+func (a *connectAPI) ipsecTunnelState(w http.ResponseWriter, r *http.Request) {
+	a.answer(w, r, func(ctx context.Context) (any, error) { return a.m.GatewayUp(ctx, r.PathValue("gateway"), false) })
+}
+
+func (a *connectAPI) testIPsecTunnel(w http.ResponseWriter, r *http.Request) {
+	a.answer(w, r, func(ctx context.Context) (any, error) { return a.m.GatewayUp(ctx, r.PathValue("gateway"), true) })
+}
+
+func (a *connectAPI) ipsecTunnelOtherSide(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store") // the shared key is in it
+	a.answer(w, r, func(ctx context.Context) (any, error) { return a.m.GatewayOtherSide(ctx, r.PathValue("gateway")) })
+}
+
+func (a *connectAPI) deleteIPsecTunnel(w http.ResponseWriter, r *http.Request) {
+	id, f := r.PathValue("gateway"), force(r)
+	a.job(w, "Delete a tunnel", func(ctx context.Context, l *lastLine) error { return a.m.DeleteGateway(ctx, id, f, l) })
 }

@@ -16,7 +16,7 @@ const all: ApprovalPolicy['all'] = [
   { id: 'restore', title: 'Go back over a machine', hint: 'Reverting to a snapshot, starting or reversing a replica, failover: what is there now is lost' },
   { id: 'firewall-off', title: 'Switch firewalls off', hint: 'A machine\'s firewall off, or a rule set deleted or taken off a machine. A rule that lets everything in does the same: choose “Change firewalls” to hold that too' },
   { id: 'firewall', title: 'Change firewalls', hint: 'Every change of a machine\'s rules, of shared rule sets and of security groups' },
-  { id: 'connections', title: 'Ways into servers', hint: 'Private networks between servers, sites published to the Internet, and deleting tunnels. New devices and tunnels are not held: their key is shown only once, in the answer' },
+  { id: 'connections', title: 'Ways into servers', hint: 'Private networks between servers, tunnels to other firewalls, sites published to the Internet, and deleting tunnels. New devices and tunnels are not held: their key is shown only once, in the answer' },
   { id: 'access', title: 'Users, roles and permissions', hint: 'Sign-in settings, permissions, projects and quotas, other people\'s second factor, accounts on servers, cluster members' },
   { id: 'raw', title: 'Raw definitions and commands', hint: 'XML and QEMU arguments, commands and files inside machines and on servers. With these an admin gets around the other rules; a shell or console does too, and is not held' },
   { id: 'watch', title: 'What watches over all this', hint: 'Where the activity log and the alerts go' },

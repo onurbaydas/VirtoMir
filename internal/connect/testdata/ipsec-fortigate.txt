@@ -1,0 +1,61 @@
+# wan1: the interface to the Internet; internal: the one of your network. Change them to yours.
+config vpn ipsec phase1-interface
+    edit "virtomir-0a1b2"
+        set interface "wan1"
+        set ike-version 2
+        set peertype any
+        set net-device disable
+        set proposal aes256-sha256
+        set dhgrp 14
+        set nattraversal forced
+        set dpd on-idle
+        set remote-gw 203.0.113.5
+        set psksecret "a\"b\\c$d?e"
+    next
+end
+config vpn ipsec phase2-interface
+    edit "virtomir-0a1b2-1"
+        set phase1name "virtomir-0a1b2"
+        set proposal aes256-sha256
+        set dhgrp 14
+        set auto-negotiate enable
+        set src-subnet 192.168.50.0 255.255.255.0
+        set dst-subnet 10.61.0.0 255.255.255.0
+    next
+    edit "virtomir-0a1b2-2"
+        set phase1name "virtomir-0a1b2"
+        set proposal aes256-sha256
+        set dhgrp 14
+        set auto-negotiate enable
+        set src-subnet 192.168.60.7 255.255.255.255
+        set dst-subnet 10.61.0.0 255.255.255.0
+    next
+end
+config router static
+    edit 0
+        set dst 10.61.0.0 255.255.255.0
+        set device "virtomir-0a1b2"
+    next
+end
+config firewall policy
+    edit 0
+        set name "virtomir-0a1b2-out"
+        set srcintf "internal"
+        set dstintf "virtomir-0a1b2"
+        set srcaddr "all"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "ALL"
+    next
+    edit 0
+        set name "virtomir-0a1b2-in"
+        set srcintf "virtomir-0a1b2"
+        set dstintf "internal"
+        set srcaddr "all"
+        set dstaddr "all"
+        set action accept
+        set schedule "always"
+        set service "ALL"
+    next
+end

@@ -1,6 +1,6 @@
-// The demo's connections: one private network, one published site and one tunnel, which can be
+// The demo's connections: one private network, one published site, one tunnel to another firewall and one from behind NAT, which can be
 // added to and taken away.
-import type { PrivateNetwork, Proxy, ReverseTunnel } from '../connect'
+import type { Gateway, PrivateNetwork, Proxy, ReverseTunnel } from '../connect'
 
 export interface ConnectDemo {
   status: number
@@ -15,7 +15,7 @@ const id = () => Math.floor(Math.random() * 2 ** 32).toString(16).padStart(8, '0
 const key = (s: string) => (s.replace(/[^A-Za-z0-9]/g, '') + 'demodemodemodemodemodemodemodemodemodemodemo').slice(0, 43) + '='
 const REAL = { status: 422, json: { error: 'This needs a real host; the demo has no servers to ask.' } }
 
-let st: { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[] } | null = null
+let st: { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[]; gateways: Gateway[] } | null = null
 
 function state(here: Here[]) {
   if (st) return st
@@ -29,6 +29,7 @@ function state(here: Here[]) {
     }],
     proxies: [{ id: '5d6e7f80', server: here[0].id, engine: 'nginx', guard: 'watch', fine: [], domains: ['shop.example.com'], backends: [{ address: web.address, machine: web.id.startsWith('vm-') ? web.id.slice(3) : undefined, port: 80 }], balance: 'round', https: 'auto', email: 'admin@example.com', last: { at: iso(-3600e3), status: 200, millis: 14, leads: true }, changed: iso(-4 * DAY) }],
     tunnels: [{ id: '90abcdef', name: 'Branch office', relay: here[0].id, address: 'vpn.example.com', sshPort: 22, port: 22100, publicKey: 'ssh-ed25519 AAAA', created: iso(-2 * DAY) }],
+    gateways: [{ id: '7c8d9e0f', name: 'Ankara office', server: here[0].id, address: '203.0.113.5', peer: '198.51.100.9', ours: ['192.168.50.0/24'], theirs: ['192.168.70.0/24'], changed: iso(-5 * DAY) }],
   }
   return st
 }
@@ -99,6 +100,23 @@ export function connectDemo(here: Here[], method: string, parts: string[], body:
       s.proxies = s.proxies.filter((x) => x !== p)
       return { status: 204 }
     }
+  }
+  if (what === 'gateways') {
+    if (op === 'PUT 1') {
+      const { key: _, ...b } = body
+      const g: Gateway = { ...b, id: b.id || id(), changed: iso() }
+      return { status: 202, job: { title: `Tunnel ${g.name}`, ms: 3000, run: () => (s.gateways = [...s.gateways.filter((x) => x.id !== g.id), g]) } }
+    }
+    const g = s.gateways.find((x) => x.id === one)
+    if (!g) return gone
+    if (op === 'GET 2' || (op === 'POST 3' && sub === 'test')) {
+      const of = g.ours.length * g.theirs.length
+      // One made here waits for its other side, as it would on a host.
+      if (g.id !== '7c8d9e0f') return { status: 200, json: { up: 0, of, receivedBytes: 0, sentBytes: 0, what: 'silent', why: 'The other device does not answer: its address, or UDP ports 500 and 4500 on the way.' } }
+      return { status: 200, json: { up: of, of, receivedBytes: 812_000_000, sentBytes: 264_000_000 } }
+    }
+    if (op === 'GET 3' && sub === 'other-side') return REAL
+    if (op === 'DELETE 2') return { status: 202, job: { title: 'Delete a tunnel', ms: 1500, run: () => (s.gateways = s.gateways.filter((x) => x !== g)) } }
   }
   if (what === 'tunnels') {
     if (op === 'POST 1') return REAL

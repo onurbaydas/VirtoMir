@@ -1,0 +1,11 @@
+/ip ipsec profile add name=virtomir-0a1b2 enc-algorithm=aes-256 hash-algorithm=sha256 dh-group=modp2048 nat-traversal=yes
+/ip ipsec proposal add name=virtomir-0a1b2 enc-algorithms=aes-256-cbc auth-algorithms=sha256 pfs-group=modp2048
+/ip ipsec peer add name=virtomir-0a1b2 address=203.0.113.5 exchange-mode=ike2 profile=virtomir-0a1b2
+/ip ipsec identity add peer=virtomir-0a1b2 auth-method=pre-shared-key my-id=address:198.51.100.9 remote-id=address:203.0.113.5 secret="a\"b\\c\$d\?e"
+/ip ipsec policy add peer=virtomir-0a1b2 tunnel=yes src-address=192.168.50.0/24 dst-address=10.61.0.0/24 proposal=virtomir-0a1b2 level=unique
+/ip ipsec policy add peer=virtomir-0a1b2 tunnel=yes src-address=192.168.60.7/32 dst-address=10.61.0.0/24 proposal=virtomir-0a1b2 level=unique
+# Before the rule that hides your network behind the router's address:
+/ip firewall nat add chain=srcnat action=accept src-address=192.168.50.0/24 dst-address=10.61.0.0/24 place-before=0 comment=virtomir-0a1b2
+/ip firewall nat add chain=srcnat action=accept src-address=192.168.60.7/32 dst-address=10.61.0.0/24 place-before=0 comment=virtomir-0a1b2
+/ip firewall filter add chain=forward action=accept src-address=10.61.0.0/24 dst-address=192.168.50.0/24 ipsec-policy=in,ipsec place-before=0 comment=virtomir-0a1b2
+/ip firewall filter add chain=forward action=accept src-address=10.61.0.0/24 dst-address=192.168.60.7/32 ipsec-policy=in,ipsec place-before=0 comment=virtomir-0a1b2

@@ -1,0 +1,18 @@
+# Written by VirtoMir
+[Unit]
+Description=IPsec tunnel Ankara office
+Wants=strongswan.service
+After=strongswan.service nftables.service firewalld.service
+PartOf=strongswan.service nftables.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/env nft -f /etc/virtomir-ipsec-0a1b2c3d.nft
+ExecStart=/bin/sh -c 'grep -q 1 /proc/sys/net/ipv4/ip_forward || sysctl -q -w net.ipv4.ip_forward=1'
+ExecStart=-/usr/bin/env swanctl --initiate --child vms0a1b2c3d-1 --timeout 1
+ExecStart=-/usr/bin/env swanctl --initiate --child vms0a1b2c3d-2 --timeout 1
+ExecStop=-/usr/bin/env nft delete table ip vms0a1b2c3d
+
+[Install]
+WantedBy=multi-user.target strongswan.service

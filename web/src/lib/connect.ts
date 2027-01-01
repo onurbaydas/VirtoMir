@@ -31,7 +31,12 @@ export interface Proxy {
 export interface Catch { rule: number; what: string; times: number; stopped: number; last: string; paths: string[]; from: string[]; example: string }
 export interface Caught { mode: 'watch' | 'block'; requests: number; stopped: number; since?: string; catches: Catch[] }
 export interface ReverseTunnel { id: string; name: string; relay: string; address: string; sshPort: number; port: number; publicKey: string; created: string }
-export interface Connections { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[] }
+/** An IPsec tunnel to a firewall or router that is not one of ours. */
+export interface Gateway { id: string; name: string; server: string; address: string; peer?: string; peerId?: string; ours: string[]; theirs: string[]; changed?: string }
+export interface NewGateway extends Gateway { key?: string }
+export interface GatewayState { up: number; of: number; receivedBytes: number; sentBytes: number; what?: string; why?: string }
+export interface OtherSide { key: string; texts: Record<string, string> }
+export interface Connections { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[]; gateways: Gateway[] }
 export interface Profile { device: NetDevice; text: string; qr: string }
 
 const q = (force: boolean) => (force ? '?force=true' : '')
@@ -49,6 +54,7 @@ export const connections = {
       networks: list(r.networks).map((n) => ({ ...n, members: list(n.members), devices: list(n.devices) })),
       proxies: list(r.proxies).map((p) => ({ ...p, domains: list(p.domains), backends: list(p.backends) })),
       tunnels: list(r.tunnels),
+      gateways: list(r.gateways).map((g) => ({ ...g, ours: list(g.ours), theirs: list(g.theirs) })),
     }
   },
   look: async (server: string): Promise<Facts> => {
@@ -77,6 +83,11 @@ export const connections = {
   createTunnel: (b: { name: string; relay: string; address: string }) => api.post<{ tunnel: ReverseTunnel; script: string }>(`${BASE}/tunnels`, b),
   tunnelUp: (id: string) => api.get<{ up: boolean }>(`${BASE}/tunnels/${enc(id)}`),
   deleteTunnel: (id: string) => api.delete<void>(`${BASE}/tunnels/${enc(id)}`),
+  saveGateway: (b: NewGateway) => api.put<Job>(`${BASE}/gateways`, b),
+  gatewayState: (id: string) => api.get<GatewayState>(`${BASE}/gateways/${enc(id)}`),
+  testGateway: (id: string) => api.post<GatewayState>(`${BASE}/gateways/${enc(id)}/test`, {}),
+  otherSide: (id: string) => api.get<OtherSide>(`${BASE}/gateways/${enc(id)}/other-side`),
+  deleteGateway: (id: string, force = false) => api.delete<Job>(`${BASE}/gateways/${enc(id)}${q(force)}`),
 }
 
 /** A proxy as the daemon takes it: without what it writes itself, and without empty rows. */
@@ -123,3 +134,19 @@ export const deviceLink = (h: Health | undefined, d: NetDevice) => list(h?.links
 
 /** The networks of a server that others could reach through it: its own, not ones of containers or this page. */
 export const shareable = (f: Facts) => f.routes.filter((r) => r.direct && !/^(vwg|docker|br-|podman|cni|lo)/.test(r.device)).map((r) => r.network)
+
+/** Networks out of what was typed: by commas, spaces or lines. */
+export const netsOf = (s: string) => s.split(/[\s,;]+/).filter(Boolean)
+const NET = /^(\d{1,3}\.){3}\d{1,3}(\/([89]|[12]\d|3[0-2]))?$/
+
+/** What a tunnel to another device still lacks. */
+export function gatewayLacks(g: NewGateway): '' | 'name' | 'server' | 'address' | 'peer' | 'ours' | 'theirs' | 'key' {
+  if (!g.name.trim()) return 'name'
+  if (!g.server) return 'server'
+  if (!g.address.trim()) return 'address'
+  if (!g.peer?.trim() && !g.peerId?.trim()) return 'peer'
+  if (!g.ours.length) return 'ours'
+  if (!g.theirs.length || g.theirs.some((n) => !NET.test(n))) return 'theirs'
+  if (g.key && g.key.length < 8) return 'key'
+  return ''
+}

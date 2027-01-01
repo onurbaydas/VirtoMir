@@ -1,7 +1,7 @@
 # Connections
 
 *Experimental: not yet tried with real servers, name servers or certificate authorities.*
-**Operations → Connections** joins [the servers VirtoMir manages](servers.md), lets phones and laptops in and publishes sites.
+**Operations → Connections** joins [the servers VirtoMir manages](servers.md), lets phones and laptops in, makes tunnels to other firewalls and publishes sites.
 It is for administrators.
 
 ## Private networks
@@ -17,6 +17,25 @@ each one; leave that empty for a server behind NAT, which then calls the others.
   its traffic goes through the network, and when it expires. VirtoMir's service has to run for a device to expire.
 
 Linux with systemd or OpenRC and WireGuard in the kernel is needed. IPv6 is not used inside the networks.
+
+## Other firewalls
+
+A tunnel to a firewall or router that VirtoMir does not manage (FortiGate, MikroTik, pfSense, OPNsense, Cisco, the VPN gateway of a
+cloud): IPsec with IKEv2 and a shared key. VirtoMir installs strongSwan on a server of yours, which becomes the way into the tunnel.
+
+- Choose the server, tick what is on this side, and name the networks on the other. VirtoMir makes a strong key, or takes yours.
+- **Settings for the other side** has the commands for FortiGate, MikroTik and strongSwan, and a table for every other device. Names
+  of interfaces in them are the usual ones; read them before you paste them.
+- A device without a fixed address can **call this server**; then say what it calls itself.
+- When it is not connected the page says why: no answer, another key or name, no encryption in common, other networks. **Test** calls now.
+- Packets that claim to come from the other networks but did not come through the tunnel are dropped. What goes in keeps its
+  address, also where the server hides its networks behind its own. A network cannot be on both sides.
+- The key is kept on the server only. The device offers and accepts AES-256 with SHA-256 or GCM, never older ciphers.
+
+The other machines of this side have to send packets for the other networks to this server: add a route on your router. Machines in
+a NAT network of this host can call the other side but cannot be called from there. A server whose firewall drops what it passes on
+(Docker does that) needs the networks allowed there; VirtoMir says so. Linux with systemd is needed; only IPv4 goes through.
+Tried between Debian 13 and Fedora 44; not yet with a real firewall of another maker.
 
 ## Published sites
 

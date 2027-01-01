@@ -1,0 +1,21 @@
+table ip vms0a1b2c3d
+delete table ip vms0a1b2c3d
+table ip vms0a1b2c3d {
+  chain pretend {
+    type filter hook prerouting priority -300;
+    ip saddr { 192.168.50.0/24, 192.168.60.7/32 } meta ipsec missing drop
+  }
+  chain keep {
+    type nat hook postrouting priority 90;
+    ip saddr { 10.61.0.0/24 } ip daddr { 192.168.50.0/24, 192.168.60.7/32 } snat to ip saddr
+  }
+  chain pass {
+    type filter hook forward priority -150;
+    ip saddr { 10.61.0.0/24 } ip daddr { 192.168.50.0/24, 192.168.60.7/32 } tcp flags & (syn|rst) == syn tcp option maxseg size > 1360 tcp option maxseg size set 1360
+    ip saddr { 192.168.50.0/24, 192.168.60.7/32 } ip daddr { 10.61.0.0/24 } tcp flags & (syn|rst) == syn tcp option maxseg size > 1360 tcp option maxseg size set 1360
+  }
+  chain own {
+    type filter hook output priority -150;
+    ip saddr { 10.61.0.0/24 } ip daddr { 192.168.50.0/24, 192.168.60.7/32 } tcp flags & (syn|rst) == syn tcp option maxseg size > 1360 tcp option maxseg size set 1360
+  }
+}

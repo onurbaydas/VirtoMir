@@ -97,9 +97,10 @@ var Kinds = []Kind{
 		"POST /sdn/security-groups/{id}/rules", "DELETE /sdn/security-groups/{id}/rules/{rule}", "POST /sdn/security-groups/{id}/ports", "DELETE /sdn/security-groups/{id}/ports/{port}",
 		"POST /port-forwards", "PUT /port-forwards/{id}",
 		"PUT /traffic/tags/{id}", "PUT /traffic/segments/{tag}", "DELETE /traffic/segments/{tag}", "POST /traffic/segments/{tag}/enforce", "POST /traffic/segments/{tag}/watch", "POST /traffic/proposals/{uuid}/apply")},
-	{ID: "connections", Title: "Ways into servers", Hint: "Private networks between servers, sites published to the Internet, and deleting tunnels. New devices and tunnels are not held: their key is shown only once, in the answer", rules: on(
+	{ID: "connections", Title: "Ways into servers", Hint: "Private networks between servers, tunnels to other firewalls, sites published to the Internet, and deleting tunnels. New devices and tunnels are not held: their key is shown only once, in the answer", rules: on(
 		"POST /connections/networks", "DELETE /connections/networks/{network}", "PUT /connections/networks/{network}/members", "DELETE /connections/networks/{network}/members/{server}",
-		"PUT /connections/proxies", "DELETE /connections/proxies/{proxy}", "DELETE /connections/tunnels/{tunnel}")},
+		"PUT /connections/proxies", "DELETE /connections/proxies/{proxy}", "DELETE /connections/tunnels/{tunnel}",
+		"PUT /connections/gateways", "DELETE /connections/gateways/{gateway}")},
 	{ID: "access", Title: "Users, roles and permissions", Hint: "Sign-in settings, permissions, projects and quotas, other people's second factor, accounts on servers, cluster members", rules: on(
 		"PUT /signin-config", "POST /permissions", "PUT /permissions/{id}", "DELETE /permissions/{id}", "POST /access/timed",
 		"DELETE /twofactor/users/{user}", "PUT /quotas", "POST /projects", "PUT /projects/{id}", "DELETE /projects/{id}",
