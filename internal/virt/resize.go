@@ -64,6 +64,7 @@ func (c *Client) ResizeDisk(uuid, target string, sizeGiB uint64) error {
 		return err
 	}
 	if on {
+		defer c.holdJournal(formatUUID(d.UUID))()
 		if err := l.DomainBlockResize(d, target, bytes, libvirt.DomainBlockResizeBytes); err != nil {
 			return classify(err)
 		}

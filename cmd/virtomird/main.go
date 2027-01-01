@@ -594,6 +594,7 @@ func run(c config, log *slog.Logger) error {
 	safeGo(ctx, log, "environments", apiServer.RunEnvs)
 	safeGo(ctx, log, "traffic", apiServer.RunTraffic)
 	safeGo(ctx, log, "host health", apiServer.RunResilience)
+	safeGo(ctx, log, "continuous protection", apiServer.RunJournal)
 	if inst != nil {
 		safeGo(ctx, log, "machines from backups", inst.Run)
 	}

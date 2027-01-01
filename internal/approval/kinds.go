@@ -72,6 +72,7 @@ var Kinds = []Kind{
 	{ID: "backup", Title: "Delete backups and snapshots", Hint: "And changing or removing the schedules and the place that keep them", rules: append(on(
 		"DELETE /backups", "DELETE /domains/{uuid}/snapshots/{name}", "DELETE /hypervisors/{hv}/machines/{id}/snapshots/{name}",
 		"DELETE /schedules/{id}", "PUT /backups/settings", "PUT /offsite", "DELETE /storage/zfs/replications/{id}"),
+		when("DELETE /domains/{uuid}/journal", func(q url.Values, _ []byte) bool { return q.Get("data") == "true" }),
 		when("PUT /schedules", reads(func(v struct {
 			ID string `json:"id"`
 		}) bool {
@@ -80,7 +81,7 @@ var Kinds = []Kind{
 	{ID: "restore", Title: "Go back over a machine", Hint: "Reverting to a snapshot, starting or reversing a replica, failover: what is there now is lost", rules: on(
 		"POST /domains/{uuid}/snapshots/{name}/revert", "POST /hypervisors/{hv}/machines/{id}/snapshots/{name}/revert",
 		"POST /storage/zfs/replicas/{uuid}/start", "POST /storage/zfs/replicas/{uuid}/reverse",
-		"POST /env-trials/{id}/revert", "POST /dr/plans/{id}/failover", "POST /dr/plans/{id}/failback", "POST /servers/{server}/databases/{engine}/restore")},
+		"POST /env-trials/{id}/revert", "POST /domains/{uuid}/journal/back", "POST /dr/plans/{id}/failover", "POST /dr/plans/{id}/failback", "POST /servers/{server}/databases/{engine}/restore")},
 	{ID: "firewall-off", Title: "Switch firewalls off", Hint: "A machine's firewall off, or a rule set deleted or taken off a machine. A rule that lets everything in does the same: choose “Change firewalls” to hold that too", rules: append(on(
 		"DELETE /network-acls/{id}", "DELETE /network-acls/{id}/machines/{uuid}", "DELETE /sdn/security-groups/{id}", "DELETE /sdn/security-groups/{id}/ports/{port}",
 		"DELETE /traffic/segments/{tag}", "POST /traffic/segments/{tag}/watch"),

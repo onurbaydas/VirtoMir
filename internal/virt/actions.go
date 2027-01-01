@@ -109,6 +109,7 @@ func (c *Client) DomainAction(uuid string, action Action) error {
 	case ActionReset:
 		err = l.DomainReset(d, 0)
 	case ActionSave:
+		defer c.holdJournal(formatUUID(d.UUID))()
 		err = l.DomainManagedSave(d, 0)
 	default:
 		return fmt.Errorf("unknown action %q", action)

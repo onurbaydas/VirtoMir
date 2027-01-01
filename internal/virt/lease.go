@@ -2,6 +2,7 @@ package virt
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -20,6 +21,8 @@ func (e *BusyError) Error() string {
 type leaseSet struct {
 	mu   sync.Mutex
 	held map[string]lease
+	// hold, when set, pauses what records a machine's disks (journal.go).
+	hold func(uuid string) (release func())
 }
 
 type lease struct {
@@ -35,6 +38,63 @@ func nameKey(name string) string    { return "name:" + name }
 // take leases all keys for op, or none: if any is held, it returns a *BusyError naming the
 // operation holding it. release is safe to call more than once.
 func (s *leaseSet) take(op string, keepOff bool, keys ...string) (release func(), err error) {
+	if slices.Contains(journalOps, op) {
+		return s.takeNow(op, keepOff, keys)
+	}
+	s.mu.Lock()
+	hold := s.hold
+	for _, k := range keys {
+		// The journal's own short lease ends when it is paused.
+		if h, ok := s.held[k]; ok && !slices.Contains(journalOps, h.op) {
+			s.mu.Unlock()
+			return nil, &BusyError{Op: h.op}
+		}
+	}
+	s.mu.Unlock()
+	if hold == nil {
+		return s.takeNow(op, keepOff, keys)
+	}
+	var resume []func()
+	goOn := func() {
+		for _, f := range resume {
+			f()
+		}
+	}
+	for _, k := range keys {
+		if uuid, ok := strings.CutPrefix(k, "uuid:"); ok {
+			resume = append(resume, hold(uuid)) // not under mu: it waits for the journal to let go
+		}
+	}
+	free, err := s.takeNow(op, keepOff, keys)
+	if err != nil {
+		goOn()
+		return nil, err
+	}
+	return sync.OnceFunc(func() { free(); goOn() }), nil
+}
+
+// journalOps are the journal's own operations, which do not pause it.
+var journalOps = []string{"continuous protection", "going back in time", "undoing"}
+
+// OnHold sets what pauses the recording of a machine's disks while something else needs them.
+func (c *Client) OnHold(f func(uuid string) (release func())) {
+	c.leases.mu.Lock()
+	defer c.leases.mu.Unlock()
+	c.leases.hold = f
+}
+
+// holdJournal is for operations without a lease.
+func (c *Client) holdJournal(uuid string) (release func()) {
+	c.leases.mu.Lock()
+	hold := c.leases.hold
+	c.leases.mu.Unlock()
+	if hold == nil {
+		return func() {}
+	}
+	return hold(strings.ToLower(uuid))
+}
+
+func (s *leaseSet) takeNow(op string, keepOff bool, keys []string) (release func(), err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, k := range keys {

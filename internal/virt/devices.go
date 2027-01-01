@@ -354,6 +354,9 @@ func (c *Client) DetachDevice(uuid string, ref DeviceRef) (DeviceResult, error) 
 	if err != nil {
 		return DeviceResult{}, err
 	}
+	if ref.Kind == "disk" {
+		defer c.holdJournal(formatUUID(d.UUID))()
+	}
 	if err := l.DomainDetachDeviceFlags(d, doc, flags); err != nil {
 		return DeviceResult{}, classify(err)
 	}

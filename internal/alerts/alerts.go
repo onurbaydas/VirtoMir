@@ -263,6 +263,9 @@ func Open(path string, log *slog.Logger) (*Engine, error) {
 			if strings.HasPrefix(a.Message, "Restore test of ") {
 				key += "/restore-test"
 			}
+			if strings.HasPrefix(a.Message, "Continuous protection of ") {
+				key += "/journal"
+			}
 			e.active[pendingKey{a.RuleID, key}] = a.ID
 		}
 	}

@@ -169,6 +169,7 @@ func (c *Client) CreateSnapshot(uuid string, spec SnapshotSpec) (string, error) 
 	if c.isLXC(l) {
 		return c.snapshotContainer(l, d, spec)
 	}
+	defer c.holdJournal(formatUUID(d.UUID))()
 	raw, err := l.DomainGetXMLDesc(d, 0)
 	if err != nil {
 		return "", classify(err)
@@ -228,6 +229,7 @@ func (c *Client) RevertSnapshot(uuid, name string, safety bool) (RevertResult, e
 	if c.isLXC(l) {
 		return c.revertContainer(l, d, name, safety)
 	}
+	defer c.holdJournal(formatUUID(d.UUID))()
 	if err := c.guardTemplate(l, d, "go back to a snapshot"); err != nil {
 		return res, err
 	}
@@ -310,6 +312,7 @@ func (c *Client) DeleteSnapshot(uuid, name string) error {
 	if c.isLXC(l) {
 		return c.deleteContainerSnapshot(l, d, name)
 	}
+	defer c.holdJournal(formatUUID(d.UUID))()
 	s, err := l.DomainSnapshotLookupByName(d, name, 0)
 	if err != nil {
 		return classify(err)

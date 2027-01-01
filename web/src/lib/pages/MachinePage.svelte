@@ -29,6 +29,7 @@
   import SettingsPanel from '../components/SettingsPanel.svelte'
   import ConsolePanel from '../components/ConsolePanel.svelte'
   import BackupsPanel from '../components/BackupsPanel.svelte'
+  import GoBackPanel from '../components/GoBackPanel.svelte'
   import Maximize2 from '@lucide/svelte/icons/maximize-2'
   import GuestPanel from '../components/GuestPanel.svelte'
   import Gauge from '@lucide/svelte/icons/gauge'
@@ -665,6 +666,7 @@
   {:else if tab === 'backups'}
     <div role="tabpanel">
       <BackupsPanel {uuid} name={dom.name} {active} {container} />
+      {#if !container}<GoBackPanel {uuid} name={dom.name} {active} onchange={load} />{/if}
     </div>
   {:else if tab === 'snapshots'}
     <div role="tabpanel">

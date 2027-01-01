@@ -312,6 +312,9 @@ func (s *Server) runMigration(ctx context.Context, m Migrator, p *cluster.Peer, 
 		return "", &virt.OperationError{Message: name + " has encrypted disks that are not on storage both hosts share: copying them live would write them unencrypted. Move it while it is off."}
 	}
 	report("Preparing " + p.Node.Name + "…")
+	if s.journal != nil { // libvirt does not move a machine whose disks are being copied
+		defer s.journal.m.Hold(uuid)()
+	}
 	cookie, xml, err := m.MigrateBegin(uuid, flags, disks)
 	if err != nil {
 		return "", err

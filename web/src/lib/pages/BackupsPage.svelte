@@ -13,6 +13,7 @@
   import BackupList from '../components/BackupList.svelte'
   import OffsitePanel from '../components/OffsitePanel.svelte'
   import InstantPanel from '../components/InstantPanel.svelte'
+  import LostJournals from '../components/LostJournals.svelte'
   import BackupSoftware from '../components/BackupSoftware.svelte'
 
   import { cluster } from '../cluster.svelte'
@@ -158,6 +159,8 @@
     <p class="lead">{t('Full copies of machines, safe from the disks they came from. Turn on automatic backups on each machine\'s Backups tab.')}</p>
   </div>
 </header>
+
+<LostJournals />
 
 <section class="ui-panel card loc">
   <FolderCog size={18} />

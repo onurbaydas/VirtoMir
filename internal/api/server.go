@@ -346,6 +346,7 @@ type Server struct {
 	envs            *envsAPI // nil without a state folder
 	traffic         *flowsAPI
 	diagnose        *diagnoseAPI
+	journal         *journalAPI
 	resilience      *resilienceAPI // health of this host, application checks
 	importSlots     chan struct{}  // one for each machine copied at the same time
 	vmwareStore     ConnectionStorer
@@ -520,6 +521,10 @@ func NewServer(o Options) *Server {
 	}
 	s.traffic = newFlowsAPI(s, s.stateDir)
 	s.resilience = newResilienceAPI(s, o.StateDir)
+	var journalErr error
+	if s.journal, journalErr = newJournalAPI(s, o.StateDir); journalErr != nil {
+		s.log.Error("continuous protection", "err", journalErr)
+	}
 	s.diagnose = newDiagnoseAPI(s)
 	return s
 }
@@ -531,6 +536,13 @@ func (s *Server) RunTraffic(ctx context.Context) { s.traffic.m.Run(ctx) }
 func (s *Server) RunEnvs(ctx context.Context) {
 	if s.envs != nil {
 		s.envs.Run(ctx)
+	}
+}
+
+// RunJournal keeps what protected machines write.
+func (s *Server) RunJournal(ctx context.Context) {
+	if s.journal != nil {
+		s.journal.Run(ctx)
 	}
 }
 
@@ -638,6 +650,9 @@ func (s *Server) Handler() http.Handler {
 		s.storageRules.routes(mux)
 	}
 	s.resilience.routes(mux)
+	if s.journal != nil {
+		s.journal.routes(mux)
+	}
 	s.diagnose.routes(mux)
 
 	s.inner = mux

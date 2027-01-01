@@ -116,6 +116,9 @@ internal/flows/      ← who talks to whom (docs/traffic.md): conntrack.go and n
 internal/quota/      ← per-user/group quotas, machine ownership, operator self-service (ADR-0022)
 internal/resilience/  ← health/: hardware judged by its trend; apps/: application checks and what they set off; shared/: a small file all members copy.
                        API: internal/api/resilience*.go; docs/host-health.md
+internal/journal/     ← continuous protection: an NBD server QEMU mirrors every write into (server.go), a log with checksums over a base (record.go,
+                       journal.go), reading it at a moment (view.go), manager.go decides what runs; internal/virt/journal.go is its libvirt side.
+                       API: internal/api/journal.go; docs/go-back-in-time.md
 internal/diagnose/    ← why a machine or host is slow (slow.go, load.go), alerts folded into incidents, what stops when something dies; reads only.
                        API: internal/api/diagnose.go; docs/diagnose.md
 internal/envs/        ← copies of several machines as one (virt/groupcopy.go) with the same addresses in a network namespace, copies for branches by

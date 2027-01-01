@@ -238,6 +238,9 @@ func (s *Service) SenseNew(ctx context.Context) error {
 		if b.Kind != "" || ctx.Err() != nil {
 			continue
 		}
+		if slices.ContainsFunc(b.Disks, func(d virt.BackupDisk) bool { return d.KeyID != "" }) {
+			continue // VirtoMir encrypted it: what is in it does not show in its blocks
+		}
 		prev, has := before[b.DomainUUID]
 		before[b.DomainUUID] = b
 		s.mu.Lock()
