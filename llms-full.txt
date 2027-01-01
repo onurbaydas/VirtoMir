@@ -111,6 +111,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - **Reports**: capacity, machine inventory and backup compliance over the whole cluster — HTML (prints to PDF), CSV or JSON, on demand or on a schedule
 - **Insights**: capacity forecasts (when a host or pool runs full), right-sizing suggestions for machines that ask for more than they use, and alerts when a machine's metrics leave their usual range
 - **Hardware health** *(experimental, [how it works](host-health.md))*: disks, memory, fans, temperatures, power supplies, pools and links judged by their trend: what will probably fail, how soon, and a notice. In a cluster a failing host can be emptied, by hand or, if you switch that on, by itself
+- **Switch empty hosts off** (experimental): and on again through the BMC or Wake-on-LAN, by hand or by itself when the others have room or fill up ([details](host-health.md#switching-empty-hosts-off))
 - **Application checks** *(experimental)*: a port, a web address, a service or a heartbeat of a machine; when it stops answering the service is restarted, then the machine, then it moves to another host, with daily limits
 - **Why is it slow?** *(beta, [how it works](diagnose.md))*: one sentence with the likely cause, one remedy and the measurements behind it, for a machine or a host; a button applies it where that is one safe change
 - **Incidents** *(beta)*: alerts that belong together as one, with the likely root first and what was changed shortly before
@@ -176,7 +177,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - Alerts, activity and backups of all hosts in one place, history charts of every host side by side; roles apply on every host
 - Alert rules, notifications and the backup location saved **the same on every host** in one step
 - A **CPU model every host supports**, so machines can live-migrate between different CPUs
-- **High availability**: protected machines are restarted on another host when theirs dies — with quorum (and an optional witness; for two hosts a lease witness, `virtomird -witness :8421` on a third machine, which votes for one side only when the hosts lose sight of each other), and only after the dead host is certainly off: through its BMC (IPMI or Redfish), its watchdog (VirtoMir loads the kernel's software watchdog where there is no hardware one), or an admin's confirmation. Priorities, preferred hosts, a "what if this host died" preview
+- **High availability**: protected machines are restarted on another host when theirs dies — with quorum (and an optional witness; for two hosts a lease witness, `virtomird -witness :8421` on a third machine, which votes for one side only when the hosts lose sight of each other; for a minute after it starts it votes for none), and only after the dead host is certainly off: through its BMC (IPMI or Redfish), its watchdog (VirtoMir loads the kernel's software watchdog where there is no hardware one), or an admin's confirmation. Priorities, preferred hosts, a "what if this host died" preview
 - **Maintenance**: move every running machine off a host in one go
 - **Rolling cluster upgrade**: pre-checks (quorum, room to evacuate, versions), then one host at a time — machines live-migrate away, VirtoMir (and optionally the OS packages, with a reboot) is updated, the host comes back and takes its machines again; pause, resume or abort between steps
 - **GPU pools**: the cluster's GPUs grouped by how machines get them (whole card by passthrough, a vGPU type, a MIG profile); a new machine asks for "2 of l40s" and is placed on the member that has them free, within its project's GPU quota
@@ -1034,6 +1035,35 @@ Off unless switched on: do this by itself. It needs an "act now" finding that pu
 at risk, seen by two looks in a row, and happens at most once in 24 hours, never during a rolling
 upgrade. Nothing stops other machines from being placed on the host afterwards: repair it, or
 take it out of DRS.
+
+## Switching empty hosts off
+
+On the same page, in a cluster: a host on which nothing runs can be switched off and on again.
+VirtoMir shuts it down normally; nothing is suspended.
+
+A host stays on, and the page says why, while anything speaks against it: a running or paused
+machine, a container, a job, an automatic backup of a machine on it, replicas it receives, a
+service others may use (Ceph, NFS, Samba, iSCSI, a database, a web server, a VPN and so on),
+somebody signed in, a rolling upgrade, or high availability that would lose its quorum.
+
+It is switched on through its **BMC** (the one set up under High availability) or through
+**Wake-on-LAN**: VirtoMir finds the cards that can do it, tells them to before the host goes
+off, and lets every member that is on send the packets. Many servers also need Wake-on-LAN to be
+allowed in their firmware setup, and the packets stay inside one network.
+
+Off unless switched on: do this by itself. Then
+
+- only hosts you ticked are switched off, and only after VirtoMir has once switched them on
+  again successfully; until then do it by hand with somebody near the server;
+- a host goes off after the time you chose with nothing to do, when the others stay below 60 %
+  of their memory and CPU without it;
+- a ticked host is switched on when the others pass 80 %;
+- one host always stays on, one change is followed by 15 minutes of rest, and nothing is
+  switched off while a member does not answer.
+
+Machines are not gathered on fewer hosts to empty one: move them yourself or with the button above.
+
+Tried with made-up hosts only, not yet with a real server, a real BMC or a real network card.
 
 ## Application checks
 

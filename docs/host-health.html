@@ -11,7 +11,7 @@
 <body><a class="skip" href="#main">Skip to the text</a>
 <header><a class="brand" href="../index.html"><img src="../img/logo.svg" alt="" width="28" height="28">VirtoMir</a>
 <nav aria-label="Site"><a href="../docs/index.html">Docs</a><a href="../demo/">Demo</a><a href="https://github.com/onurbaydas/VirtoMir">GitHub</a></nav></header>
-<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html">All features</a></li><li><a href="../docs/try-in-a-vm.html">Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/approvals.html">Approvals</a></li><li><a href="../docs/connections.html">Connections</a></li><li><a href="../docs/storage-rules.html">Storage rules and encrypted disks</a></li><li><a href="../docs/clouds.html">Public clouds</a></li><li><a href="../docs/diagnose.html">Why is it slow?</a></li><li><a href="../docs/host-health.html" aria-current=page>Host health</a></li><li><a href="../docs/go-back-in-time.html">Going back in time</a></li><li><a href="../docs/traffic.html">Traffic between machines</a></li><li><a href="../docs/instant.html">Machines from backups</a></li><li><a href="../docs/environments.html">Environments</a></li><li><a href="../docs/customers.html">Customers and invoices</a></li><li><a href="../docs/wifi-bridge.html">Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html">Image catalogue</a></li><li><a href="../docs/platforms.html">Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html">Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html">virt-manager</a></li></ul></nav></aside><article><h1 id="host-health-and-application-checks">Host health and application checks</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#health-of-the-hardware">Health of the hardware</a></li><li><a href="#moving-the-machines-away">Moving the machines away</a></li><li><a href="#application-checks">Application checks</a></li></ul></nav>
+<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html">All features</a></li><li><a href="../docs/try-in-a-vm.html">Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/approvals.html">Approvals</a></li><li><a href="../docs/connections.html">Connections</a></li><li><a href="../docs/storage-rules.html">Storage rules and encrypted disks</a></li><li><a href="../docs/clouds.html">Public clouds</a></li><li><a href="../docs/diagnose.html">Why is it slow?</a></li><li><a href="../docs/host-health.html" aria-current=page>Host health</a></li><li><a href="../docs/go-back-in-time.html">Going back in time</a></li><li><a href="../docs/traffic.html">Traffic between machines</a></li><li><a href="../docs/instant.html">Machines from backups</a></li><li><a href="../docs/environments.html">Environments</a></li><li><a href="../docs/customers.html">Customers and invoices</a></li><li><a href="../docs/wifi-bridge.html">Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html">Image catalogue</a></li><li><a href="../docs/platforms.html">Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html">Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html">virt-manager</a></li></ul></nav></aside><article><h1 id="host-health-and-application-checks">Host health and application checks</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#health-of-the-hardware">Health of the hardware</a></li><li><a href="#moving-the-machines-away">Moving the machines away</a></li><li><a href="#switching-empty-hosts-off">Switching empty hosts off</a></li><li><a href="#application-checks">Application checks</a></li></ul></nav>
 <p><strong>Experimental.</strong> The rules are tested with recorded and made-up readings, not with hardware that
 was really failing, and the application checks with stand-ins for the guest agent. Keep backups.</p>
 <h2 id="health-of-the-hardware">Health of the hardware</h2>
@@ -64,6 +64,29 @@ a passed-through device stay, and are named.</p>
 at risk, seen by two looks in a row, and happens at most once in 24 hours, never during a rolling
 upgrade. Nothing stops other machines from being placed on the host afterwards: repair it, or
 take it out of DRS.</p>
+<h2 id="switching-empty-hosts-off">Switching empty hosts off</h2>
+<p>On the same page, in a cluster: a host on which nothing runs can be switched off and on again.
+VirtoMir shuts it down normally; nothing is suspended.</p>
+<p>A host stays on, and the page says why, while anything speaks against it: a running or paused
+machine, a container, a job, an automatic backup of a machine on it, replicas it receives, a
+service others may use (Ceph, NFS, Samba, iSCSI, a database, a web server, a VPN and so on),
+somebody signed in, a rolling upgrade, or high availability that would lose its quorum.</p>
+<p>It is switched on through its <strong>BMC</strong> (the one set up under High availability) or through
+<strong>Wake-on-LAN</strong>: VirtoMir finds the cards that can do it, tells them to before the host goes
+off, and lets every member that is on send the packets. Many servers also need Wake-on-LAN to be
+allowed in their firmware setup, and the packets stay inside one network.</p>
+<p>Off unless switched on: do this by itself. Then</p>
+<ul>
+<li>only hosts you ticked are switched off, and only after VirtoMir has once switched them on
+  again successfully; until then do it by hand with somebody near the server;</li>
+<li>a host goes off after the time you chose with nothing to do, when the others stay below 60 %
+  of their memory and CPU without it;</li>
+<li>a ticked host is switched on when the others pass 80 %;</li>
+<li>one host always stays on, one change is followed by 15 minutes of rest, and nothing is
+  switched off while a member does not answer.</li>
+</ul>
+<p>Machines are not gathered on fewer hosts to empty one: move them yourself or with the button above.</p>
+<p>Tried with made-up hosts only, not yet with a real server, a real BMC or a real network card.</p>
 <h2 id="application-checks">Application checks</h2>
 <p>On a machine's page, Advanced: what has to work, and what to do when it does not.</p>
 <ul>
