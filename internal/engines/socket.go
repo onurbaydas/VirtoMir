@@ -223,9 +223,25 @@ func (e *socketEngine) Create(ctx context.Context, s Spec) (string, error) {
 	if s.Network != "" {
 		hc["NetworkMode"] = s.Network
 	}
+	if len(s.Devices) > 0 {
+		ds := []map[string]string{}
+		for _, d := range s.Devices {
+			ds = append(ds, map[string]string{"PathOnHost": d, "PathInContainer": d, "CgroupPermissions": "rw"})
+		}
+		hc["Devices"] = ds
+	}
+	if o := s.securityOpts(); len(o) > 0 {
+		hc["SecurityOpt"] = o
+	}
+	if s.Confined {
+		hc["PidsLimit"] = confinedPIDs
+	}
 	body := map[string]any{"Image": s.Image, "Env": append([]string{}, s.Env...), "ExposedPorts": exposed, "HostConfig": hc}
 	if len(s.Command) > 0 {
 		body["Cmd"] = s.Command
+	}
+	if len(s.Labels) > 0 {
+		body["Labels"] = s.Labels
 	}
 	var res struct {
 		ID string `json:"Id"`

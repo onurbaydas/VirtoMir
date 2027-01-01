@@ -134,6 +134,31 @@ type Spec struct {
 	Mounts  []Mount  `json:"mounts"`
 	Network string   `json:"network"`
 	Settings
+	// Set by VirtoMir only, never by a request: device nodes of the host (GPUs), and a
+	// container that gains no rights, with a limit on its processes.
+	Devices  []string          `json:"-"`
+	Labels   map[string]string `json:"-"`
+	Confined bool              `json:"-"`
+}
+
+// Limits of a confined container.
+const confinedPIDs = 4096
+
+// deviceLabel lets a container use device nodes on hosts with SELinux; others ignore it. The
+// type made for devices (container_device_t) has no network, and the switch that allows them
+// (container_use_devices) would be for every container of the host.
+const deviceLabel = "label=disable"
+
+// securityOpts of a new container.
+func (s Spec) securityOpts() []string {
+	var out []string
+	if s.Confined {
+		out = append(out, "no-new-privileges")
+	}
+	if len(s.Devices) > 0 {
+		out = append(out, deviceLabel)
+	}
+	return out
 }
 
 // Stats is a running container's use of the host.

@@ -13,6 +13,7 @@
   import Waypoints from '@lucide/svelte/icons/waypoints'
   import TrafficIcon from '@lucide/svelte/icons/chart-network'
   import RouterIcon from '@lucide/svelte/icons/router'
+  import Cpu from '@lucide/svelte/icons/cpu'
   import Ship from '@lucide/svelte/icons/ship-wheel'
   import ServerCog from '@lucide/svelte/icons/server-cog'
   import Plus from '@lucide/svelte/icons/plus'
@@ -125,6 +126,7 @@
           { name: 'traffic', href: '/traffic', label: t('Traffic'), icon: TrafficIcon, role: 'operator', beta: true },
           { name: 'physnet', href: '/physnet', label: t('Physical network'), icon: RouterIcon, role: 'viewer' },
           { name: 'k8s', href: '/kubernetes', label: t('Kubernetes'), icon: Ship, role: 'viewer', beta: true },
+          { name: 'gpu-work', href: '/gpu-work', label: t('Models and GPU jobs'), icon: Cpu, role: 'viewer', beta: true },
           { name: 'baremetal', href: '/baremetal', label: t('Bare metal'), icon: ServerCog, role: 'viewer', beta: true },
         ] satisfies NavItem[],
       },

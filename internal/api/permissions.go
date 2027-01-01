@@ -68,6 +68,8 @@ func need(method, path string) (o perm.Object, relation string, ok bool) {
 		return pick(perm.Network, parts[1], parts[2:], networkNeeds)
 	case parts[0] == "restore-sessions" || parts[0] == "backup-sessions" && len(parts) == 1:
 		return perm.Object{Kind: perm.Cluster}, perm.Backup, true // a new machine, anywhere
+	case parts[0] == "models" && len(parts) >= 1:
+		return pick(perm.Models, perm.Models, parts[1:], modelNeeds)
 	case len(parts) == 2 && parts[0] == "projects" && get:
 		return pick(perm.Project, parts[1], nil, nil)
 	}
@@ -105,6 +107,10 @@ var (
 		"GET units/*": perm.Operate, "GET processes": perm.Operate, "GET journal": perm.Operate,
 		"POST units/*/actions/start": perm.Operate, "POST units/*/actions/stop": perm.Operate, "POST units/*/actions/restart": perm.Operate, "POST units/*/actions/reload": perm.Operate,
 		"POST packages/upgrade": perm.Operate, "POST packages/security": perm.Operate,
+	}
+	// Asking the language models: what a program's token is for.
+	modelNeeds = map[string]string{
+		"POST v1/chat/completions": perm.Operate, "POST v1/completions": perm.Operate, "POST v1/embeddings": perm.Operate, "POST v1/responses": perm.Operate,
 	}
 	networkNeeds = map[string]string{
 		"POST actions/*": perm.Operate, "PUT autostart": perm.Edit,

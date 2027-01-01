@@ -47,7 +47,7 @@
   let me = $derived(ROLES.find((r) => r.key === session.role) ?? { label: tt('Member'), can: tt('Only what projects and permissions on single machines give you.') })
   /** Objects the user has extra rights on, for "What you may do". */
   let extra = $derived(session.access?.rules ?? [])
-  const KIND: Record<string, string> = { machine: tt('Machine'), pool: tt('Storage pool'), network: tt('Network'), project: tt('Project'), cluster: tt('Everything') }
+  const KIND: Record<string, string> = { machine: tt('Machine'), pool: tt('Storage pool'), network: tt('Network'), project: tt('Project'), cluster: tt('Everything'), models: tt('Language models') }
 
   // A token for a few machines only.
   let narrow = $state(false)

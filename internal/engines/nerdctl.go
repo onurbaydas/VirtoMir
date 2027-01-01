@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/netip"
 	"slices"
 	"strconv"
@@ -273,6 +274,18 @@ func createArgs(s Spec) []string {
 			opt += ",readonly"
 		}
 		a = append(a, opt)
+	}
+	for _, d := range s.Devices {
+		a = append(a, "--device="+d+":"+d+":rw")
+	}
+	for _, o := range s.securityOpts() {
+		a = append(a, "--security-opt="+o)
+	}
+	if s.Confined {
+		a = append(a, "--pids-limit="+strconv.Itoa(confinedPIDs))
+	}
+	for _, k := range slices.Sorted(maps.Keys(s.Labels)) {
+		a = append(a, "--label="+k+"="+s.Labels[k])
 	}
 	return append(append(a, s.Image), s.Command...)
 }

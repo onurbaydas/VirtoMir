@@ -59,6 +59,7 @@ import { rulesDemo } from './storagepolicy'
 import { backendsDemo, bucketsDemo } from './buckets'
 import { aclsDemo, forwardsDemo, zoneDemo } from './netextras'
 import { attacksOn, trafficDemo } from './flows'
+import { gpuWorkDemo } from './gpuwork'
 
 const json = (v: unknown, status = 200): Reply => ({ status, body: JSON.stringify(v), type: 'application/json' })
 const xml = (s: string): Reply => ({ status: 200, body: s, type: 'application/xml; charset=utf-8' })
@@ -1865,6 +1866,7 @@ export function handle(method: string, url: URL, body: any): Reply {
   if (parts[0] === 'storage' && parts[1] === 'backends') return backendsDemo()
   if (parts[0] === 'traffic' && parts[1] === 'attacks' && parts[2] === 'on') return json(job('setup', 'Look for attacks in the traffic', 3000, () => attacksOn(host.id)), 202)
   if (parts[0] === 'traffic') return trafficDemo(host.id, method, parts.slice(1), q, body)
+  if (parts[0] === 'models' || (parts[0] === 'gpu' && parts[1] === 'jobs')) return gpuWorkDemo(host.id, method, parts, body, job)
   if (parts[0] === 'port-forwards') return forwardsDemo(host.id, method, parts[1], body)
   if (parts[0] === 'dns-zone') return zoneDemo(method, parts[1], body)
   if (parts[0] === 'network-acls') return aclsDemo(host.id, method, parts.slice(1), body)

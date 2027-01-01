@@ -89,6 +89,7 @@
       { path: '/cluster', title: t('Cluster'), detail: t('Add hosts, high availability and resource pools') },
       { path: '/ceph', title: t('Ceph'), detail: t('Hyper-converged storage across hosts (experimental)') },
       { path: '/sdn', title: t('SDN'), detail: t('Virtual private networks with OVN (experimental)') },
+      { path: '/gpu-work', title: t('Models and GPU jobs'), detail: t('Work for the GPUs this host keeps for itself: language models for your programs, and jobs that wait for a free card.') },
       ...(session.can('operator') ? [{ path: '/traffic', title: t('Traffic'), detail: t('Who talks to whom on this host, and who may. Experimental.') }] : []),
       { path: '/physnet', title: t('Physical network'), detail: t('IP pools, dynamic DNS, BGP and SR-IOV') },
       { path: '/kubernetes', title: t('Kubernetes'), detail: t('Kubernetes clusters on machines (experimental)') },

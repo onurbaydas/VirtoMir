@@ -110,6 +110,8 @@ internal/auth/       ← PAM (build tag `pam`), sessions, lockout, self-signed T
 internal/confighist/ ← every version of each machine's definition, diff + revert (ADR-0021)
 internal/timeline/   ← what happened to a machine, one list: libvirt's lifecycle reports kept per machine (Store), and
                        the activity log, configuration history, snapshots, backups and alerts folded into one story (Fold)
+internal/gpuwork/     ← the host's own GPUs in containers: cards.go gives a container device nodes and the driver's libraries (no toolkit), models.go runs Ollama
+                       behind VirtoMir's sign-in, queue.go is the line of GPU jobs. API: internal/api/gpuwork.go; docs/gpu-work.md; TestLiveGPU, TestLiveModels
 internal/flows/      ← who talks to whom (docs/traffic.md): conntrack.go and netlink_linux.go read the kernel's connections, sniff.go tcpdump inside bridges,
                        store.go one file per day, propose.go rules from flows, segments.go tags to rule sets, change.go trials that undo themselves,
                        explain.go why something does not get through. API: internal/api/flows.go

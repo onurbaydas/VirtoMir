@@ -3,7 +3,7 @@ import { api, type Role } from './api'
 import { list } from './reply'
 
 export type Relation = 'can_view' | 'can_console' | 'can_operate' | 'can_edit' | 'can_delete' | 'can_backup'
-export type ObjectKind = 'machine' | 'pool' | 'network' | 'project' | 'cluster' | 'server'
+export type ObjectKind = 'machine' | 'pool' | 'network' | 'project' | 'cluster' | 'server' | 'models'
 
 export interface PermObject {
   kind: ObjectKind
@@ -34,6 +34,7 @@ export const RELATIONS_OF: Record<ObjectKind, Relation[]> = {
   cluster: ALL,
   pool: ['can_view', 'can_edit', 'can_delete'],
   server: ['can_view', 'can_operate'],
+  models: ['can_view', 'can_operate'],
   network: ['can_view', 'can_operate', 'can_edit', 'can_delete'],
 }
 
@@ -49,6 +50,7 @@ export const RELATION_LABEL: Record<Relation, string> = {
 export function relationHint(kind: ObjectKind, r: Relation): string {
   if (kind === 'pool') return { can_view: 'See it and its volumes', can_edit: 'Create, upload and grow volumes', can_delete: 'Delete its volumes' }[r as 'can_view'] ?? ''
   if (kind === 'server') return { can_view: 'See its system, services and updates', can_operate: 'Start and stop services, install updates, read logs and processes' }[r as 'can_view'] ?? ''
+  if (kind === 'models') return { can_view: 'See which models there are', can_operate: 'Ask the models' }[r as 'can_view'] ?? ''
   if (kind === 'network')
     return { can_view: 'See it and its addresses', can_operate: 'Start and stop it', can_edit: 'Change fixed addresses', can_delete: 'Delete it' }[r as 'can_view'] ?? ''
   return {

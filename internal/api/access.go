@@ -189,6 +189,9 @@ func requiredRole(method, path string) auth.Role {
 	case strings.HasPrefix(path, "/api/v1/containers/") && strings.HasSuffix(path, "/logs"),
 		strings.HasPrefix(path, "/api/v1/domains/") && strings.HasSuffix(path, "/container/log"):
 		return auth.Operator // applications write their users' data and tokens there
+	case modelsPath(path) && method == http.MethodPost, path == "/api/v1/gpu/jobs" && method == http.MethodPost,
+		strings.HasPrefix(path, "/api/v1/gpu/jobs/"): // the handlers ask for the owner
+		return auth.Operator
 	case strings.HasPrefix(path, "/api/v1/instant/looks"): // the data of a machine
 		return auth.Admin
 	case strings.HasPrefix(path, "/api/v1/instant/proofs/"): // pictures of a machine's screen
@@ -417,7 +420,7 @@ func peerProtocol(p string) bool {
 // chatter is member-to-member traffic every few seconds (HA heartbeats and definitions):
 // not a change anybody made, so it stays out of the activity log.
 func chatter(path string) bool {
-	return path == "/api/v1/cluster/peer/ha/heartbeat" || path == "/api/v1/cluster/peer/ha/replicas" ||
+	return modelsPath(path) || path == "/api/v1/cluster/peer/ha/heartbeat" || path == "/api/v1/cluster/peer/ha/replicas" ||
 		// Thousands of pieces of one restore; its start and end are recorded.
 		strings.HasPrefix(path, "/api/v1/restore-sessions/") && (strings.HasSuffix(path, "/data") || strings.HasSuffix(path, "/zero"))
 }

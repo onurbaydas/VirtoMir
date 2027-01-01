@@ -38,11 +38,13 @@ const (
 	// Server is the operating system of a machine ("vm-UUID") or of a server over SSH: there is
 	// more in it than in the machine around it, so only a grant that names it counts.
 	Server = "server"
+	// Models are the language models of the model servers.
+	Models = "models"
 )
 
 var kinds = map[string][]string{
 	Machine: Relations, Project: Relations, Cluster: Relations,
-	Pool: {View, Edit, Delete}, Network: {View, Operate, Edit, Delete}, Server: {View, Operate},
+	Pool: {View, Edit, Delete}, Network: {View, Operate, Edit, Delete}, Server: {View, Operate}, Models: {View, Operate},
 }
 
 // Object is one machine (by UUID), pool or network (by name), project (by ID) the cluster or a server (by ID).
@@ -97,12 +99,14 @@ func NewID() string {
 func (r Rule) Tidy() (Rule, error) {
 	allowed, ok := kinds[r.Object.Kind]
 	if !ok {
-		return r, sharedstore.Invalidf("no objects of kind %q (machine, pool, network, project, server or cluster)", r.Object.Kind)
+		return r, sharedstore.Invalidf("no objects of kind %q (machine, pool, network, project, server, models or cluster)", r.Object.Kind)
 	}
 	r.Object.ID = strings.TrimSpace(r.Object.ID)
 	switch {
 	case r.Object.Kind == Cluster:
 		r.Object.ID, r.Object.Name = "", ""
+	case r.Object.Kind == Models:
+		r.Object.ID, r.Object.Name = Models, ""
 	case r.Object.ID == "" || len(r.Object.ID) > 256 || strings.Contains(r.Object.ID, "/"):
 		return r, sharedstore.Invalidf("name the %s", r.Object.Kind)
 	case r.Object.Kind == Machine:

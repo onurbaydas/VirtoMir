@@ -170,8 +170,22 @@ type ClusterGPU struct {
 	Pools    []string `json:"pools"`
 }
 
-// hostHardware is what this host reports for the GPU pools.
+// hostHardware is what this host reports for the GPU pools: cards that jobs or the model
+// server use are taken, too.
 func (s *Server) hostHardware(ctx context.Context) gpool.HostHardware {
+	h := s.hardwareOnly(ctx)
+	if s.gpuWork != nil {
+		uses := s.gpuWork.svc.Uses()
+		for i := range h.GPUs {
+			if who := uses[h.GPUs[i].Address]; who != "" {
+				h.GPUs[i].UsedBy = append(h.GPUs[i].UsedBy, who)
+			}
+		}
+	}
+	return h
+}
+
+func (s *Server) hardwareOnly(ctx context.Context) gpool.HostHardware {
 	h := gpool.HostHardware{GPUs: []hostinfo.GPU{}}
 	if s.hostinfo != nil {
 		h.GPUs = s.hostinfo.GPUs(ctx)
