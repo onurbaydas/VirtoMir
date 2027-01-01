@@ -91,6 +91,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
   - Proxmox Backup Server was only tried against a stand-in of its client so far. Its encryption key is made on this host: download it and keep it elsewhere
 - **Restore tests**: on a schedule the newest backup is restored, started without a network, checked and deleted again; a backup that does not come up raises an alert
 - **Start from a backup** *(experimental, [how it works](instant.md))*: a machine runs from its backup within seconds, without copying it first; the backup is never written to. Move it to its pool while it runs, or throw it away
+- **Databases out of a backup** *(experimental, [how it works](instant.md))*: a whole database or one table of MariaDB, MySQL, PostgreSQL or MongoDB as a file, without restoring the machine
 - **Go back in time** *(experimental, [how it works](go-back-in-time.md))*: every write of a machine, or a state every few minutes, is kept for hours or days on other storage; choose a moment on a slider and get a new machine of it, or put the machine back with its present disks kept. On an NFS pool another host can make the machine again after a crash, with about a second lost
 - **Proof that backups work** *(experimental)*: backups of one machine, several or a recovery plan start in a network that leads nowhere; their ports, services and web pages are asked through the guest agent, the screen is photographed, and a dated report is kept. By hand or on a schedule
 - **Backups that look encrypted** *(experimental)*: each new backup is compared with the machine's own past; when it looks like ransomware was there, the last clean backup is named and kept
@@ -1244,6 +1245,18 @@ Limits: the disks go to a directory, file system or NFS pool (not LVM, ZFS or Ce
 shared folders and disks that are not in the backup are left out. UEFI settings and the TPM start empty, as with a restore. Containers
 and machines of other platforms have to be restored. A machine with snapshots or backups of its own has to lose them before it moves.
 The backup's checksums are not compared first, because that takes as long as a restore: use **Verify** for that.
+
+## Take a database or a table out of a backup
+
+**Backups → Databases…** starts the backup as a machine without a network, waits until its database server has repaired itself
+(the backup was taken while it ran), and lists the databases and their tables. Each can be downloaded as a compressed SQL file, a
+whole database or a single table. The machine is thrown away an hour after the last download, or at once with **Done**.
+
+- MariaDB, MySQL, PostgreSQL and MongoDB (as its own archive format), in Linux systems that installed them as a service. Databases
+  in containers inside the machine, SQL Server and Oracle are not found.
+- It needs the guest agent in the machine. Fedora and Red Hat systems keep the agent from running programs; use **Start now…** there.
+- Only admins see what is inside and take it out, and every download is written to the activity log.
+- While it is open, the machine needs the memory it had.
 
 ## Prove that backups work
 
