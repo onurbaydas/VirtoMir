@@ -36,6 +36,13 @@ const (
 	recPoint kind = 5 // this one moment is whole; the payload has the time it stands for
 	recLost  kind = 6 // the source is gone; the payload has the reason
 	recXML   kind = 7 // the machine's definition from here on (streams only)
+
+	// Of a stream to another host only (copy.go).
+	recHello kind = 8  // who sends, and what
+	recBase  kind = 9  // a part of the base
+	recWhole kind = 10 // the base is complete; the payload says what it is
+	recAlive kind = 11 // nothing newer than the header's time is missing
+	recNames kind = 12 // the bookmarks
 )
 
 func (k kind) mark() bool { return k == recSync || k == recReady || k == recPoint || k == recLost }
@@ -88,14 +95,16 @@ func (h *header) encode(b []byte) {
 
 var errTorn = errors.New("the log ends in the middle of a record")
 
-func (h *header) decode(b []byte) error {
+func (h *header) decode(b []byte) error { return h.decodeUpTo(b, recXML) }
+
+func (h *header) decodeUpTo(b []byte, last kind) error {
 	le := binary.LittleEndian
 	if len(b) < headerSize || le.Uint32(b) != recordMagic || le.Uint32(b[52:]) != checksum(b[:52]) {
 		return errTorn
 	}
 	*h = header{kind: kind(b[4]), disk: b[5], seq: le.Uint64(b[8:]), ts: int64(le.Uint64(b[16:])),
 		off: int64(le.Uint64(b[24:])), n: int64(le.Uint64(b[32:])), payload: le.Uint32(b[40:]), crc: le.Uint32(b[44:])}
-	if h.payload > maxPayload || h.off < 0 || h.n < 0 || h.off+h.n < h.off || h.kind < recData || h.kind > recXML ||
+	if h.payload > maxPayload || h.off < 0 || h.n < 0 || h.off+h.n < h.off || h.kind < recData || h.kind > last ||
 		h.kind == recData && h.n != int64(h.payload) {
 		return errTorn
 	}

@@ -5,7 +5,9 @@ import { t } from './i18n.svelte'
 import { list } from './reply'
 
 export type Mode = 'continuous' | 'interval'
-export interface Settings { mode: Mode; pool: string; keepHours: number; maxGiB: number; intervalMinutes: number; enabled: boolean }
+export interface Settings { mode: Mode; pool: string; keepHours: number; maxGiB: number; intervalMinutes: number; enabled: boolean; copyTo?: string; copyPool?: string }
+/** The copy on another member of the cluster. */
+export interface JournalCopy { state: 'waiting' | 'first' | 'live' | 'broken'; done: number; until?: string; error?: string }
 export interface Span { from: string; to: string; point?: boolean; open?: boolean }
 export interface Bookmark { id: string; name: string; at: string }
 export interface Activity { from: string; to: string; bytes: number }
@@ -20,11 +22,12 @@ export interface Journal extends Settings {
   copied: number
   sameStorage: boolean
   from?: string
+  copy?: JournalCopy
   undo?: { at: string; moment: string }
   timeline: Timeline
 }
 export interface JournalView { protected: boolean; journal?: Journal; why?: string; interval: boolean; running: boolean; diskBytes: number; pools: string[] }
-export interface ForeignJournal { uuid: string; name: string; host: string; pool: string }
+export interface ForeignJournal { uuid: string; name: string; host: string; pool: string; copy?: boolean; complete?: boolean; seen?: string }
 export interface Colo { version: string; migration: boolean; replication: boolean; proxy: boolean; complete: boolean }
 /** at is empty for the newest state. */
 export interface MachineRequest { at?: string; name: string; pool: string; keepIdentity: boolean; sourceOff: boolean; disconnected: boolean }
@@ -39,6 +42,9 @@ export const journals = {
   all: async () => list((await api.get<{ journals?: Journal[] | null }>('/api/v1/journals')).journals).map(clean),
   foreign: async () => list((await api.get<{ journals?: ForeignJournal[] | null }>('/api/v1/journals/foreign')).journals),
   colo: () => api.get<Colo>('/api/v1/journals/colo'),
+  /** Where a member of the cluster could keep a copy. */
+  poolsOf: async (host: string) => list((await api.get<{ pools?: string[] | null }>(`/api/v1/hosts/${enc(host)}/journals/pools`)).pools),
+  dropCopy: (pool: string, uuid: string) => api.delete(`/api/v1/journals/copies/${enc(uuid)}?pool=${enc(pool)}`),
   take: (pool: string, uuid: string) => api.post<Job>('/api/v1/journals/take', { pool, uuid }),
   async of(uuid: string): Promise<JournalView> {
     const v = await api.get<JournalView>(of(uuid))
@@ -130,4 +136,15 @@ export function stateText(j: Journal): string {
     case 'disabled': return t('Paused')
   }
 }
+/** How the copy on host does, in a line. */
+export function copyText(c: JournalCopy, host: string, now = Date.now()): string {
+  switch (c.state) {
+    case 'waiting': return t('{host} gets a copy when the first copy here is complete', { host })
+    case 'first': return t('First copy to {host}: {p} %', { host, p: Math.floor(c.done * 100) })
+    case 'live': return t('{host} has everything up to {n} s ago', { host, n: Math.max(0, Math.round((now - Date.parse(c.until ?? '')) / 1000) || 0) })
+    case 'broken': return t('The copy to {host} is interrupted and tried again: {error}', { host, error: c.error ?? '' })
+  }
+}
+/** The pool to suggest on the other host: not the one the system's images are in, if there is another. */
+export const copyPool = (pools: string[]) => pools.find((p) => p !== 'default') ?? pools[0] ?? ''
 export const tone = (s: State) => (s === 'live' || s === 'between' ? 'ok' : s === 'waiting' ? 'drop' : 'warn')

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { bars, defaults, momentFor, range, segments, type Span } from './journal'
+import { bars, copyPool, copyText, defaults, momentFor, range, segments, type Span } from './journal'
 
 vi.mock('./api', () => ({ api: {} }))
 
@@ -33,5 +33,16 @@ describe('going back in time', () => {
     const v = { protected: false, interval: true, running: true, diskBytes: 50 * 2 ** 30, pools: ['default', 'vault'] }
     expect(defaults(v)).toMatchObject({ pool: 'vault', maxGiB: 100, mode: 'continuous' })
     expect(defaults({ ...v, pools: [], diskBytes: 0 })).toMatchObject({ pool: '', maxGiB: 20 })
+  })
+})
+
+describe('a copy on another host', () => {
+  it('says how far it is', () => {
+    expect(copyText({ state: 'live', done: 1, until: at(0) }, 'kvm-2', T + 2400)).toContain('2 s')
+    expect(copyText({ state: 'live', done: 1 }, 'kvm-2', T)).toContain('0 s')
+    expect(copyText({ state: 'broken', done: 0, error: 'no route' }, 'kvm-2')).toContain('no route')
+  })
+  it('suggests a pool', () => {
+    expect([copyPool(['default', 'big']), copyPool(['default']), copyPool([])]).toEqual(['big', 'default', ''])
   })
 })

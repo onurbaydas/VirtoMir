@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/onurbaydas/virtomir/internal/cluster"
 	"github.com/onurbaydas/virtomir/internal/journal"
 	"github.com/onurbaydas/virtomir/internal/virt"
 )
@@ -30,7 +31,10 @@ func newJournalAPI(s *Server, dir string) (*journalAPI, error) {
 		return nil, nil
 	}
 	m, err := journal.OpenManager(filepath.Join(dir, "journals.json"), s.hostName, host, s.log)
-	m.Alert = s.alerts.Protection
+	m.Alert, m.CopyAlert = s.alerts.Protection, s.alerts.ProtectionCopy
+	if s.cluster != nil {
+		m.Members = journalMembers{s}
+	}
 	// Backups, snapshots and the like pause the recording.
 	if b, ok := s.backend.(interface {
 		OnHold(func(uuid string) (release func()))
@@ -51,7 +55,12 @@ func (a *journalAPI) routes(mux *routeMux) {
 	mux.HandleFunc("GET /api/v1/journals", a.listJournals)
 	mux.HandleFunc("GET /api/v1/journals/foreign", a.foreignJournals)
 	mux.HandleFunc("GET /api/v1/journals/colo", a.coloSupport)
+	mux.HandleFunc("GET /api/v1/journals/pools", a.journalPools)
 	mux.HandleFunc("POST /api/v1/journals/take", a.takeJournal)
+	mux.HandleFunc("DELETE /api/v1/journals/copies/{uuid}", a.deleteJournalCopy)
+	mux.HandleFunc("GET "+peerJournals+"{uuid}", a.peerJournalState)
+	mux.HandleFunc("POST "+peerJournals+"{uuid}", a.peerJournalTake)
+	mux.HandleFunc("DELETE "+peerJournals+"{uuid}", a.peerJournalDrop)
 	mux.HandleFunc("GET /api/v1/domains/{uuid}/journal", a.getJournal)
 	mux.HandleFunc("PUT /api/v1/domains/{uuid}/journal", a.putJournal)
 	mux.HandleFunc("DELETE /api/v1/domains/{uuid}/journal", a.deleteJournal)
@@ -164,6 +173,13 @@ func (a *journalAPI) putJournal(w http.ResponseWriter, r *http.Request) {
 	if !a.s.decode(w, r, &b) {
 		return
 	}
+	was, _ := a.m.Get(r.PathValue("uuid"))
+	if b.CopyTo != "" && (b.CopyTo != was.CopyTo || b.CopyPool != was.CopyPool) {
+		if err := a.checkCopy(r.Context(), r.PathValue("uuid"), b); err != nil {
+			a.fail(w, err)
+			return
+		}
+	}
 	info, err := a.m.Put(r.PathValue("uuid"), b)
 	if err != nil {
 		a.fail(w, err)
@@ -173,11 +189,21 @@ func (a *journalAPI) putJournal(w http.ResponseWriter, r *http.Request) {
 	a.s.writeJSON(w, http.StatusOK, info)
 }
 
-// deleteJournal: ?data=true deletes what was kept as well.
+// deleteJournal: ?data=true deletes what was kept as well, also on the host with the copy.
 func (a *journalAPI) deleteJournal(w http.ResponseWriter, r *http.Request) {
-	if err := a.m.Remove(r.PathValue("uuid"), r.URL.Query().Get("data") == "true"); err != nil {
+	uuid, data := r.PathValue("uuid"), r.URL.Query().Get("data") == "true"
+	was, _ := a.m.Get(uuid)
+	if err := a.m.Remove(uuid, data); err != nil {
 		a.fail(w, err)
 		return
+	}
+	if data && was.CopyTo != "" && a.m.Members != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		if err := a.m.Members.DropCopy(ctx, was.CopyTo, was.UUID, was.CopyPool); err != nil && !cluster.IsStatus(err, http.StatusNotFound) {
+			a.fail(w, &httpError{http.StatusBadGateway, "The journal is deleted here, but its copy on the other host is not: " + err.Error() + " Delete it there, under Backups."})
+			return
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -107,7 +107,9 @@ type meta struct {
 	Open      bool       `json:"open"`
 	Point     *time.Time `json:"point,omitempty"`
 	// RollTo > Horizon: the base is being moved there; it is done again after a crash.
-	RollTo      uint64       `json:"rollTo"`
+	RollTo uint64 `json:"rollTo"`
+	// Copy: another host writes this journal and sends its records (copy.go).
+	Copy        bool         `json:"copy,omitempty"`
 	Bookmarks   []Bookmark   `json:"bookmarks,omitempty"`
 	Definitions []definition `json:"definitions,omitempty"`
 }
@@ -145,6 +147,9 @@ const (
 	itBookmark
 	itSeal // nothing is added to the files written so far
 	itBarrier
+	itRecord // of another host's journal, as it is
+	itBase   // a part of its base
+	itWhole  // its base is complete
 )
 
 type item struct {
@@ -160,6 +165,9 @@ type item struct {
 	// answer goes to done; unlike an error of apply it does not stop the journal.
 	answer error
 	mark   *Bookmark
+	seq    uint64 // itBarrier: the last record that is in the files
+	head   header
+	from   horizon
 }
 
 func (i *item) size() int64 { return int64(len(i.data)) + 128 }
@@ -188,6 +196,11 @@ type Journal struct {
 	failed  chan struct{}
 	sent    uint64 // items queued so far
 	unsaved time.Time
+	// durable survives a power cut, and with it everything up to durableAt.
+	durable   uint64
+	durableAt time.Time
+	// until: what another host sent is whole up to here.
+	until time.Time
 
 	// The writer's own.
 	cur     *os.File
@@ -284,8 +297,19 @@ func (j *Journal) start() (_ *Journal, err error) {
 	if err := j.load(); err != nil {
 		return nil, err
 	}
+	// A crash of the daemon alone leaves records that are not on the disk yet.
+	if k := len(j.segs) - 1; k >= 0 {
+		if f, err := os.Open(j.segs[k].path); err == nil {
+			err = f.Sync()
+			_ = f.Close()
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	j.durable, j.durableAt, j.until = j.seq, time.Unix(0, j.ts).UTC(), time.Unix(0, j.ts).UTC()
 	// Nothing says how the last run ended: it did with its last record.
-	if j.rebuildSpans() {
+	if j.rebuildSpans() && !j.meta.Copy {
 		if err := j.append(header{kind: recLost, off: j.ts}, []byte("VirtoMir or its host stopped"), j.opt.now()); err != nil {
 			return nil, err
 		}
@@ -486,7 +510,14 @@ func (j *Journal) push(it *item, forced bool, stall time.Duration) error {
 }
 
 // flush waits until everything queued so far is in the files.
-func (j *Journal) flush() error { return j.ask(&item{kind: itBarrier}) }
+func (j *Journal) flush() error { _, err := j.flushed(); return err }
+
+// flushed answers the last record that is in the files now.
+func (j *Journal) flushed() (uint64, error) {
+	it := &item{kind: itBarrier}
+	err := j.ask(it)
+	return it.seq, err
+}
 
 func (j *Journal) ask(it *item) error {
 	it.done = make(chan error, 1)
@@ -558,6 +589,7 @@ func (j *Journal) write() {
 				return
 			}
 			if it.done != nil {
+				it.seq = j.seq
 				it.done <- it.answer
 			}
 			batch[i] = nil
@@ -623,7 +655,7 @@ func (j *Journal) apply(it *item) error {
 		j.meta.Bookmarks = append(j.meta.Bookmarks, *it.mark)
 		return j.save()
 	}
-	return nil // a barrier
+	return j.applyCopied(it)
 }
 
 func (j *Journal) getPhase() phase {
@@ -816,6 +848,11 @@ func (j *Journal) append(h header, payload []byte, at time.Time) error {
 	}
 	h.seq, h.ts = j.seq+1, max(j.ts+1, at.UnixNano())
 	h.payload, h.crc = uint32(len(payload)), checksum(payload)
+	return j.put(h, payload)
+}
+
+// put writes a record that has its number.
+func (j *Journal) put(h header, payload []byte) error {
 	raw := make([]byte, headerSize)
 	h.encode(raw)
 	if _, err := j.w.Write(raw); err != nil {
@@ -909,7 +946,7 @@ func (j *Journal) tick() {
 		case <-t.C:
 		}
 		err := j.Sync()
-		if free, ok := freeBytes(j.dir); err == nil && ok && free < j.minFree() && j.getPhase() != idle {
+		if free, ok := freeBytes(j.dir); err == nil && ok && free < j.minFree() && (j.getPhase() != idle || j.meta.Copy) {
 			err = ErrNoSpace
 		}
 		if err == nil {
@@ -937,11 +974,11 @@ func (j *Journal) Sync() error {
 	}
 	sent, at := j.sent, j.opt.now()
 	j.mu.Unlock()
-	if err := j.flush(); err != nil {
+	seq, err := j.flushed()
+	if err != nil {
 		return err
 	}
 	j.curMu.RLock()
-	var err error
 	if j.cur != nil {
 		err = j.cur.Sync()
 	}
@@ -950,6 +987,7 @@ func (j *Journal) Sync() error {
 		return err
 	}
 	j.mu.Lock()
+	j.durable, j.durableAt = max(j.durable, seq), at
 	if j.unsaved = at; j.sent <= sent+1 { // the barrier of this flush counts too
 		j.unsaved = time.Time{}
 	}
@@ -1116,6 +1154,9 @@ func (j *Journal) At(t time.Time) (Moment, error) {
 		case !s.Open && !t.Before(s.To):
 			return Moment{s.toSeq, s.To}, nil
 		default:
+			if j.meta.Copy && t.After(j.until) {
+				t = j.until
+			}
 			seq, err := j.seqAt(t.UnixNano())
 			if err != nil {
 				return Moment{}, err
@@ -1280,7 +1321,9 @@ func (j *Journal) Status() Status {
 		if s.Spans[i].Point {
 			s.Spans[i].Open = false
 		} else if s.Spans[i].Open {
-			s.Spans[i].To = now
+			if s.Spans[i].To = now; j.meta.Copy {
+				s.Spans[i].To = j.until
+			}
 		}
 	}
 	for _, seg := range j.segs {

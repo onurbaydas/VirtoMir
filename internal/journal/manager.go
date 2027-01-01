@@ -138,6 +138,9 @@ type Settings struct {
 	// IntervalMinutes between two states in interval mode.
 	IntervalMinutes int  `json:"intervalMinutes"`
 	Enabled         bool `json:"enabled"`
+	// CopyTo is the cluster member that keeps a second copy, in its pool CopyPool. Empty: none.
+	CopyTo   string `json:"copyTo,omitempty"`
+	CopyPool string `json:"copyPool,omitempty"`
 }
 
 // Undo is the way back from going back in place.
@@ -166,6 +169,10 @@ type protection struct {
 	retry  time.Time
 	copied float64
 	same   bool // journal and disks share one storage
+
+	copy     CopyInfo // on another host (copy.go)
+	stopCopy context.CancelFunc
+	copyDone chan struct{}
 }
 
 // generation is a journal; a machine gets a new one when its disks change.
@@ -196,8 +203,12 @@ type Manager struct {
 	log  *slog.Logger
 	// Alert hears of a protection that fails, and with nil that it works (again).
 	Alert func(uuid, name string, err error)
+	// CopyAlert is the same for a copy on another host.
+	CopyAlert func(uuid, name string, err error)
 	// Options every journal starts from.
 	Options Options
+	// Members are the other hosts of the cluster; nil: there are none.
+	Members Members
 
 	tickEvery, beatEvery, backoff time.Duration
 
@@ -206,6 +217,7 @@ type Manager struct {
 	ctx context.Context
 	srv *Server
 	wg  sync.WaitGroup
+	in  map[string]*incoming // copies other hosts keep here, by machine
 }
 
 // OpenManager reads the protections from path. Run starts them.
@@ -274,6 +286,7 @@ func (m *Manager) Run(ctx context.Context) error {
 			m.openAll(p)
 		}
 		m.startLocked(p)
+		m.startCopy(p)
 	}
 	m.mu.Unlock()
 	t := time.NewTicker(m.beatEvery)
@@ -286,6 +299,7 @@ func (m *Manager) Run(ctx context.Context) error {
 		}
 	}
 	m.wg.Wait()
+	m.releaseAll()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, p := range m.ps {

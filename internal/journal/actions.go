@@ -29,9 +29,11 @@ type Info struct {
 	// SameStorage: the journal is on the storage of the disks and is lost with it.
 	SameStorage bool `json:"sameStorage"`
 	// From: taken over from that host.
-	From     string `json:"from,omitempty"`
-	Undo     *Undo  `json:"undo,omitempty"`
-	Timeline Status `json:"timeline"`
+	From string `json:"from,omitempty"`
+	// Copy is how the copy on another host does.
+	Copy     *CopyInfo `json:"copy,omitempty"`
+	Undo     *Undo     `json:"undo,omitempty"`
+	Timeline Status    `json:"timeline"`
 }
 
 func (m *Manager) get(uuid string) (*protection, error) {
@@ -45,6 +47,10 @@ func (m *Manager) get(uuid string) (*protection, error) {
 func (m *Manager) info(p *protection) Info {
 	i := Info{UUID: p.UUID, Name: p.Name, Settings: p.Settings, State: p.state, Error: p.err, Retry: p.retry, Copied: p.copied, SameStorage: p.same, From: p.From, Undo: p.Undo,
 		Timeline: Status{Disks: []Disk{}, Spans: []Span{}, Bookmarks: []Bookmark{}, Activity: []Activity{}, Phase: "idle"}}
+	if p.CopyTo != "" {
+		c := p.copy
+		i.Copy = &c
+	}
 	for _, g := range p.gens {
 		s := g.j.Status()
 		t := &i.Timeline
@@ -88,6 +94,8 @@ func (s Settings) check() error {
 		return invalidf("The journal's size limit is between 1 GiB and 64 TiB.")
 	case s.Mode == Interval && (s.IntervalMinutes < 1 || s.IntervalMinutes > 24*60):
 		return invalidf("The interval is between 1 minute and 1 day.")
+	case s.CopyTo != "" && s.CopyPool == "":
+		return invalidf("Pick the pool on the other host that keeps the copy.")
 	}
 	return nil
 }
@@ -99,6 +107,9 @@ var uuidRE = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 // Put protects a machine, or changes how.
 func (m *Manager) Put(uuid string, s Settings) (Info, error) {
 	uuid = strings.ToLower(uuid)
+	if s.CopyTo == "" {
+		s.CopyPool = ""
+	}
 	if err := s.check(); err != nil {
 		return Info{}, err
 	}
@@ -151,6 +162,7 @@ func (m *Manager) Put(uuid string, s Settings) (Info, error) {
 	if p.Mode != s.Mode {
 		p.Checkpoint = ""
 	}
+	moved := p.CopyTo != s.CopyTo || p.CopyPool != s.CopyPool
 	p.Settings = s
 	if m.ps[uuid] == nil {
 		m.ps[uuid] = p
@@ -168,6 +180,9 @@ func (m *Manager) Put(uuid string, s Settings) (Info, error) {
 	m.beatOne(p)
 	p.err = ""
 	m.startLocked(p)
+	if moved || p.stopCopy == nil {
+		m.startCopy(p)
+	}
 	return m.info(p), nil
 }
 
@@ -181,6 +196,7 @@ func (m *Manager) Remove(uuid string, data bool) error {
 		return err
 	}
 	m.stop(p)
+	m.endCopy(p)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, g := range p.gens {
@@ -189,6 +205,7 @@ func (m *Manager) Remove(uuid string, data bool) error {
 		g.j.mu.Unlock()
 		if busy {
 			m.startLocked(p)
+			m.startCopy(p)
 			return refusedf("A machine is being made from this journal. Try again when that has finished.")
 		}
 	}
@@ -412,6 +429,10 @@ func (m *Manager) beat() {
 	}
 }
 
+func (m *Manager) owner(p *protection) owner {
+	return owner{ID: m.id, Host: m.self, UUID: p.UUID, Name: p.Name, Beat: time.Now().UnixNano(), Settings: p.Settings}
+}
+
 // beatOne shows that this host still has the journal, or learns that it has not. Under mu.
 func (m *Manager) beatOne(p *protection) bool {
 	o, err := readOwner(p.Dir)
@@ -423,12 +444,15 @@ func (m *Manager) beatOne(p *protection) bool {
 			if p.cancel != nil {
 				p.cancel()
 			}
+			if p.stopCopy != nil {
+				p.stopCopy()
+			}
 			_ = m.save()
 			m.log.Error("journal taken over by another host", "machine", p.Name, "host", o.Host)
 		}
 		return false
 	}
-	b, _ := json.Marshal(owner{ID: m.id, Host: m.self, UUID: p.UUID, Name: p.Name, Beat: time.Now().UnixNano(), Settings: p.Settings})
+	b, _ := json.Marshal(m.owner(p))
 	if err := atomicfile.Write(filepath.Join(p.Dir, "owner.json"), b, 0o600); err != nil {
 		m.log.Debug("journal owner not written", "machine", p.Name, "err", err)
 	}
@@ -441,6 +465,12 @@ type Foreign struct {
 	Name string `json:"name"`
 	Host string `json:"host"`
 	Pool string `json:"pool"`
+	// Copy: that host sends it here; otherwise both hosts see the storage.
+	Copy bool `json:"copy,omitempty"`
+	// Complete: a copy that machines can be made from.
+	Complete bool `json:"complete,omitempty"`
+	// Seen is when that host last wrote it, by this host's clock for a copy.
+	Seen time.Time `json:"seen,omitzero"`
 }
 
 // Foreign lists the journals of other hosts.
@@ -457,7 +487,12 @@ func (m *Manager) Foreign() ([]Foreign, error) {
 				continue
 			}
 			if o, err := readOwner(filepath.Join(root, folder, e.Name())); err == nil && o.ID != m.id && o.UUID == e.Name() {
-				out = append(out, Foreign{o.UUID, o.Name, o.Host, pool})
+				x := Foreign{UUID: o.UUID, Name: o.Name, Host: o.Host, Pool: pool, Seen: time.Unix(0, o.Beat).UTC()}
+				for _, d := range copiesIn(filepath.Join(root, folder, e.Name())) {
+					y, err := readMeta(d)
+					x.Copy, x.Complete = true, x.Complete || err == nil && y.BaseReady
+				}
+				out = append(out, x)
 			}
 		}
 	}
@@ -502,8 +537,11 @@ func (m *Manager) TakeOver(ctx context.Context, pool, uuid string) error {
 	if now.Beat != was.Beat {
 		return refusedf("%s still writes this journal. Shut that host down first, or protect the machine from there.", now.Host)
 	}
+	if c := copiesIn(dir); len(c) > 0 && !slices.ContainsFunc(c, func(d string) bool { x, err := readMeta(d); return err == nil && x.BaseReady }) {
+		return refusedf("The first copy from %s was never finished, so there is nothing to make a machine of.", was.Host)
+	}
 	p := &protection{UUID: uuid, Name: was.Name, Settings: was.Settings, Dir: dir, From: was.Host, state: StateDisabled}
-	p.Enabled, p.Pool = false, pool
+	p.Enabled, p.Pool, p.CopyTo, p.CopyPool = false, pool, "", ""
 	if p.check() != nil {
 		p.Settings = Settings{Mode: Continuous, Pool: pool, KeepHours: 24, MaxGiB: 50}
 	}
@@ -513,7 +551,15 @@ func (m *Manager) TakeOver(ctx context.Context, pool, uuid string) error {
 	if err := atomicfile.Write(filepath.Join(dir, "owner.json"), b, 0o600); err != nil {
 		return err
 	}
-	m.ps[uuid] = p
+	m.ps[uuid] = p // from here on a copy's sender is refused
+	m.mu.Unlock()
+	m.release(uuid)
+	err = own(dir)
+	m.mu.Lock()
+	if err != nil {
+		delete(m.ps, uuid)
+		return err
+	}
 	m.openAll(p)
 	for _, g := range p.gens { // what the other host may still have on its way ends up behind the seal
 		if err := g.j.ask(&item{kind: itSeal}); err != nil {

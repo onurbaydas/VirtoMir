@@ -1,5 +1,6 @@
 <script lang="ts">
   // Journals of machines whose host failed, seen on shared storage. Shows nothing without any.
+  import { ago } from '../format'
   import { t } from '../i18n.svelte'
   import { track } from '../jobs'
   import { journals, type ForeignJournal, type Journal } from '../journal'
@@ -31,8 +32,9 @@
     <p class="muted">{t('If such a host has failed, its machines can be made again here, as they were at its last moment or earlier. Be sure that the host is off.')}</p>
     {#each foreign as f (f.pool + f.uuid)}
       <div class="row">
-        <strong>{f.name}</strong><span class="muted">{t('on {host}, journal in {pool}', { host: f.host, pool: f.pool })}</span>
-        <ConfirmButton label={t('Take over')} confirm={t('{host} is off', { host: f.host })} disabled={!session.can('admin')} title={session.why('admin')} failure={t('Could not take it over')} run={() => take(f)} />
+        <strong>{f.name}</strong><span class="muted">{f.copy ? t('from {host}, copy in {pool}', { host: f.host, pool: f.pool }) : t('on {host}, journal in {pool}', { host: f.host, pool: f.pool })}{#if f.seen}{' '}· {t('last seen {when}', { when: ago(Date.parse(f.seen)) })}{/if}</span>
+        <ConfirmButton label={t('Take over')} confirm={t('{host} is off', { host: f.host })} disabled={!session.can('admin') || (f.copy && !f.complete)} title={f.copy && !f.complete ? t('The first copy is not complete.') : session.why('admin')} failure={t('Could not take it over')} run={() => take(f)} />
+        {#if f.copy}<ConfirmButton label={t('Delete the copy')} confirm={t('Delete every kept moment')} disabled={!session.can('admin')} title={session.why('admin')} failure={t('Could not delete the copy')} run={() => journals.dropCopy(f.pool, f.uuid).then(load)} />{/if}
       </div>
     {/each}
     {#each taken as j (j.uuid)}

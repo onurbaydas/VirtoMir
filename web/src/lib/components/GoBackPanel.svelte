@@ -2,10 +2,11 @@
   // "Go back in time" on the machine page: a slider over every moment its journal has.
   import History from '@lucide/svelte/icons/history'
   import X from '@lucide/svelte/icons/x'
+  import { cluster } from '../cluster.svelte'
   import { formatBytes } from '../format'
   import { t } from '../i18n.svelte'
   import { track } from '../jobs'
-  import { bars, exact, journals, momentFor, range, segments, stateText, tone, type Colo, type JournalView } from '../journal'
+  import { bars, copyText, exact, journals, momentFor, range, segments, stateText, tone, type Colo, type JournalView } from '../journal'
   import { errorText } from '../reply'
   import { session } from '../session.svelte'
   import { toasts } from '../toast.svelte'
@@ -45,6 +46,7 @@
 
   const admin = $derived(session.can('admin'))
   const j = $derived(view?.journal)
+  const copyHost = $derived(cluster.members.find((m) => m.id === j?.copyTo)?.name ?? t('the other host'))
   const spans = $derived(j?.timeline.spans ?? [])
   const r = $derived(range(spans, now))
   const moment = $derived(r ? momentFor(spans, chosen ?? r.to, now) : null)
@@ -112,7 +114,8 @@
     </div>
   {:else}
     {#if j.error}<div class="ui-error-box">{j.error}{#if j.state === 'waiting'} {t('The machine runs on without protection; VirtoMir tries again by itself.')}{/if}</div>{/if}
-    {#if j.sameStorage}<p class="note">{t('The journal is on the same storage as the disks: it helps against mistakes, not against a failed disk.')}</p>{/if}
+    {#if j.copy}{#if j.copy.state === 'broken'}<div class="ui-error-box">{copyText(j.copy, copyHost, now)}</div>{:else}<p class="muted">{copyText(j.copy, copyHost, now)}</p>{/if}{/if}
+    {#if j.sameStorage && !j.copyTo}<p class="note">{t('The journal is on the same storage as the disks: it helps against mistakes, not against a failed disk.')}</p>{/if}
 
     {#if r && moment !== null}
       <div class="line">

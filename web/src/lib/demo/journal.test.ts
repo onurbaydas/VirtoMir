@@ -6,7 +6,7 @@ const db = w.machines.find((m) => m.name === 'db-01')!.uuid
 const ci = w.machines.find((m) => m.name === 'ci-runner-03')!.uuid
 const added: string[] = []
 const call = (method: string, path: string, body?: unknown) => {
-  const r = journalDemo(method, path.split('/'), new URLSearchParams(), body,
+  const r = journalDemo('h1', method, path.split('/'), new URLSearchParams(), body,
     (kind, title, _ms, done) => ({ id: 'j', kind, title, state: 'running', started: '', result: done?.() || undefined }),
     (m) => (added.push(m.name), 'new'))
   return r && { status: r.status, json: r.body ? JSON.parse(r.body) : undefined }

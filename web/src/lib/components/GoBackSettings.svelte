@@ -1,7 +1,9 @@
 <script lang="ts">
   // What a machine's journal keeps, and where.
+  import { untrack } from 'svelte'
+  import { cluster } from '../cluster.svelte'
   import { t } from '../i18n.svelte'
-  import { defaults, journals, type JournalView, type Settings } from '../journal'
+  import { copyPool, defaults, journals, type JournalView, type Settings } from '../journal'
   import { errorText } from '../reply'
   import Dialog from './Dialog.svelte'
 
@@ -9,17 +11,36 @@
 
   function start(): Settings {
     const j = view.journal
-    return j ? { mode: j.mode, pool: j.pool, keepHours: j.keepHours, maxGiB: j.maxGiB, intervalMinutes: j.intervalMinutes, enabled: j.enabled } : defaults(view)
+    return j ? { mode: j.mode, pool: j.pool, keepHours: j.keepHours, maxGiB: j.maxGiB, intervalMinutes: j.intervalMinutes, enabled: j.enabled, copyTo: j.copyTo ?? '', copyPool: j.copyPool ?? '' } : defaults(view)
   }
   let s = $state(start())
   let busy = $state(false)
   let error = $state('')
+  const others = $derived(cluster.members.filter((m) => m.id !== cluster.current?.id))
+  let there = $state<string[] | null>(null)
+  let thereError = $state('')
+  const offered = $derived(there ?? (s.copyPool ? [s.copyPool] : []))
+  $effect(() => {
+    const host = s.copyTo
+    there = null
+    thereError = ''
+    if (!host) return
+    journals.poolsOf(host).then(
+      (p) => {
+        if (s.copyTo !== host) return
+        there = p
+        untrack(() => { if (!p.includes(s.copyPool ?? '')) s.copyPool = copyPool(p) })
+      },
+      (e) => { if (s.copyTo === host) thereError = errorText(e) },
+    )
+  })
   const between = (v: number, a: number, b: number) => Number.isInteger(v) && v >= a && v <= b
   const missing = $derived(
     !s.pool ? t('A started directory or NFS pool is needed for the journal.')
       : !between(s.keepHours, 1, 720) ? t('Keep between 1 and 720 hours.')
         : !between(s.maxGiB, 1, 65536) ? t('The size limit is between 1 and 65536 GiB.')
-          : s.mode === 'interval' && !between(s.intervalMinutes, 1, 1440) ? t('The interval is between 1 and 1440 minutes.') : '',
+          : s.mode === 'interval' && !between(s.intervalMinutes, 1, 1440) ? t('The interval is between 1 and 1440 minutes.')
+            : s.copyTo && !s.copyPool ? (there || thereError ? t('The other host has no started directory or NFS pool.') : t('Asking the other host for its pools…')) : '',
   )
   async function save() {
     busy = true
@@ -54,6 +75,16 @@
       <label class="ui-field"><span class="label">{t('At most, in GiB')}</span><input class="ui-input" type="number" min="1" max="65536" bind:value={s.maxGiB} /></label>
     </div>
     <p class="hint">{t('A full copy of the disks is kept besides. When the limit is reached, the oldest moments go first.')}</p>
+    {#if others.length || s.copyTo}
+      <div class="two">
+        <label class="ui-field"><span class="label">{t('Second copy on')}</span>
+          <select class="ui-input" bind:value={s.copyTo}><option value="">{t('No other host')}</option>{#each others as m (m.id)}<option value={m.id}>{m.name}</option>{/each}</select></label>
+        {#if s.copyTo}<label class="ui-field"><span class="label">{t('In its pool')}</span>
+          <select class="ui-input" bind:value={s.copyPool} disabled={!there?.length}>{#each offered as p (p)}<option>{p}</option>{/each}</select></label>{/if}
+      </div>
+      <p class="hint">{t('The other host gets everything the journal has, about a second later. When this host fails, the machine can be made there. It needs as much room as the journal here.')}{#if view.journal?.copyTo && view.journal.copyTo !== s.copyTo}{' '}{t('What the other host has so far stays there until you delete it under its Backups.')}{/if}</p>
+      {#if thereError}<div class="ui-error-box">{thereError}</div>{/if}
+    {/if}
     {#if view.protected}<label class="ui-switch"><input type="checkbox" bind:checked={s.enabled} /> {t('Keep recording')}</label>{/if}
     {#if error}<div class="ui-error-box">{error}</div>{/if}
   </div>

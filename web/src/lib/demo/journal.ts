@@ -14,9 +14,12 @@ const first = w.machines.find((m) => m.name === 'db-01')
 if (first)
   kept.set(first.uuid, {
     uuid: first.uuid, name: first.name, since: t0 - 23 * H, mode: 'continuous', pool: 'nas-nfs', keepHours: 24, maxGiB: 200, intervalMinutes: 5, enabled: true,
+    copyTo: w.HOSTS.find((h) => h.id !== first.host)?.id, copyPool: 'default',
     bookmarks: [{ id: 'b1', name: 'Before the schema change', at: iso(t0 - 5.2 * H) }],
   })
 let seq = 1
+
+const folders = () => w.pools.filter((p) => p.type === 'dir' || p.type === 'netfs').map((p) => p.name)
 
 function show(k: Kept): Journal {
   const now = Date.now()
@@ -33,16 +36,20 @@ function show(k: Kept): Journal {
   }))
   const { since: _, ...rest } = k
   return {
-    ...rest, state: !k.enabled ? 'disabled' : !on ? 'off' : k.mode === 'interval' ? 'between' : 'live', copied: 1, sameStorage: k.pool === 'default',
+    ...rest, state: !k.enabled ? 'disabled' : !on ? 'off' : k.mode === 'interval' ? 'between' : 'live', copied: 1, copy: k.copyTo ? { state: now - k.since < 5000 ? 'first' : 'live', done: Math.min(1, (now - k.since) / 5000), until: iso(now - 1500) } : undefined, sameStorage: k.pool === 'default',
     timeline: { disks: [{ target: 'vda', size: 120 * 2 ** 30 }], spans, bookmarks: k.bookmarks.filter((b) => Date.parse(b.at) >= from), activity, logBytes: activity.reduce((s, a) => s + a.bytes, 0), baseBytes: 41 * 2 ** 30, lagMs: on && k.mode === 'continuous' ? 380 : 0 },
   }
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function journalDemo(method: string, parts: string[], q: URLSearchParams, body: any, job: (kind: string, title: string, ms: number, done?: () => string | void) => Job, add: (m: { name: string; state: 'shutoff' }) => string) {
+export function journalDemo(host: string, method: string, parts: string[], q: URLSearchParams, body: any, job: (kind: string, title: string, ms: number, done?: () => string | void) => Job, add: (m: { name: string; state: 'shutoff' }) => string) {
   if (parts[0] === 'journals') {
     if (method === 'GET' && !parts[1]) return json({ journals: [...kept.values()].map(show) })
-    if (method === 'GET' && parts[1] === 'foreign') return json({ journals: [] })
+    if (method === 'GET' && parts[1] === 'foreign')
+      return json({ journals: [...kept.values()].filter((k) => k.copyTo === host).map((k) => ({ uuid: k.uuid, name: k.name, host: w.HOSTS.find((h) => h.id === w.byUUID(k.uuid)?.host)?.name ?? '', pool: k.copyPool, copy: true, complete: true, seen: iso(Date.now() - 1000) })) })
+    if (method === 'GET' && parts[1] === 'pools') return json({ pools: folders() })
+    if (method === 'DELETE' && parts[1] === 'copies') return sorry('The other host still writes this copy. Switch it off there first.')
+    if (method === 'POST' && parts[1] === 'take') return sorry('The other host still writes this journal. Taking it over needs a host that has really failed, which the demo does not have.', 422)
     if (method === 'GET' && parts[1] === 'colo') return json({ version: '10.2.2', migration: true, replication: true, proxy: false, complete: false })
     return sorry('Not available in the demo: this needs a real host.', 422)
   }
@@ -53,7 +60,7 @@ export function journalDemo(method: string, parts: string[], q: URLSearchParams,
   const [, , , what, id] = parts
   if (!what) {
     if (method === 'GET')
-      return json({ protected: !!k, journal: k && show(k), why: m.container ? 'Containers have no disk to record.' : undefined, interval: true, running: m.state === 'running', diskBytes: 41 * 2 ** 30, pools: w.pools.filter((p) => p.type === 'dir' || p.type === 'netfs').map((p) => p.name) })
+      return json({ protected: !!k, journal: k && show(k), why: m.container ? 'Containers have no disk to record.' : undefined, interval: true, running: m.state === 'running', diskBytes: 41 * 2 ** 30, pools: folders() })
     if (method === 'PUT') {
       if (k && body.pool !== k.pool) return sorry(`The journal is in pool ${k.pool}. To move it, stop protecting the machine and delete the journal, then start again in the other pool.`)
       const next: Kept = { ...(k ?? { uuid: m.uuid, name: m.name, since: Date.now(), bookmarks: [] }), ...(body as Settings) }

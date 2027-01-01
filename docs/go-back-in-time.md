@@ -1,7 +1,7 @@
 # Going back in time
 
-*Experimental: tried with a real QEMU and made-up machines, not yet with libvirt under load, on NFS or through a
-real power cut.*
+*Experimental: tried with real machines under libvirt, also with the copy on another host after both hosts'
+services were killed; not yet under heavy load, on NFS or through a real power cut.*
 
 VirtoMir can keep what a machine writes to its disks and give you the disks as they were at a moment you choose.
 Find it on the machine's **Backups** tab under **Go back in time**. It does not replace backups: the journal
@@ -41,7 +41,16 @@ copy and stores only the differences. Nothing can be chosen between the break an
 
 ## When a host fails
 
-With the journal on an NFS pool that other hosts also have, its machines can be made again elsewhere:
+Its machines can be made again elsewhere if another host has the journal. There are two ways to that:
+
+- **A second copy on another member of the cluster.** Choose the host and its pool in the settings. It gets the
+  full copy of the disks once and then every record, about a second after this host has it on its disk. The panel
+  shows how far the copy is. Nothing waits for it: if the line is slow or down, recording here goes on, the copy
+  continues where it was, and an alert comes when it stays behind. Only if it was away for longer than the journal
+  reaches back are the disks sent again. The copy takes as much room there as the journal does here.
+- **An NFS pool** that both hosts have. Nothing is sent, but the journal is lost with that storage.
+
+Then:
 
 1. Make sure the failed host is off. VirtoMir cannot switch it off for you here.
 2. Open **Backups** on another host. Machines recorded by other hosts are listed there; choose **Take over**.

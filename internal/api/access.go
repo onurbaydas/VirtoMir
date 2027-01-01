@@ -429,7 +429,7 @@ func peerProtocol(p string) bool {
 // chatter is member-to-member traffic every few seconds (HA heartbeats and definitions):
 // not a change anybody made, so it stays out of the activity log.
 func chatter(path string) bool {
-	return modelsPath(path) || path == "/api/v1/cluster/peer/ha/heartbeat" || path == "/api/v1/cluster/peer/ha/replicas" ||
+	return modelsPath(path) || strings.HasPrefix(path, peerJournals) || path == "/api/v1/cluster/peer/ha/heartbeat" || path == "/api/v1/cluster/peer/ha/replicas" ||
 		// Thousands of pieces of one restore; its start and end are recorded.
 		strings.HasPrefix(path, "/api/v1/restore-sessions/") && (strings.HasSuffix(path, "/data") || strings.HasSuffix(path, "/zero"))
 }

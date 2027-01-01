@@ -71,7 +71,7 @@ var Kinds = []Kind{
 		when("DELETE /domains/{uuid}", func(q url.Values, _ []byte) bool { return q.Get("storage") == "remove" }))},
 	{ID: "backup", Title: "Delete backups and snapshots", Hint: "And changing or removing the schedules and the place that keep them", rules: append(on(
 		"DELETE /backups", "DELETE /domains/{uuid}/snapshots/{name}", "DELETE /hypervisors/{hv}/machines/{id}/snapshots/{name}",
-		"DELETE /schedules/{id}", "DELETE /standby/plans/{uuid}", "PUT /backups/settings", "PUT /offsite", "DELETE /storage/zfs/replications/{id}"),
+		"DELETE /schedules/{id}", "DELETE /standby/plans/{uuid}", "PUT /backups/settings", "PUT /offsite", "DELETE /storage/zfs/replications/{id}", "DELETE /journals/copies/{uuid}"),
 		when("DELETE /domains/{uuid}/journal", func(q url.Values, _ []byte) bool { return q.Get("data") == "true" }),
 		when("PUT /schedules", reads(func(v struct {
 			ID string `json:"id"`
