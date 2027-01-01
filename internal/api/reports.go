@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -45,7 +46,8 @@ func (s *Server) localFacts(ctx context.Context) (reports.HostFacts, error) {
 	if err != nil {
 		return reports.HostFacts{}, err
 	}
-	f := reports.HostFacts{Name: s.hostName, CPUs: h.CPUs, MemoryKiB: h.MemoryKiB,
+	f := reports.HostFacts{Name: s.hostName, CPUs: h.CPUs, MemoryKiB: h.MemoryKiB, CPUModel: h.CPUModel,
+		Software: strings.TrimSpace(h.Hypervisor + " " + h.HypervisorVersion + ", libvirt " + h.LibvirtVersion),
 		Machines: []reports.Machine{}, Pools: []reports.Pool{}, Backups: []reports.Backup{}, Schedules: []reports.BackupSchedule{}}
 	if f.Name == "" {
 		f.Name = h.Hostname
@@ -56,10 +58,15 @@ func (s *Server) localFacts(ctx context.Context) (reports.HostFacts, error) {
 	}
 	for _, d := range doms {
 		m := reports.Machine{UUID: d.UUID, Name: d.Name, State: string(d.State), Owner: d.Owner, VCPUs: d.VCPUs,
-			MemoryMiB: d.MaxMemoryKiB >> 10, Autostart: d.Autostart, Template: d.Template}
+			MemoryMiB: d.MaxMemoryKiB >> 10, Autostart: d.Autostart, Template: d.Template, Project: d.Project}
 		if det, err := s.backend.DomainDetail(d.UUID); err == nil {
+			m.Description = cmp.Or(det.Description, det.Title)
 			for _, dev := range det.Devices {
+				if dev.Kind == "interface" {
+					m.Cards = append(m.Cards, reports.Card{MAC: dev.MAC, Network: networkOf(dev), Addresses: dev.Addresses})
+				}
 				if dev.Kind == "disk" {
+					m.Drives = append(m.Drives, reports.Drive{Target: dev.Target, Source: propOf(dev, "Source"), Bytes: dev.CapacityBytes})
 					m.Disks++
 					m.DiskBytes += dev.CapacityBytes
 				}
@@ -72,6 +79,15 @@ func (s *Server) localFacts(ctx context.Context) (reports.HostFacts, error) {
 		for _, p := range pools {
 			f.Pools = append(f.Pools, reports.Pool{Name: p.Name, Type: p.Type, Path: p.Path, Active: p.Active,
 				CapacityBytes: p.CapacityBytes, AllocationBytes: p.AllocationBytes, AvailableBytes: p.AvailableBytes})
+		}
+	}
+	if nets, err := s.backend.ListNetworks(); err == nil {
+		for _, n := range nets {
+			x := reports.Network{Name: n.Name, Mode: n.Mode, Bridge: n.Bridge, Subnet: strings.TrimSpace(n.Subnet + " " + n.Subnet6), Active: n.Active}
+			if n.DHCPStart != "" {
+				x.DHCP = n.DHCPStart + " – " + n.DHCPEnd
+			}
+			f.Networks = append(f.Networks, x)
 		}
 	}
 	if s.schedules != nil {
@@ -108,6 +124,28 @@ func (s *Server) localFacts(ctx context.Context) (reports.HostFacts, error) {
 		f.Compliance = &comp
 	}
 	return f, nil
+}
+
+func propOf(d virt.Device, label string) string {
+	for _, p := range d.Props {
+		if p.Label == label {
+			return p.Value
+		}
+	}
+	return ""
+}
+
+// networkOf is the bare name of an adapter's network: the machine page shows it in words.
+func networkOf(d virt.Device) string {
+	for _, p := range d.Props {
+		if p.Label == "Connected to" {
+			if p.Tech == "source@network" {
+				return strings.TrimPrefix(p.Value, "Virtual network ")
+			}
+			return p.Value
+		}
+	}
+	return ""
 }
 
 // clusterFacts asks every member (in parallel) and this host for their facts.
@@ -213,7 +251,7 @@ func (s *Server) downloadReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", map[reports.Format]string{
-		reports.HTML: "text/html; charset=utf-8", reports.CSV: "text/csv; charset=utf-8", reports.JSON: "application/json",
+		reports.HTML: "text/html; charset=utf-8", reports.CSV: "text/csv; charset=utf-8", reports.JSON: "application/json", reports.Markdown: "text/markdown; charset=utf-8",
 	}[m.Format])
 	// Reports are our own HTML, but keep them from running anything if a name slipped through.
 	w.Header().Set("Content-Security-Policy", reportPolicy)

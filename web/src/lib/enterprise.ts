@@ -205,8 +205,10 @@ export interface Insights {
   machines: (Recommendation & { name: string; state: string })[]
 }
 
-export type ReportKind = 'capacity' | 'inventory' | 'backup_sla' | 'compliance'
-export type ReportFormat = 'html' | 'csv' | 'json'
+export type ReportKind = 'capacity' | 'inventory' | 'backup_sla' | 'compliance' | 'documentation'
+export type ReportFormat = 'html' | 'csv' | 'json' | 'md'
+/** The documentation is no table, and the tables are no text. */
+export const reportFits = (kind: ReportKind, format: ReportFormat) => (kind === 'documentation' ? format !== 'csv' : format !== 'md')
 
 export interface ReportMeta {
   id: string

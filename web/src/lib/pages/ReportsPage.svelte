@@ -11,18 +11,20 @@
   import Trash from '@lucide/svelte/icons/trash'
   import Plus from '@lucide/svelte/icons/plus'
   import { errorText } from '../api'
-  import { ent, type ReportFormat, type ReportKind, type ReportMeta, type ReportSchedule } from '../enterprise'
+  import { ent, reportFits, type ReportFormat, type ReportKind, type ReportMeta, type ReportSchedule } from '../enterprise'
   import { formatBytes } from '../format'
   import { session } from '../session.svelte'
   import { toasts } from '../toast.svelte'
+  import BookOpen from '@lucide/svelte/icons/book-open'
   import ConfirmButton from '../components/ConfirmButton.svelte'
   import Dialog from '../components/Dialog.svelte'
 
   const KINDS: { kind: ReportKind; title: string; text: string; icon: typeof Server }[] = [
     { kind: 'capacity', title: t('Capacity'), text: t('CPUs, vCPUs and memory per host (allocated and on running machines), storage pools with used and free space.'), icon: Server },
     { kind: 'inventory', title: t('Machine inventory'), text: t('Every machine with its host, state, size, disks, addresses and owner.'), icon: ListChecks },
-    { kind: 'backup_sla', title: t('Backup compliance'), text: "Each machine's newest backup against its backup schedule: ok, late, overdue or never.", icon: ShieldCheck },
+    { kind: 'backup_sla', title: t('Backup compliance'), text: t("Each machine's newest backup against its backup schedule: ok, late, overdue or never."), icon: ShieldCheck },
     { kind: 'compliance', title: t('Security compliance'), text: t('CIS/STIG hardening score, failed checks and FIPS mode for every host.'), icon: ShieldCheck },
+    { kind: 'documentation', title: t('Documentation'), text: t('The whole installation for somebody who has never seen it: hosts, networks, storage and every machine, and what changed since the last one.'), icon: BookOpen },
   ]
 
   let list = $state<ReportMeta[]>([])
@@ -98,6 +100,7 @@
       <option value="html">{t('HTML (view, print to PDF)')}</option>
       <option value="csv">{t('CSV (spreadsheet)')}</option>
       <option value="json">{t('JSON (scripts)')}</option>
+      <option value="md">{t('Markdown (wiki, documentation only)')}</option>
     </select>
   </label>
 </header>
@@ -109,7 +112,7 @@
     <section class="ui-panel kind">
       <h2><k.icon size={18} /> {k.title}</h2>
       <p>{k.text}</p>
-      <button class="ui-btn primary" disabled={!admin || !!busy} title={session.why('admin')} onclick={() => generate(k.kind)}>
+      <button class="ui-btn primary" disabled={!admin || !!busy || !reportFits(k.kind, format)} title={reportFits(k.kind, format) ? session.why('admin') : t('This report cannot be made in this format.')} onclick={() => generate(k.kind)}>
         <FileBarChart size={14} /> {busy === k.kind ? 'Collecting from every host…' : t('Make report')}
       </button>
     </section>
@@ -178,7 +181,8 @@
         <label class="ui-field"><span class="label">{t('Report')}</span>
           <select class="ui-input" bind:value={editing.kind}>{#each KINDS as k (k.kind)}<option value={k.kind}>{k.title}</option>{/each}</select></label>
         <label class="ui-field"><span class="label">{t('Format')}</span>
-          <select class="ui-input" bind:value={editing.format}><option value="html">{t('HTML')}</option><option value="csv">{t('CSV')}</option><option value="json">{t('JSON')}</option></select></label>
+          <select class="ui-input" bind:value={editing.format}><option value="html">{t('HTML')}</option><option value="csv">{t('CSV')}</option><option value="json">{t('JSON')}</option><option value="md">Markdown</option></select>
+          {#if !reportFits(editing.kind, editing.format)}<small class="muted">{t('This report cannot be made in this format.')}</small>{/if}</label>
         <label class="ui-field"><span class="label">{t('Every')}</span>
           <select class="ui-input" bind:value={editing.every}><option value="daily">{t('day')}</option><option value="weekly">{t('Monday')}</option><option value="monthly">{t('1st of the month')}</option></select></label>
         <label class="ui-field"><span class="label">{t('At')}</span><input class="ui-input" type="time" bind:value={editing.at} /></label>

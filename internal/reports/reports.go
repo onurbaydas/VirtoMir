@@ -36,6 +36,8 @@ const (
 	BackupSLA  Kind = "backup_sla"
 	Showback   Kind = "showback"
 	Compliance Kind = "compliance"
+	// Documented describes the whole installation for somebody who has never seen it.
+	Documented Kind = "documentation"
 )
 
 type Format string
@@ -44,6 +46,8 @@ const (
 	HTML Format = "html"
 	CSV  Format = "csv"
 	JSON Format = "json"
+	// Markdown goes into a wiki or a repository; only the documentation has it.
+	Markdown Format = "md"
 )
 
 // Kinds and formats a request may name.
@@ -54,9 +58,21 @@ var (
 		BackupSLA:  "Backup compliance",
 		Showback:   "Project showback",
 		Compliance: "Security compliance",
+		Documented: "Documentation",
 	}
-	formats = map[Format]bool{HTML: true, CSV: true, JSON: true}
+	formats = map[Format]bool{HTML: true, CSV: true, JSON: true, Markdown: true}
 )
+
+// fits: a description is no table, and the tables are no text.
+func fits(k Kind, f Format) error {
+	switch {
+	case k == Documented && f == CSV:
+		return errors.New("the documentation is made as HTML, Markdown or JSON, not as CSV")
+	case k != Documented && f == Markdown:
+		return errors.New("only the documentation can be made as Markdown")
+	}
+	return nil
+}
 
 type HostCompliance = compliance.HostCompliance
 
@@ -98,10 +114,13 @@ func (sc Schedule) validate() error {
 		return errors.New("the schedule needs a name")
 	}
 	if _, ok := kindTitles[sc.Kind]; !ok {
-		return fmt.Errorf("unknown report %q (capacity, inventory, backup_sla, showback or compliance)", sc.Kind)
+		return fmt.Errorf("unknown report %q (capacity, inventory, backup_sla, showback, compliance or documentation)", sc.Kind)
 	}
 	if !formats[sc.Format] {
-		return fmt.Errorf("unknown format %q (html, csv or json)", sc.Format)
+		return fmt.Errorf("unknown format %q (html, csv, json or md)", sc.Format)
+	}
+	if err := fits(sc.Kind, sc.Format); err != nil {
+		return err
 	}
 	switch sc.Every {
 	case "daily", "weekly", "monthly":
@@ -141,6 +160,9 @@ type HostFacts struct {
 	Name       string           `json:"name"`
 	CPUs       int              `json:"cpus"`
 	MemoryKiB  uint64           `json:"memoryKiB"`
+	CPUModel   string           `json:"cpuModel,omitempty"`
+	Software   string           `json:"software,omitempty"` // hypervisor and libvirt with their versions
+	Networks   []Network        `json:"networks,omitempty"`
 	Machines   []Machine        `json:"machines"`
 	Pools      []Pool           `json:"pools"`
 	Backups    []Backup         `json:"backups"`
@@ -160,6 +182,11 @@ type Machine struct {
 	Addresses []string `json:"addresses,omitempty"`
 	Autostart bool     `json:"autostart"`
 	Template  bool     `json:"template"`
+	// For the documentation.
+	Description string  `json:"description,omitempty"`
+	Project     string  `json:"project,omitempty"`
+	Drives      []Drive `json:"drives,omitempty"`
+	Cards       []Card  `json:"cards,omitempty"`
 }
 
 type Pool struct {
@@ -310,13 +337,20 @@ func (s *Store) Generate(kind Kind, format Format, f Facts, by, scheduleID strin
 		return Meta{}, fmt.Errorf("unknown format %q", format)
 	}
 	kind, format = k, ft
+	if err := fits(kind, format); err != nil {
+		return Meta{}, err
+	}
 	now := s.now()
 	m := Meta{Kind: kind, Format: format, GeneratedAt: now.UTC(), By: by, ScheduleID: scheduleID,
 		ID: fmt.Sprintf("%s-%s-%s", strings.ReplaceAll(string(kind), "_", "-"), now.Format("20060102-150405"), randomHex(3))}
 	m.Title = fmt.Sprintf("%s — %s", kindTitles[kind], now.Format("2006-01-02 15:04"))
 	var body []byte
 	var err error
+	var old *documented
 	switch kind {
+	case Documented:
+		old = s.previous()
+		m.Summary, body, err = documentation(f, format, m.Title, now, old)
 	case Capacity:
 		m.Summary, body, err = capacity(f, format, m.Title)
 	case Inventory:
@@ -345,6 +379,11 @@ func (s *Store) Generate(kind Kind, format Format, f Facts, by, scheduleID strin
 	defer s.mu.Unlock()
 	if err := atomicfile.Write(s.file(m), body, 0o600); err != nil {
 		return Meta{}, err
+	}
+	if kind == Documented {
+		if err := s.remember(f, old, now); err != nil {
+			return Meta{}, err
+		}
 	}
 	s.meta = append([]Meta{m}, s.meta...)
 	return m, s.write("reports.json", s.meta)
@@ -810,6 +849,8 @@ func page(title, summary, body string) string {
   body { margin: 0; padding: 32px; font: 13px/1.5 "IBM Plex Sans", system-ui, sans-serif; background: #f7f5f0; color: #18191c; }
   .head { border-bottom: 3px solid #c25e0e; padding-bottom: 14px; margin-bottom: 22px; display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
   h1 { margin: 0 0 4px; font-size: 20px; text-transform: uppercase; letter-spacing: .02em; }
+  h2 { margin: 30px 0 8px; font-size: 16px; }
+  h4 { margin: 18px 0 6px; font-size: 13px; }
   h3 { margin: 24px 0 8px; font-size: 13px; text-transform: uppercase; }
   .summary { color: #4a4d54; }
   .tag { font: 11px ui-monospace, monospace; border: 1px solid #18191c; padding: 3px 8px; white-space: nowrap; }

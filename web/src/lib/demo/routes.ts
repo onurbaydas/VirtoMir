@@ -2399,7 +2399,9 @@ export function handle(method: string, url: URL, body: any): Reply {
         inventory: 'Machine inventory',
         backup_sla: 'Backup compliance',
         compliance: 'Security compliance',
+        documentation: 'Documentation',
       }
+      if (kind === 'documentation' ? body?.format === 'csv' : body?.format === 'md') return json({ error: 'this report cannot be made in this format' }, 422)
       const r = { id: `rep-${Date.now()}`, kind, title: TITLES[kind] ?? 'Report', format: body?.format ?? 'html', generatedAt: new Date().toISOString(), sizeBytes: 47100, summary: kind === 'compliance' ? '3 hosts · 75% average compliance score · 11 checks per host' : '3 hosts · 14 machines · N+1: yes', by: 'demo' }
       w.reports.unshift(r)
       return json(r)
