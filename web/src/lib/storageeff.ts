@@ -47,6 +47,8 @@ export interface NVMeNamespace {
   sizeBytes: number
   model: string
   serial: string
+  /** Something on this host is built on it or has it mounted. */
+  used?: boolean
 }
 
 export interface NVMeSubsystem {

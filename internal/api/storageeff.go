@@ -9,6 +9,7 @@ import (
 
 	"github.com/onurbaydas/virtomir/internal/ceph"
 	"github.com/onurbaydas/virtomir/internal/storageeff"
+	"github.com/onurbaydas/virtomir/internal/storconn"
 	"github.com/onurbaydas/virtomir/internal/virt"
 )
 
@@ -308,8 +309,12 @@ func (s *Server) discoverNVMe(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &body) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute) // may install nvme-cli first
 	defer cancel()
+	if err := storconn.Ensure(ctx, s.effRunner, "nvme"); err != nil {
+		s.writeError(w, err)
+		return
+	}
 	found, err := storageeff.Discover(ctx, s.effRunner, body.Portal, body.Port)
 	if err != nil {
 		s.writeError(w, err)

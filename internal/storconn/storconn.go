@@ -42,6 +42,7 @@ var tools = map[string][]tool{
 	KindNFS:     {{"showmount", "nfs-common", "nfs-utils"}, {"mount.nfs", "nfs-common", "nfs-utils"}},
 	KindSMB:     {{"smbclient", "smbclient", "samba-client"}, {"mount.cifs", "cifs-utils", "cifs-utils"}},
 	KindCephFS:  {{"mount.ceph", "ceph-common", "ceph-common"}},
+	"nvme":      {{"nvme", "nvme-cli", "nvme-cli"}},
 	"multipath": {{"multipath", "multipath-tools", "device-mapper-multipath"}},
 }
 

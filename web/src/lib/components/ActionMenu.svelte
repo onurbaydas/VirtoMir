@@ -37,8 +37,9 @@
     if (!open) {
       const r = button.getBoundingClientRect()
       up = window.innerHeight - r.bottom < 56 + items.length * 40
-      const right = `right: ${Math.max(8, window.innerWidth - r.right)}px;`
-      pos = up ? `${right} bottom: ${window.innerHeight - r.top + 6}px;` : `${right} top: ${r.bottom + 6}px;`
+      // Opens to the left of its button, or to the right where a phone has no room there.
+      const side = r.right < 268 ? `left: ${Math.max(8, Math.min(r.left, window.innerWidth - 268))}px;` : `right: ${Math.max(8, window.innerWidth - r.right)}px;`
+      pos = up ? `${side} bottom: ${window.innerHeight - r.top + 6}px;` : `${side} top: ${r.bottom + 6}px;`
     }
     open = !open
     armed = null

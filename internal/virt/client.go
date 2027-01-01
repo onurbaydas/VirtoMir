@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/digitalocean/go-libvirt"
@@ -51,9 +52,10 @@ type Client struct {
 
 	mu      sync.Mutex
 	l       *libvirt.Libvirt
-	dialing chan struct{} // closed when the dial in progress is done
-	dialErr error         // result of the last dial, for callers that waited on it
-	lx      lxcConn       // system containers (lxc.go)
+	dialing chan struct{}                            // closed when the dial in progress is done
+	dialErr error                                    // result of the last dial, for callers that waited on it
+	offered atomic.Pointer[func() map[string]string] // Offered
+	lx      lxcConn                                  // system containers (lxc.go)
 
 	// ContainerDir holds the containers' root file systems and the downloaded images
 	// ("" = /var/lib/virtomir/containers).

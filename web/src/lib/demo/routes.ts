@@ -36,6 +36,7 @@ import { connectDemo } from './connect'
 import { diagnoseDemo } from './diagnose'
 import { journalDemo } from './journal'
 import { attestationDemo } from './attestation'
+import { nvmeExportsDemo } from './nvmeexports'
 import { resilienceDemo } from './resilience'
 import { businessDemo } from './business'
 import { envsDemo } from './envs'
@@ -1668,7 +1669,7 @@ function baremetalDemo(method: string, parts: string[], body: any): Reply {
 }
 
 /** Storage efficiency, tiers and NVMe/TCP in the demo (ADR-0074). */
-function storageEffDemo(method: string, parts: string[], body: any): Reply | undefined {
+function storageEffDemo(host: string, method: string, parts: string[], q: URLSearchParams, body: any): Reply | undefined {
   const op = `${method} ${parts.join('/')}`
   if (op === 'GET storage/tiers') return json({ tiers: w.storageTiers })
   if (method === 'PUT' && parts[1] === 'tiers' && parts[2]) {
@@ -1695,6 +1696,8 @@ function storageEffDemo(method: string, parts: string[], body: any): Reply | und
     Object.assign(z, { compression: body?.compression || z.compression, dedup: body?.dedup || z.dedup })
     return json(z)
   }
+  const offered = nvmeExportsDemo(host, method, parts, q, body)
+  if (offered) return offered
   if (op === 'GET storage/nvme') return json({ subsystems: w.nvmeSubsystems })
   if (op === 'POST storage/nvme/discover') {
     if (!/^\d+\.\d+\.\d+\.\d+$/.test(body?.portal ?? '')) return json({ error: `invalid: the portal "${body?.portal}" is not an IP address` }, 422)
@@ -1899,7 +1902,7 @@ export function handle(method: string, url: URL, body: any): Reply {
   if (parts[0] === 'baremetal') return baremetalDemo(method, parts.slice(1), body)
   if (parts[0] === 'storage' && parts[1] === 'policies') return policyDemo(method, parts[2], body)
   if (parts[0] === 'storage') {
-    const r = storageEffDemo(method, parts, body)
+    const r = storageEffDemo(host.id, method, parts, q, body)
     if (r) return r
   }
 

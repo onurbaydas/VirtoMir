@@ -232,6 +232,11 @@ func deletableDisks(x *libvirtxml.Domain) []string {
 // then holds what could be read, good enough for display but not for deleting anything).
 func (c *Client) diskUsers(l *libvirt.Libvirt) (map[string][]string, error) {
 	out := map[string][]string{}
+	if f := c.offered.Load(); f != nil {
+		for path, by := range (*f)() {
+			out[path] = append(out[path], by)
+		}
+	}
 	doms, _, err := l.ConnectListAllDomains(1, libvirt.ConnectListDomainsActive|libvirt.ConnectListDomainsInactive)
 	if err != nil {
 		return out, classify(err)

@@ -45,3 +45,7 @@ func (c *Client) DiskUsers() (map[string][]string, error) {
 	}
 	return c.diskUsers(l)
 }
+
+// Offered sets what names the volumes that are given to other computers, by path: no machine
+// may have them, and they are neither deleted nor resized.
+func (c *Client) Offered(f func() map[string]string) { c.offered.Store(&f) }

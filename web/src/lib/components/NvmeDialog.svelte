@@ -11,6 +11,7 @@
   import { toasts } from '../toast.svelte'
   import ConfirmButton from './ConfirmButton.svelte'
   import Dialog from './Dialog.svelte'
+  import OfferedDisks from './OfferedDisks.svelte'
   import { eff, type NVMeSubsystem, type NVMeTarget } from '../storageeff'
 
   let { open = $bindable(false), onpool }: { open?: boolean; onpool: (device: string) => void } = $props()
@@ -61,7 +62,7 @@
   const connected = (nqn: string) => subs?.some((s) => s.nqn === nqn && s.state === 'live')
 </script>
 
-<Dialog bind:open title={t('NVMe over TCP')} subtitle={t('experimental, not tested on hardware')} width={720}>
+<Dialog bind:open title={t('NVMe over TCP')} subtitle={t('experimental')} width={720}>
   <div class="deck">
     {#if error}<div class="ui-error-box">{error}</div>{/if}
     {#if admin}
@@ -108,7 +109,7 @@
                   <td class="mono">{n.device}</td>
                   <td class="mono">{formatBytes(n.sizeBytes)}</td>
                   <td class="muted small">{n.model}</td>
-                  <td class="right-cell">{#if admin && s.transport === 'tcp'}<button class="ui-btn sm ghost" onclick={() => onpool(n.device)}>{t('Make an LVM pool')}</button>{/if}</td>
+                  <td class="right-cell">{#if admin && s.transport === 'tcp'}{#if n.used}<span class="muted small">{t('in use')}</span>{:else}<button class="ui-btn sm ghost" onclick={() => onpool(n.device)}>{t('Make an LVM pool')}</button>{/if}{/if}</td>
                 </tr>
               {:else}
                 <tr><td class="muted">{t('No namespaces.')}</td></tr>
@@ -120,6 +121,7 @@
         <p class="muted">{t('No NVMe subsystems.')}</p>
       {/each}
     {/if}
+    {#if open}<OfferedDisks />{/if}
   </div>
   {#snippet footer()}
     <button class="ui-btn ghost" onclick={() => (open = false)}>{t('Close')}</button>
@@ -127,6 +129,9 @@
 </Dialog>
 
 <style>
+  h3.mono {
+    overflow-wrap: anywhere;
+  }
   .disc {
     align-items: flex-end;
     margin-bottom: 10px;
@@ -139,5 +144,13 @@
   }
   .sub {
     margin-top: 16px !important;
+  }
+  @media (max-width: 760px) {
+    .disc {
+      align-items: stretch;
+    }
+    .disc .port {
+      flex: 0 0 auto;
+    }
   }
 </style>

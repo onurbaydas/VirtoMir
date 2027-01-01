@@ -90,6 +90,8 @@ internal/admin/      ← operating systems of this host, its machines and server
 internal/connect/    ← connections between servers: wireguard.go (private networks, devices), gateway.go (IPsec to other firewalls), tailnet.go (Tailscale, Headscale), proxy.go (nginx, Caddy), guard.go (web application firewall), balance.go (TCP services, HAProxy), tunnel.go (servers behind NAT);
                        configuration builders are pure, golden files in testdata/ (`go test ./internal/connect -write`); admin/connect.go has what it
                        needs of servers. API: internal/api/connect.go; docs/connections.md
+internal/nvmet/       ← volumes of this host as NVMe disks for other computers: the kernel's target through configfs (ADR-0123); the connecting side is
+                       storageeff/nvme.go. API: internal/api/nvmeexport.go; TestLive needs root and VIRTOMIR_LIVE_NVMET=<own address>; docs/storage-rules.md
 internal/nbd/        ← NBD client and server behind the backup API (docs/backup-api.md; internal/virt/backupsession.go, readmachine.go)
 internal/oci/        ← containers from registry images without Docker: pull, check, unpack; internal/ctinit/ is PID 1 in them (static, no cgo);
                        VIRTOMIR_LIVE_OCI=<image> pulls a real one

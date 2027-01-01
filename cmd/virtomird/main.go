@@ -522,11 +522,6 @@ func run(c config, log *slog.Logger) error {
 		log.Warn("storage efficiency", "err", err)
 	} else {
 		opts.StorageEff, opts.EffRunner = st, storageeff.Exec{}
-		go func() { // NVMe/TCP subsystems connected through VirtoMir come back after a reboot
-			for _, err := range storageeff.Reconnect(ctx, storageeff.Exec{}, st) {
-				log.Warn("NVMe/TCP", "err", err)
-			}
-		}()
 	}
 	if physStore != nil {
 		opts.Physnet, opts.PhysRunner, opts.SRIOV = physStore, physnet.Exec{}, physnet.Host
@@ -609,6 +604,7 @@ func run(c config, log *slog.Logger) error {
 	safeGo(ctx, log, "host health", apiServer.RunResilience)
 	safeGo(ctx, log, "continuous protection", apiServer.RunJournal)
 	safeGo(ctx, log, "attestation", apiServer.RunAttestation)
+	safeGo(ctx, log, "NVMe over TCP", apiServer.RunNVMe)
 	if inst != nil {
 		safeGo(ctx, log, "machines from backups", inst.Run)
 	}

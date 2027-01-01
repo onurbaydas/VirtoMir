@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -195,5 +196,47 @@ func TestReconnectAfterRestart(t *testing.T) {
 	}
 	if f.calls[len(f.calls)-1] != "nvme connect -t tcp -a 192.168.77.50 -s 4420 -n nqn.2026-01.io.spdk:cnode2" {
 		t.Errorf("calls %v", f.calls)
+	}
+}
+
+func TestConnectWithSecret(t *testing.T) {
+	etc, fab := Etc, Fabrics
+	t.Cleanup(func() { Etc, Fabrics = etc, fab })
+	Etc = t.TempDir()
+	var asked []string
+	var answer error
+	Fabrics = func(o string) error { asked = append(asked, o); return answer }
+	store, _ := Open("")
+	f := &fakeRunner{answers: map[string]string{"modprobe nvme-tcp": "", "nvme list-subsys": `[{"Subsystems":[{"Name":"nvme-subsys1","NQN":"nqn.2014-08.org.nvmexpress:uuid:a","Paths":[{"Name":"nvme1","Transport":"tcp","State":"connecting"}]}]}]`, "nvme list -o": `{"Devices":[]}`}}
+	tgt := Target{Portal: "10.0.0.1", NQN: "nqn.2014-08.org.nvmexpress:uuid:a", Secret: "DHHC-1:00:abcd:"}
+	if err := Connect(t.Context(), f, store, tgt); err != nil {
+		t.Fatal(err)
+	}
+	nqn, id, err := Identity()
+	if err != nil || !strings.HasSuffix(nqn, id) {
+		t.Fatal(nqn, id, err)
+	}
+	if want := "nqn=nqn.2014-08.org.nvmexpress:uuid:a,transport=tcp,traddr=10.0.0.1,trsvcid=4420,hostnqn=" + nqn + ",hostid=" + id + ",dhchap_secret=DHHC-1:00:abcd:,ctrl_loss_tmo=-1"; asked[0] != want {
+		t.Fatal(asked)
+	}
+	for _, c := range f.calls {
+		if strings.Contains(c, "DHHC") {
+			t.Fatal("the secret is on a command line:", c)
+		}
+	}
+	// One that lost its way is left alone.
+	if errs := Reconnect(t.Context(), f, store); len(errs) > 0 || len(asked) != 1 {
+		t.Fatal(errs, asked)
+	}
+	for _, bad := range []string{"x", "DHHC-1:00:ab,hostnqn=x:", "DHHC-1:00:abcd:\n"} {
+		b := tgt
+		b.Secret = bad
+		if err := Connect(t.Context(), f, store, b); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	answer = &os.PathError{Op: "write", Err: syscall.ECONNREFUSED}
+	if err := Connect(t.Context(), f, store, tgt); err == nil || !strings.Contains(err.Error(), "firewall") {
+		t.Fatal(err)
 	}
 }

@@ -173,7 +173,8 @@ func requiredRole(method, path string) auth.Role {
 		path == "/api/v1/host/snmp",                    // the community
 		path == "/api/v1/heartbeat",                    // the address is the check's key
 		strings.HasPrefix(path, "/api/v1/twofactor/"),
-		path == "/api/v1/host/capture", // other people's network traffic
+		strings.HasPrefix(path, "/api/v1/storage/nvme/exports/"), // the secrets of offered disks
+		path == "/api/v1/host/capture",                           // other people's network traffic
 		strings.HasPrefix(path, "/api/v1/vmware"),
 		strings.HasPrefix(path, "/api/v1/domains/") && (strings.Contains(path, "/backup-sessions") || strings.Contains(path, "/checkpoints")),
 		strings.HasPrefix(path, "/api/v1/gitops/"),

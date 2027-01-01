@@ -312,7 +312,7 @@
   const moreTools: MenuItem[] = [
     { label: t('From Content Library'), icon: BookOpen, hint: t('Browse cluster-wide content library'), run: () => router.navigate(router.scoped('/library')) },
     { label: t('ZFS Replication'), icon: RefreshCw, hint: t('Automated differential block-level storage replication between nodes'), run: () => (zfsOpen = true) },
-    { label: t('NVMe/TCP'), icon: Cable, hint: t('Connect NVMe/TCP storage targets'), run: () => (nvmeOpen = true) },
+    { label: t('NVMe/TCP'), icon: Cable, hint: t('Connect disks of other computers over the network, or offer some'), run: () => (nvmeOpen = true) },
     { label: t('S3 buckets'), icon: Database, hint: t('Object storage for projects: backups and applications'), run: () => (bucketsOpen = true) },
   ]
 

@@ -54,4 +54,29 @@ back when the key service or this host is lost.
 ## Not there yet
 
 Attestation of confidential machines before they get a key, hardware security modules over PKCS#11, encryption of disks
-on LVM, ZFS or Ceph pools, and NVMe over fabrics targets.
+on LVM, ZFS or Ceph pools.
+
+## Disks over the network (NVMe over TCP)
+
+*Experimental. Storage → NVMe/TCP.*
+
+A host can **offer** a volume to other computers, which then see an NVMe disk as if it were built in, and can **connect** to
+disks that other computers or storage boxes offer.
+
+**Offer a disk** makes a raw volume in a pool of this host, offers it on one address and lets the chosen hosts of the
+cluster connect, all in one step. On those hosts the disk appears in the same dialog: **Make an LVM pool** puts machines on
+it. VirtoMir installs `nvme-cli` there if it is missing.
+
+- Other computers need their NVMe name, the line in `/etc/nvme/hostnqn`. **How to connect** then shows the command for them.
+- Everybody who connects has to know a secret of their own (DH-HMAC-CHAP). Kernels that cannot ask for one (older
+  than Linux 6.0, or built without it) are refused, rather than offering the disk to everybody in the network.
+- **The data is not encrypted on the way.** Choose the address of a network that only your hosts are in.
+- Port 4420/tcp has to be open in the firewall of the host that offers. VirtoMir does not change that firewall.
+- One disk is for one computer, unless the software on it is made for shared disks. Two hosts with the same LVM or
+  file system on it destroy it.
+- While a volume is offered, no machine can have it, and it cannot be deleted or resized. Offering ends only
+  when no host of the cluster uses the disk any more.
+- After a restart everything is set up again. Hosts that were connected wait for the disk and go on where they
+  stopped; until then, programs that read or write it stand still.
+- The disk is only as safe as the host that offers it: if that host fails, it is gone until the host is back. For copies on
+  several hosts use Ceph or LINSTOR.

@@ -64,7 +64,7 @@ var Kinds = []Kind{
 		"DELETE /domains/{uuid}", "DELETE /hypervisors/{hv}/machines/{id}", "DELETE /containers/{engine}/{id}", "DELETE /k8s/clusters/{id}", "DELETE /away/clusters/{id}/{ns}/{kind}/{name}", "DELETE /away/services/{id}", "DELETE /desktops/pools/{id}",
 		"DELETE /instant/sessions/{id}")},
 	{ID: "disk", Title: "Delete disks and pools", Hint: "Volumes, files and pools, and machines deleted with their disks", rules: append(on(
-		"DELETE /storage/pools/{pool}/volumes/{vol}", "DELETE /storage/pools/{pool}/files", "DELETE /storage/pools/{pool}",
+		"DELETE /storage/pools/{pool}/volumes/{vol}", "DELETE /storage/pools/{pool}/files", "DELETE /storage/pools/{pool}", "DELETE /storage/nvme/exports/{id}",
 		"DELETE /ceph/pools/{name}", "DELETE /engines/{engine}/volumes/{name}", "DELETE /s3/buckets/{name}",
 		"POST /engines/{engine}/prune/{what}",
 		"POST /disk-keys/keys/{id}/destroy", "DELETE /domains/{uuid}/encryption/{target}/old"),

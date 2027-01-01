@@ -369,6 +369,7 @@ type Server struct {
 	diagnose        *diagnoseAPI
 	journal         *journalAPI
 	attest          *attestAPI
+	exports         *exportAPI
 	resilience      *resilienceAPI // health of this host, application checks
 	importSlots     chan struct{}  // one for each machine copied at the same time
 	vmwareStore     ConnectionStorer
@@ -566,6 +567,10 @@ func NewServer(o Options) *Server {
 		s.log.Error("what the other hosts started before cannot be read, so they are not checked", "err", attestErr)
 		s.alerts.SetUntrusted(map[string]alerts.Untrusted{"memory": {Host: "The other hosts", Why: "what they started before cannot be read, so they are not checked: " + attestErr.Error()}})
 	}
+	var exportErr error
+	if s.exports, exportErr = newExportAPI(s, o.StateDir, nil); exportErr != nil {
+		s.log.Error("offered NVMe disks cannot be read, so they are not offered", "err", exportErr)
+	}
 	var journalErr error
 	if s.journal, journalErr = newJournalAPI(s, o.StateDir); journalErr != nil {
 		s.log.Error("continuous protection", "err", journalErr)
@@ -729,6 +734,9 @@ func (s *Server) Handler() http.Handler {
 	s.resilience.routes(mux)
 	if s.attest != nil {
 		s.attest.routes(mux)
+	}
+	if s.exports != nil {
+		s.exports.routes(mux)
 	}
 	if s.journal != nil {
 		s.journal.routes(mux)
