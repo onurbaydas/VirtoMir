@@ -10,6 +10,7 @@
   import { chartPoints, keyOf, resilience, type Evacuation, type HostHealth, type Point, type Urgency } from '../resilience'
   import { session } from '../session.svelte'
   import ConfirmButton from '../components/ConfirmButton.svelte'
+  import EnergyPanel from '../components/EnergyPanel.svelte'
   import HostPowerCard from '../components/HostPowerCard.svelte'
 
   const URGENCY: Record<Urgency, { label: string; pill: string }> = {
@@ -147,6 +148,7 @@
     </section>
 
     <HostPowerCard />
+    <EnergyPanel />
 
     {#if shown.length}
       <section class="ui-panel card">

@@ -113,6 +113,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - **Rights for a limited time**: “operate this machine until 18:00”, given by an administrator or asked for with a reason; they end by themselves
 - **Transparent Memory Deduplication (KSM)**: monitor and control Kernel Samepage Merging (`/sys/kernel/mm/ksm`), automatically sharing identical memory pages across virtual machines and displaying live saved GiB
 - **Log forwarding**: every entry of the activity log also goes to syslog / a SIEM (**RFC 5424** over UDP, TCP or TLS: Splunk, QRadar, rsyslog), **Graylog** (GELF), **Grafana Loki** or **Elasticsearch / OpenSearch**, with host, user, action and machine as searchable fields
+- **Electricity**: what each host draws (from its BMC, mainboard or processor, or worked out from the load), which machine causes how much of it, kWh per day, cost and CO₂ ([Electricity](energy.md))
 - **Uptime checks**: `GET /readyz` (no sign-in) says whether libvirt answers, the state directory is writable and, with high availability, whether there is quorum; a heartbeat to **Healthchecks.io**, **Better Stack** or **Uptime Kuma** every minute lets them notice a dead host that nothing can reach
 - **OpenTelemetry**: `-otel-endpoint` pushes the metrics, the activity log, alerts, and traces of API requests and background jobs (a slow migration or backup shows in Jaeger or Tempo) to any OTLP/HTTP collector; a Zabbix template and configs for Telegraf, Netdata, Datadog, New Relic, Elastic and Grafana Cloud are in [`contrib/`](../contrib/README.md)
 

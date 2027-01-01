@@ -120,6 +120,10 @@ func (s *Server) collectMetrics() *metricWriter {
 		writeSensorMetrics(m, s.hostinfo.Sensors())
 	}
 
+	if s.resilience != nil {
+		s.resilience.energy.metrics(m)
+	}
+
 	if s.alerts != nil {
 		open := map[string]int{"warning": 0, "critical": 0}
 		for _, a := range s.alerts.List() {

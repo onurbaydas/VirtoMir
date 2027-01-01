@@ -1,6 +1,7 @@
 // The demo's hardware health, evacuation and application checks.
 import type { Job } from '../api'
 import { missing, type AppChecks, type Finding, type HostPower, type Reading, type Watch } from '../resilience'
+import { demoEnergy } from './energy'
 import * as w from './world'
 
 const json = (v: unknown, status = 200) => ({ status, body: JSON.stringify(v), type: 'application/json' })
@@ -106,6 +107,7 @@ export function resilienceDemo(method: string, parts: string[], q: URLSearchPara
     return json(view(host))
   }
   if (what === 'health/history') return history(q.get('key') ?? '')
+  if (parts[1] === 'energy') return demoEnergy(method, parts, q, body, host)
   if (what === 'evacuation') {
     const plan = evacuation(host)
     if (method === 'GET') return json(plan)

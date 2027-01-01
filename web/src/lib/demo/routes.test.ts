@@ -49,6 +49,15 @@ describe('demo API', () => {
     expect(call('GET', '/api/v1/hosts/0000000000000000/domains').status).toBe(404)
   })
 
+  it('counts electricity per host and month', () => {
+    const e = call('GET', '/api/v1/resilience/energy').json
+    expect(e.source).toBe('bmc')
+    expect(e.machines.reduce((x: number, m: any) => x + m.kWh, 0)).toBeLessThanOrEqual(e.kWh)
+    const set = call('GET', '/api/v1/resilience/energy/settings').json
+    expect(set.grams).toBe(475)
+    expect(call('PUT', '/api/v1/resilience/energy/settings', { ...set, overhead: 9 }).status).toBe(422)
+  })
+
   it('says what losing a site means', () => {
     const st = call('GET', '/api/v1/ha/status').json
     expect(st.sites.map((s: any) => [s.name, s.votes, s.quorate])).toEqual([['ankara', 2, false], ['istanbul', 3, true]])

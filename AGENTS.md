@@ -116,6 +116,8 @@ internal/flows/      ← who talks to whom (docs/traffic.md): conntrack.go and n
 internal/quota/      ← per-user/group quotas, machine ownership, operator self-service (ADR-0022)
 internal/resilience/  ← health/: hardware judged by its trend; apps/: application checks and what they set off; shared/: a small file all members copy.
                        API: internal/api/resilience*.go; docs/host-health.md
+internal/energy/      ← watts of this host (BMC, ACPI meter, RAPL, or worked out from load), shared out to machines, one file per month; carbon.json is
+                       grams of CO2 per kWh by country (Ember / Our World in Data, CC BY 4.0). API: internal/api/resilience_energy.go; docs/energy.md
 internal/journal/     ← continuous protection: an NBD server QEMU mirrors every write into (server.go), a log with checksums over a base (record.go,
                        journal.go), reading it at a moment (view.go), manager.go decides what runs; internal/virt/journal.go is its libvirt side.
                        API: internal/api/journal.go; docs/go-back-in-time.md
