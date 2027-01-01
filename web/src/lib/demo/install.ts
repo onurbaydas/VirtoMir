@@ -134,12 +134,13 @@ class DemoSocket extends EventTarget {
         this.#binary = vncServer(machine, out)
         return
       }
+      const pod = /\/away\/clusters\/[^/]+\/[^/]+\/pods\/([^/]+)\/shell$/.exec(u.pathname)
       const sv = /\/servers\/([\w-]+)\/shell$/.exec(u.pathname)
       const ct = /\/containers\/\w+\/([^/]+)\/shell$/.exec(u.pathname)
       const hv = /(?:\/hosts\/([0-9a-f]+))?\/hypervisors\/([^/]+)\/machines\/([^/]+)\/console$/.exec(u.pathname)
       const vm = hv ? demoHvMachine(hv[1] ?? w.SELF.id, !hv[1] || hv[1] === w.SELF.id, decodeURIComponent(hv[2]), decodeURIComponent(hv[3])) : undefined
-      const box = ct ? demoContainer(decodeURIComponent(ct[1])) : vm ? { name: vm.name, image: vm.image ?? '' } : sv ? { name: w.machines.find((m) => 'vm-' + m.uuid === sv[1])?.name ?? w.SELF.name, image: 'debian' } : undefined
-      if (ct || hv || sv) {
+      const box = ct ? demoContainer(decodeURIComponent(ct[1])) : vm ? { name: vm.name, image: vm.image ?? '' } : pod ? { name: decodeURIComponent(pod[1]), image: 'debian' } : sv ? { name: w.machines.find((m) => 'vm-' + m.uuid === sv[1])?.name ?? w.SELF.name, image: 'debian' } : undefined
+      if (ct || hv || sv || pod) {
         if (!box) return this.#close(1013, ct ? 'refused: the container is not running' : 'refused: the machine is not running')
         const enc = new TextEncoder()
         this.readyState = 1

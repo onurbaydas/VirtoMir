@@ -2,6 +2,7 @@
 // /api/v1/containers and /api/v1/engines; mirrors internal/engines and internal/api/containers.go.
 
 import { api, type Job } from './api'
+import { awayHref, isAway } from './away'
 import { list } from './reply'
 
 const enc = encodeURIComponent
@@ -158,9 +159,10 @@ export const containersOf = (server = '') => {
 }
 export const containers = containersOf()
 
-export const containersHref = (server = '', tab = '') => (server ? `/servers/${enc(server)}#containers${tab ? '/' + tab : ''}` : `/containers${tab ? '#' + tab : ''}`)
+export const containersHref = (server = '', tab = '') =>
+  isAway(server) ? awayHref(server, tab) : server ? `/servers/${enc(server)}#containers${tab ? '/' + tab : ''}` : `/containers${tab ? '#' + tab : ''}`
 export const containerHref = (c: { engine: string; id: string }, tab = '', server = '') =>
-  server ? `/servers/${enc(server)}#containers/${enc(c.engine)}/${enc(c.id)}${tab ? '/' + tab : ''}` : `/containers/${enc(c.engine)}/${enc(c.id)}${tab ? '#' + tab : ''}`
+  isAway(server) ? awayHref(server, `${enc(c.engine)}/${enc(c.id)}${tab ? '/' + tab : ''}`) : server ? `/servers/${enc(server)}#containers/${enc(c.engine)}/${enc(c.id)}${tab ? '/' + tab : ''}` : `/containers/${enc(c.engine)}/${enc(c.id)}${tab ? '#' + tab : ''}`
 export const keyOf = (c: { engine: string; id: string }) => `${c.engine}/${c.id}`
 
 /** Containers another system owns are not changed from here (the daemon refuses it too). */

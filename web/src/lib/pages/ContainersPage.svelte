@@ -15,6 +15,7 @@
     actionsFor, changeable, containerHref, containersHref, containersOf, ENGINE_NAMES, keyOf, portText, stacks,
     type Container, type ContainerAction, type ContainerImage, type ContainerNetwork, type ContainerStats, type ContainerVolume, type Engine, type EngineID,
   } from '../containers'
+  import { isAway } from '../away'
   import { ago, formatBytes } from '../format'
   import { t } from '../i18n.svelte'
   import { track } from '../jobs'
@@ -202,7 +203,7 @@
   <header class={server ? 'bar' : 'page-head'}>
     <div>
       {#if server}<h2>{t('Containers')}</h2>{:else}<h1>{t('Containers')}</h1>{/if}
-      <p class="lead">{server ? t('Applications on Docker, Podman and containerd inside this server') : t('Applications on Docker, Podman and containerd, next to the LXC system containers of this host. What you do with their own tools shows up here too.')}</p>
+      <p class="lead">{isAway(server) ? t('Used through its API: what is started here runs there.') : server ? t('Applications on Docker, Podman and containerd inside this server') : t('Applications on Docker, Podman and containerd, next to the LXC system containers of this host. What you do with their own tools shows up here too.')}</p>
     </div>
     {#if admin && writable.length}<button class="ui-btn primary" onclick={() => (creating = true)}><Plus size={14} /> {t('New container')}</button>{/if}
   </header>
@@ -233,6 +234,7 @@
           {#if e.state === 'running'}
             <p class="small">{t('{n} containers, {r} running', { n: all.filter((c) => c.engine === e.id).length, r: all.filter((c) => c.engine === e.id && c.state === 'running').length })}</p>
             {#if e.readOnly}<p class="small muted">{t('nerdctl is not installed: containerd’s containers are listed, but changing them needs it.')}</p>{/if}
+          {:else if isAway(server)}<p class="small">{e.message}</p>
           {:else if e.state === 'stopped'}
             <p class="small">{t('Installed but not running. Starting it also makes it start with the host.')}</p>
             {#if admin}<button class="ui-btn sm primary" onclick={() => change(() => containers.startEngine(e.id), t('{engine} started', { engine: e.name }))}><Play size={13} /> {t('Start {engine}', { engine: e.name })}</button>{/if}
@@ -273,7 +275,8 @@
           <section class="ui-panel card">
             <h3>{e.name}</h3>
             <p class="small muted">{e.id === 'docker' ? t('The most common engine; what most guides are written for.') : t('Works without a daemon of its own and takes the same images.')}</p>
-            {#if e.state === 'stopped'}
+            {#if isAway(server)}<p class="small">{e.message}</p>
+            {:else if e.state === 'stopped'}
               {#if admin}<button class="ui-btn sm primary" onclick={() => change(() => containers.startEngine(e.id), t('{engine} started', { engine: e.name }))}><Play size={13} /> {t('Start {engine}', { engine: e.name })}</button>{:else}<p class="small">{t('Installed but not running.')}</p>{/if}
             {:else}
               {#if server}{@render installOn(e)}{:else}<InstallFeature feature={e.id as 'docker' | 'podman'} missing={missingText[e.id]} everywhere={false} oninstalled={() => void load()} />{/if}

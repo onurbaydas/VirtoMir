@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -51,6 +52,10 @@ func newSocketEngine(m *Manager, id, name, socket string, installed func() bool)
 // do sends a request; the caller closes the body. Statuses of 400 and up become errors with
 // the engine's own message.
 func (e *socketEngine) do(ctx context.Context, method, path string, q url.Values, in any) (*http.Response, error) {
+	return e.doWith(ctx, method, path, q, in, nil)
+}
+
+func (e *socketEngine) doWith(ctx context.Context, method, path string, q url.Values, in any, head http.Header) (*http.Response, error) {
 	var body io.Reader
 	if in != nil {
 		raw, err := json.Marshal(in)
@@ -70,10 +75,20 @@ func (e *socketEngine) do(ctx context.Context, method, path string, q url.Values
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	for k, v := range head {
+		req.Header[k] = v
+	}
 	resp, err := e.http.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("%s did not answer in time: %w", e.name, ctx.Err())
+		}
+		if e.m != nil && e.m.Only != "" { // why is what there is to put right
+			var u *url.Error
+			if errors.As(err, &u) {
+				err = u.Err
+			}
+			return nil, fmt.Errorf("%w: %s cannot be reached: %w", ErrBusy, e.name, err)
 		}
 		return nil, fmt.Errorf("%w: %s is not running", ErrBusy, e.name)
 	}
@@ -128,6 +143,9 @@ func (e *socketEngine) Info(ctx context.Context) Info {
 	if err := e.call(ctx, http.MethodGet, "/version", nil, nil, &v); err != nil {
 		if e.installed() {
 			info.State = "stopped"
+		}
+		if e.m != nil && e.m.Only != "" {
+			info.Message = strings.TrimPrefix(err.Error(), ErrBusy.Error()+": ")
 		}
 		return info
 	}
@@ -556,7 +574,15 @@ func (e *socketEngine) Pull(ctx context.Context, ref string, report func(string)
 	if err != nil {
 		return err
 	}
-	resp, err := e.do(ctx, http.MethodPost, "/images/create", url.Values{"fromImage": {ref}}, nil)
+	var head http.Header
+	if e.m != nil && e.m.Login != nil {
+		if user, secret := e.m.Login(ctx, ref); user != "" {
+			host, _, _ := strings.Cut(ref, "/")
+			raw, _ := json.Marshal(map[string]string{"username": user, "password": secret, "serveraddress": host})
+			head = http.Header{"X-Registry-Auth": {base64.URLEncoding.EncodeToString(raw)}}
+		}
+	}
+	resp, err := e.doWith(ctx, http.MethodPost, "/images/create", url.Values{"fromImage": {ref}}, nil, head)
 	if err != nil {
 		return err
 	}

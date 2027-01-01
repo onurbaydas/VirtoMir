@@ -581,6 +581,7 @@ func run(c config, log *slog.Logger) error {
 	opts.StorageRules = storageRules
 	opts.Load = load
 	apiServer := api.NewServer(opts)
+	client.RegistryAuth = apiServer.RegistryLogin
 	if c.otelEndpoint != "" {
 		sent, err := apiServer.EnableOTel(ctx, c.otelEndpoint, os.Getenv("OTEL_EXPORTER_OTLP_HEADERS"))
 		if err != nil {

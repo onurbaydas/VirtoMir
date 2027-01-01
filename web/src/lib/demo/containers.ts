@@ -83,6 +83,14 @@ export function enginesOf(host: string, isFirst: boolean): DemoEngines {
   return e
 }
 
+/** A host of which only its Docker is reached. */
+export function dockerOnly(id: string): DemoEngines {
+  const e = enginesOf(id, true)
+  e.engines = e.engines.filter((x) => x.id === 'docker')
+  e.containers = e.containers.filter((x) => x.engine === 'docker')
+  return e
+}
+
 /** What installing the package does. */
 export function engineInstalled(e: DemoEngines, id: EngineID) {
   e.engines = e.engines.map((x) => (x.id === id ? engine(id, 'running', id === 'docker' ? '29.1.3' : '5.4.2') : x))

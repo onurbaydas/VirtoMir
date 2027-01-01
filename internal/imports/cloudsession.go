@@ -246,6 +246,83 @@ func (s *CloudSession) AWSPrices(ctx context.Context, body, into any) error {
 	})
 }
 
+// AWS calls one of the services that speak JSON ("ecs", "eks", "ecr") in a region: target names
+// the action where the service has one address for all, path where each has its own.
+func (s *CloudSession) AWS(ctx context.Context, region, service, method, path, target string, body, into any) error {
+	a := s.aws(region)
+	host := service
+	if service == "ecr" {
+		host = "api.ecr"
+	}
+	raw := []byte{}
+	if body != nil {
+		var err error
+		if raw, err = json.Marshal(body); err != nil {
+			return err
+		}
+	}
+	name := target[strings.LastIndex(target, ".")+1:]
+	repeat := method // a question may be asked again
+	if strings.HasPrefix(name, "Describe") || strings.HasPrefix(name, "List") || strings.HasPrefix(name, "Get") {
+		repeat = http.MethodGet
+	}
+	err := again(ctx, repeat, func() error {
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		req, err := http.NewRequestWithContext(ctx, method, a.host(host)+path, bytes.NewReader(raw))
+		if err != nil {
+			return err
+		}
+		if target != "" {
+			req.Header.Set("Content-Type", "application/x-amz-json-1.1")
+			req.Header.Set("X-Amz-Target", target)
+		}
+		a.sign.Sign(req, service, fmt.Sprintf("%x", sha256.Sum256(raw)))
+		res, err := s.http.Do(req)
+		if err != nil {
+			return cleanHTTP(err, "AWS")
+		}
+		defer res.Body.Close()
+		b, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
+		if err != nil {
+			return sourcef("AWS broke off: %v", err)
+		}
+		if res.StatusCode >= 300 {
+			var e struct {
+				Type    string `json:"__type"`
+				Message string `json:"message"`
+			}
+			if json.Unmarshal(b, &e) != nil || e.Message == "" {
+				e.Message = plain(b)
+			}
+			status := res.StatusCode
+			kind := e.Type[strings.LastIndex(e.Type, "#")+1:]
+			if strings.Contains(kind, "Throttling") {
+				status = http.StatusTooManyRequests
+			}
+			return &answerError{status, strings.TrimSpace("AWS: " + kind + " " + e.Message)}
+		}
+		if into != nil && len(b) > 0 {
+			return decodeJSON(b, into)
+		}
+		return nil
+	})
+	var f *final
+	if errors.As(err, &f) {
+		err = f.error
+	}
+	return err
+}
+
+// ClusterToken signs in to an EKS cluster.
+func (s *CloudSession) ClusterToken(region, cluster string) string {
+	a := s.aws(region)
+	return a.sign.ClusterToken(cluster, a.domain)
+}
+
+// Token is what the other services of Google take.
+func (s *CloudSession) Token(ctx context.Context) (string, error) { return s.token(ctx) }
+
 func (s *CloudSession) post(ctx context.Context, sign *s3.Client, service, address string, head http.Header, body []byte) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()

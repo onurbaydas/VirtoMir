@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"path/filepath"
 	"reflect"
 	"sync"
 	"time"
@@ -361,6 +362,7 @@ type Server struct {
 	attacks         *attacksAPI
 	desktops        *desktopsAPI
 	standby         *standbyAPI
+	away            *awayAPI
 	gpuWork         *gpuWorkAPI    // model server and GPU jobs
 	gitops          *gitops.Engine // machines from YAML files in Git
 	workflows       *workflows.Engine
@@ -554,6 +556,8 @@ func NewServer(o Options) *Server {
 	s.attacks = newAttacksAPI(s, o.StateDir)
 	s.desktops = newDesktopsAPI(s, o.StateDir)
 	s.standby = newStandbyAPI(s, o.StateDir, o.Load)
+	s.away = newAwayAPI(s, filepath.Join(o.StateDir, "away.bin"))
+	s.engines.Login = s.away.svc.Login
 	s.gpuWork = newGPUWorkAPI(s, o.StateDir)
 	s.resilience = newResilienceAPI(s, o.StateDir)
 	var journalErr error
@@ -686,6 +690,7 @@ func (s *Server) Handler() http.Handler {
 	s.gpuWork.routes(mux)
 	s.desktops.routes(mux)
 	s.standby.routes(mux)
+	s.away.routes(mux)
 	s.gitopsRoutes(mux)
 	s.workflowRoutes(mux)
 	s.complianceRoutes(mux)

@@ -29,7 +29,7 @@ import type { DRSHostMetric, DRSMode, DRSRecommendation, DRSStatus, PlacementRul
 import type { K8sCluster, K8sNode } from '../k8s'
 import type { BMHost } from '../baremetal'
 import { serversDemo, type DemoOS } from './servers'
-import { containersDemo, engineInstalled, enginesDemo, enginesOf } from './containers'
+import { containersDemo, dockerOnly, engineInstalled, enginesDemo, enginesOf } from './containers'
 import { archivesDemo } from './archives'
 import { instantDemo } from './instant'
 import { connectDemo } from './connect'
@@ -61,6 +61,7 @@ import { aclsDemo, forwardsDemo, zoneDemo } from './netextras'
 import { attacksOn, trafficDemo } from './flows'
 import { gpuWorkDemo } from './gpuwork'
 import { desktopsDemo } from './desktops'
+import { awayDemo } from './away'
 import { standbyDemo } from './standby'
 
 const json = (v: unknown, status = 200): Reply => ({ status, body: JSON.stringify(v), type: 'application/json' })
@@ -1762,7 +1763,7 @@ export function handle(method: string, url: URL, body: any): Reply {
   if (parts[0] === 'containers' || parts[0] === 'engines') {
     // The machines and servers have an engine each, like the hosts.
     const other = q.get('server')
-    const e = other && other !== 'host' ? enginesOf(other, /web|c4d5e/.test(w.machines.find((m) => 'vm-' + m.uuid === other)?.name ?? '')) : enginesOf(host.id, host.id === w.SELF.id)
+    const e = other?.startsWith('away-') ? dockerOnly(other) : other && other !== 'host' ? enginesOf(other, /web|c4d5e/.test(w.machines.find((m) => 'vm-' + m.uuid === other)?.name ?? '')) : enginesOf(host.id, host.id === w.SELF.id)
     const a = parts[0] === 'engines' ? enginesDemo(e, method, parts.slice(1), body) : containersDemo(e, method, parts.slice(1), q, body, { memoryMiB: Math.floor((host.info.memoryKiB ?? 0) / 1024), cpus: host.info.cpus ?? 0 })
     if (!a) return notFound()
     if (a.job) return json(job('container', a.job.title, a.job.ms, a.job.run), a.status)
@@ -1869,6 +1870,10 @@ export function handle(method: string, url: URL, body: any): Reply {
   if (parts[0] === 'traffic' && parts[1] === 'attacks' && parts[2] === 'on') return json(job('setup', 'Look for attacks in the traffic', 3000, () => attacksOn(host.id)), 202)
   if (parts[0] === 'traffic') return trafficDemo(host.id, method, parts.slice(1), q, body)
   if (parts[0] === 'models' || (parts[0] === 'gpu' && parts[1] === 'jobs')) return gpuWorkDemo(host.id, method, parts, body, job)
+  if (parts[0] === 'away') {
+    const a = awayDemo(method, parts.slice(1), q, body)
+    if (a) return a
+  }
   if (parts[0] === 'standby') {
     const list = hypervisorsOf(host.id, host.id === w.SELF.id).list.filter((h) => h.cloud)
     const accounts = list.map((h) => ({ name: h.name, kind: h.kind, copies: ['aws', 'azure', 'google', 'oracle'].includes(h.kind), platform: h.id }))

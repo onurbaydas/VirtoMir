@@ -192,6 +192,8 @@ func requiredRole(method, path string) auth.Role {
 	case strings.HasPrefix(path, "/api/v1/containers/") && strings.HasSuffix(path, "/logs"),
 		strings.HasPrefix(path, "/api/v1/domains/") && strings.HasSuffix(path, "/container/log"):
 		return auth.Operator // applications write their users' data and tokens there
+	case path == "/api/v1/away" || strings.HasPrefix(path, "/api/v1/away/"):
+		return auth.Admin // a cluster's sign-in usually may do everything there
 	case path == "/api/v1/standby" || strings.HasPrefix(path, "/api/v1/standby/"):
 		return auth.Admin // it spends money
 	case strings.HasPrefix(path, "/api/v1/desktops/mine"):

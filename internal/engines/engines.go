@@ -285,6 +285,10 @@ type Manager struct {
 	Stream func(ctx context.Context, argv []string, w io.Writer) error
 	// OneCall: a connection of Dial carries one call to its end, and no terminal.
 	OneCall bool
+	// Only: this one engine, at the other end of Dial; "": whatever the host has.
+	Only string
+	// Login is the saved sign-in of an image's registry; nil or an empty user: none.
+	Login func(ctx context.Context, ref string) (user, secret string)
 
 	once sync.Once
 	all  map[string]Engine
@@ -298,8 +302,21 @@ func Host() *Manager {
 
 func (m *Manager) has(cmd string) bool { _, err := m.Look(cmd); return err == nil }
 
+// ids of the engines there may be.
+func (m *Manager) ids() []string {
+	if m.Only != "" {
+		return []string{m.Only}
+	}
+	return IDs
+}
+
 func (m *Manager) engines() map[string]Engine {
 	m.once.Do(func() {
+		if m.Only != "" {
+			name := map[string]string{Docker: "Docker", Podman: "Podman"}[m.Only]
+			m.all = map[string]Engine{m.Only: newSocketEngine(m, m.Only, name, "", func() bool { return true })}
+			return
+		}
 		m.all = map[string]Engine{
 			Docker:     newSocketEngine(m, Docker, "Docker", m.DockerSocket, func() bool { return m.has("dockerd") }),
 			Podman:     newSocketEngine(m, Podman, "Podman", m.PodmanSocket, func() bool { return m.has("podman") }),
@@ -345,9 +362,10 @@ func (m *Manager) Engine(id string) (Engine, error) {
 
 // Infos describes every engine, installed or not.
 func (m *Manager) Infos(ctx context.Context) []Info {
-	out := make([]Info, len(IDs))
+	ids := m.ids()
+	out := make([]Info, len(ids))
 	var wg sync.WaitGroup
-	for i, id := range IDs {
+	for i, id := range ids {
 		wg.Go(func() {
 			c, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
@@ -362,7 +380,7 @@ func (m *Manager) Infos(ctx context.Context) []Info {
 // not hide the others.
 func Collect[T any](ctx context.Context, m *Manager, ask func(context.Context, Engine) ([]T, error)) (all []T, errs map[string]string) {
 	errs = map[string]string{}
-	parts := make([][]T, len(IDs))
+	parts := make([][]T, len(m.ids()))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for i, info := range m.Infos(ctx) {
@@ -392,6 +410,9 @@ func Collect[T any](ctx context.Context, m *Manager, ask func(context.Context, E
 
 // Start starts an installed engine, now and at every boot.
 func (m *Manager) Start(ctx context.Context, id string) error {
+	if m.Only != "" {
+		return fmt.Errorf("%w: only its API can be reached from here; start it on that host", ErrBusy)
+	}
 	units := map[string][]string{
 		Docker: {"docker.service"},
 		Podman: {"podman.socket"},

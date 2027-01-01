@@ -170,11 +170,15 @@ func parseKubeconfig(raw []byte, read func(string) ([]byte, error)) (*kubeClient
 			conf.Certificates = []tls.Certificate{pair}
 		}
 	}
+	c.dialWith(conf)
+	return c, nil
+}
+
+func (c *kubeClient) dialWith(conf *tls.Config) {
 	same := func(req *http.Request, via []*http.Request) error { return http.ErrUseLastResponse }
 	c.http = &http.Client{Timeout: 30 * time.Second, CheckRedirect: same, Transport: &http.Transport{TLSClientConfig: conf, Proxy: nil, TLSHandshakeTimeout: 5 * time.Second,
 		DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext}}
 	c.ws = &http.Client{CheckRedirect: same, Transport: &http.Transport{TLSClientConfig: conf.Clone(), Proxy: nil, TLSHandshakeTimeout: 5 * time.Second}}
-	return c, nil
 }
 
 func (h *kubeVirt) client() (*kubeClient, error) {
@@ -215,6 +219,10 @@ func (h *kubeVirt) client() (*kubeClient, error) {
 var fs404 = refusedf("no Kubernetes cluster is set up")
 
 func (c *kubeClient) call(ctx context.Context, method, path string, in, out any) error {
+	return c.callAs(ctx, method, path, "application/json", in, out)
+}
+
+func (c *kubeClient) callAs(ctx context.Context, method, path, kind string, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		raw, err := json.Marshal(in)
@@ -227,7 +235,7 @@ func (c *kubeClient) call(ctx context.Context, method, path string, in, out any)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", kind)
 	req.Header.Set("Accept", "application/json")
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)

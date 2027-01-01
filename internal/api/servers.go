@@ -21,6 +21,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/admin"
 	"github.com/onurbaydas/virtomir/internal/alerts"
 	"github.com/onurbaydas/virtomir/internal/auth"
+	"github.com/onurbaydas/virtomir/internal/away"
 	"github.com/onurbaydas/virtomir/internal/engines"
 	"github.com/onurbaydas/virtomir/internal/hostsetup"
 	"github.com/onurbaydas/virtomir/internal/virt"
@@ -165,13 +166,20 @@ func (s *Server) enginesFor(w http.ResponseWriter, r *http.Request) (*engines.Ma
 		s.writeJSON(w, http.StatusForbidden, map[string]string{"error": "Containers of other servers are for administrators."})
 		return nil, false
 	}
+	if r.Method != http.MethodGet {
+		noteDetail(r, "on "+s.serverName(id))
+	}
+	if away.IsPlace(id) {
+		m, err := s.away.svc.Engines(id)
+		if err != nil {
+			s.writeError(w, err)
+		}
+		return m, err == nil
+	}
 	h, err := s.serverByID(id)
 	if err != nil {
 		s.writeError(w, err)
 		return nil, false
-	}
-	if r.Method != http.MethodGet {
-		noteDetail(r, "on "+s.serverName(id))
 	}
 	x := s.servers
 	x.mu.Lock()
@@ -179,6 +187,7 @@ func (s *Server) enginesFor(w http.ResponseWriter, r *http.Request) (*engines.Ma
 	m := x.engines[id]
 	if m == nil {
 		m = admin.Engines(h)
+		m.Login = s.away.svc.Login
 		x.engines[id] = m
 	}
 	return m, true
@@ -188,7 +197,7 @@ func (s *Server) enginesFor(w http.ResponseWriter, r *http.Request) (*engines.Ma
 // is followed never does.
 func (s *Server) canFollow(r *http.Request) bool {
 	id := r.URL.Query().Get("server")
-	if id == "" || id == "host" {
+	if id == "" || id == "host" || away.IsPlace(id) {
 		return true
 	}
 	h, err := s.serverByID(id)

@@ -43,6 +43,7 @@ PAGES = [
         ("standards.md", "KVKK, ISO 27001, PCI DSS", "What a host can show an auditor, and what is left to you"),
         ("two-sites.md", "Two sites", "Hosts in two buildings: votes, witness, and what happens if one is lost"),
         ("cloud-standby.md", "Cloud standby", "Copies ready in a cloud, and extra machines when a host is busy"),
+        ("containers-elsewhere.md", "Containers elsewhere", "Docker over TLS, Kubernetes, Cloud Run, ECS and registries"),
         ("desktops.md", "Desktops", "Pools of desktops from a template, opened in the browser"),
         ("gpu-work.md", "Models and GPU jobs", "Language models on your own hardware, and jobs that wait for a card"),
         ("energy.md", "Electricity", "Watts, cost and CO2 of hosts and machines"),

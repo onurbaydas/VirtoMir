@@ -128,6 +128,7 @@
           { name: 'traffic', href: '/traffic', label: t('Traffic'), icon: TrafficIcon, role: 'operator', beta: true },
           { name: 'physnet', href: '/physnet', label: t('Physical network'), icon: RouterIcon, role: 'viewer' },
           { name: 'k8s', href: '/kubernetes', label: t('Kubernetes'), icon: Ship, role: 'viewer', beta: true },
+          { name: 'away', href: '/away', label: t('Containers elsewhere'), icon: ContainerIcon, role: 'admin', beta: true },
           { name: 'gpu-work', href: '/gpu-work', label: t('Models and GPU jobs'), icon: Cpu, role: 'viewer', beta: true },
           { name: 'cloud-standby', href: '/cloud-standby', label: t('Cloud standby'), icon: CloudUpload, role: 'admin', beta: true },
           { name: 'baremetal', href: '/baremetal', label: t('Bare metal'), icon: ServerCog, role: 'viewer', beta: true },

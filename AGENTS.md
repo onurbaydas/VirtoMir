@@ -115,6 +115,9 @@ internal/gpuwork/     ← the host's own GPUs in containers: cards.go gives a co
 internal/standby/     ← a cloud as the second site: copies kept there and started from (standby.go, start.go), extra machines while this host is busy
                        (overflow.go); deletes only what it wrote down before making it. imports/made.go: what a copy consists of, AWS gets only
                        changed blocks. API: internal/api/standby.go; docs/cloud-standby.md
+internal/away/        ← containers elsewhere: engines over TLS (away.go), clusters by kubeconfig or of cloud accounts (clusters.go, objects.go; the client is
+                       hypervisors/kube.go), Cloud Run and ECS (services.go), registry sign-ins (registries.go). API: internal/api/away.go;
+                       TestLiveDocker, TestLiveCluster; docs/containers-elsewhere.md
 internal/desktops/    ← pools of desktops: linked clones of a template kept ready, given to people, deleted or shut down when idle; who may use a pool is a
                        permission of kind `desktops`. API: internal/api/desktops.go; docs/desktops.md
 internal/flows/      ← who talks to whom (docs/traffic.md): conntrack.go and netlink_linux.go read the kernel's connections, sniff.go tcpdump inside bridges,

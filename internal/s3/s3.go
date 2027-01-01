@@ -437,3 +437,33 @@ func (c *Client) Lock(ctx context.Context, bucket, prefix string, until time.Tim
 	}
 	return n, err
 }
+
+// ClusterToken is how an EKS cluster is signed in to: a signed question to AWS, "who am I",
+// which the cluster asks itself. It is good for 15 minutes.
+func (c *Client) ClusterToken(cluster, domain string) string {
+	now := time.Now
+	if c.now != nil {
+		now = c.now
+	}
+	t := now().UTC()
+	stamp, day := t.Format("20060102T150405Z"), t.Format("20060102")
+	host := "sts." + c.region() + "." + domain
+	scope := day + "/" + c.region() + "/sts/aws4_request"
+	q := [][2]string{{"Action", "GetCallerIdentity"}, {"Version", "2011-06-15"}, {"X-Amz-Algorithm", "AWS4-HMAC-SHA256"}, {"X-Amz-Credential", c.AccessKey + "/" + scope},
+		{"X-Amz-Date", stamp}, {"X-Amz-Expires", "60"}}
+	if c.Token != "" {
+		q = append(q, [2]string{"X-Amz-Security-Token", c.Token})
+	}
+	q = append(q, [2]string{"X-Amz-SignedHeaders", "host;x-k8s-aws-id"}) // in the order of their names
+	parts := make([]string, len(q))
+	for i, p := range q {
+		parts[i] = escape(p[0], false) + "=" + escape(p[1], false)
+	}
+	query := strings.Join(parts, "&")
+	empty := sha256.Sum256(nil)
+	canonical := "GET\n/\n" + query + "\nhost:" + host + "\nx-k8s-aws-id:" + cluster + "\n\nhost;x-k8s-aws-id\n" + hex.EncodeToString(empty[:])
+	sum := sha256.Sum256([]byte(canonical))
+	key := mac(mac(mac(mac([]byte("AWS4"+c.SecretKey), day), c.region()), "sts"), "aws4_request")
+	sig := hex.EncodeToString(mac(key, "AWS4-HMAC-SHA256\n"+stamp+"\n"+scope+"\n"+hex.EncodeToString(sum[:])))
+	return "k8s-aws-v1." + base64.RawURLEncoding.EncodeToString([]byte("https://"+host+"/?"+query+"&X-Amz-Signature="+sig))
+}
