@@ -65,7 +65,7 @@ VirtoMir tries to be two things at once:
 
 It is a single binary with the web UI built in: no dedicated distribution, no database, no agents inside your machines. Install it on a host that runs KVM, open `https://127.0.0.1:8420/` there, and sign in with your Linux account.
 
-> **Status: 1.6.0.** Tested on Ubuntu 26.04 and Fedora 44, on single hosts and small clusters. It also runs in production on a bare-metal Ubuntu 22.04 server (libvirt 8.0, QEMU 6.2, bonded NICs) with four production machines. High availability has not been tried on real BMC hardware yet, and the VMware import is experimental. Since 1.4 it also manages servers of other platforms: Proxmox VE, XCP-ng and plain KVM hosts were tried on real servers; VMware, Hyper-V, oVirt, Nutanix and OpenStack are experimental. Since 1.5 it also manages what runs inside servers (beta): services, updates, disks, containers and more, [tried on six Linux distributions and Windows](docs/servers.md). New in 1.6 and experimental: machines in public clouds, private networks between servers and published sites, machines that run straight from a backup, and going back to any moment. New in 1.7 and experimental: language models and a queue of jobs on the host's GPUs, pools of desktops, a cloud as the second site, and machines that run on at another host with their memory. Test it before you trust it with production, and tell us what breaks in [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
+> **Status: 1.7.0.** Tested on Ubuntu 26.04 and Fedora 44, on single hosts and small clusters. It also runs in production on a bare-metal Ubuntu 22.04 server (libvirt 8.0, QEMU 6.2, bonded NICs) with four production machines. High availability has not been tried on real BMC hardware yet, and the VMware import is experimental. Since 1.4 it also manages servers of other platforms: Proxmox VE, XCP-ng and plain KVM hosts were tried on real servers; VMware, Hyper-V, oVirt, Nutanix and OpenStack are experimental. Since 1.5 it also manages what runs inside servers (beta): services, updates, disks, containers and more, [tried on six Linux distributions and Windows](docs/servers.md). New in 1.6 and experimental: machines in public clouds, private networks between servers and published sites, machines that run straight from a backup, and going back to any moment. New in 1.7 and experimental: language models and a queue of jobs on the host's GPUs, pools of desktops, a cloud as the second site, and machines that run on at another host with their memory. Test it before you trust it with production, and tell us what breaks in [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
 
 > [!TIP]
 > **Like where this is going? Give it a ⭐.** VirtoMir is built by one person: stars are how other people find it, and they keep it going. To hear about new versions, click **Watch → Custom → Releases**.
@@ -79,8 +79,8 @@ It is a single binary with the web UI built in: no dedicated distribution, no da
 |---|---|
 | **Just look** | Click through the [online demo](https://onurbaydas.github.io/VirtoMir/demo/): made-up hosts, nothing to install. |
 | **Throwaway host** | One command gives you a test VM with VirtoMir inside: [Try VirtoMir without touching your servers](docs/try-in-a-vm.md). |
-| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.6.0_amd64.deb` from the [latest release](https://github.com/onurbaydas/VirtoMir/releases/latest), or the [signed repository](#signed-package-repository-apt--dnf). |
-| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.6.0-1.x86_64.rpm`, or the [signed repository](#signed-package-repository-apt--dnf). |
+| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.7.0_amd64.deb` from the [latest release](https://github.com/onurbaydas/VirtoMir/releases/latest), or the [signed repository](#signed-package-repository-apt--dnf). |
+| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.7.0-1.x86_64.rpm`, or the [signed repository](#signed-package-repository-apt--dnf). |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir`, built from source on [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/); openSUSE: see [below](#signed-package-repository-apt--dnf). |
 
 The package pulls in libvirt and QEMU/KVM if they are missing and starts the service on `127.0.0.1:8420`. It leaves your firewall and networks alone; [Install](#install) says how to let other computers in.
@@ -221,7 +221,7 @@ sudo sed -i 's/127.0.0.1:8420/0.0.0.0:8420/' /etc/default/virtomird && sudo syst
 <summary><b>Debian / Ubuntu package</b></summary>
 
 ```sh
-sudo apt install ./virtomir_1.6.0_amd64.deb   # or _arm64.deb; pulls libvirt and QEMU if missing
+sudo apt install ./virtomir_1.7.0_amd64.deb   # or _arm64.deb; pulls libvirt and QEMU if missing
 ```
 
 Every package does the host setup itself: it pulls in libvirt and QEMU/KVM, starts libvirt if it is not running, and starts `virtomird` (self-signed HTTPS) on `127.0.0.1:8420`. The firewall and existing libvirt networks are left as they are. Members of `virtomir-operator` and `virtomir-viewer` get fewer rights than admins. Flags (listen address, own certificate) go in `/etc/default/virtomird`, then `sudo systemctl restart virtomird`. `sudo apt purge virtomir` also deletes the settings in `/var/lib/virtomir`, but not the backups, containers, invoices and disk keys there; your machines are never touched. Build the package yourself with `scripts/build-deb.sh <version>` on Debian/Ubuntu (Go, Node, gcc, libpam0g-dev).
@@ -231,7 +231,7 @@ Every package does the host setup itself: it pulls in libvirt and QEMU/KVM, star
 <summary><b>Fedora / RHEL package (experimental)</b></summary>
 
 ```sh
-sudo dnf install ./virtomir-1.6.0-1.x86_64.rpm   # or .aarch64.rpm; Fedora 40+ / RHEL 10
+sudo dnf install ./virtomir-1.7.0-1.x86_64.rpm   # or .aarch64.rpm; Fedora 40+ / RHEL 10
 ```
 
 Same service and port; flags go in `/etc/sysconfig/virtomird`. Update with `dnf` or from the UI. Built with `scripts/build-rpm.sh <version>`. With SELinux on, the package (and `install.sh`) loads a small policy module, `virtomir`: without it libvirt refuses virtomird ("Cannot find start time for pid") and QEMU cannot write backups. Storage pool folders and backup locations outside the usual places are given the label for VM images by VirtoMir itself.
@@ -243,8 +243,8 @@ Same service and port; flags go in `/etc/sysconfig/virtomird`. Update with `dnf`
 If libvirt and QEMU/KVM are missing, the installer adds them with apt or dnf. On openSUSE Leap and Tumbleweed, it installs the `kvm_server` and `kvm_tools` patterns with zypper; on Arch Linux and Manjaro, `qemu-full`, `libvirt`, `edk2-ovmf`, `swtpm` and `dnsmasq` with pacman (not tried on a fresh Arch install yet).
 
 ```sh
-tar xzf virtomir_v1.6.0_linux_amd64.tar.gz
-sudo ./virtomir_v1.6.0_linux_amd64/install.sh
+tar xzf virtomir_v1.7.0_linux_amd64.tar.gz
+sudo ./virtomir_v1.7.0_linux_amd64/install.sh
 ```
 
 The installer puts `virtomird` in `/usr/local/bin`, adds a PAM service (`/etc/pam.d/virtomir`) and a systemd unit, starts it and prints the address; it leaves the firewall as it is. The SELinux policy is loaded only when SELinux is enabled, so the default AppArmor setup needs no SELinux module.

@@ -1,6 +1,6 @@
 pkgbase = virtomir-bin
 	pkgdesc = A Detailed Control Deck for Virtual Environments (KVM / QEMU / libvirt)
-	pkgver = 1.6.0
+	pkgver = 1.7.0
 	pkgrel = 1
 	url = https://github.com/onurbaydas/VirtoMir
 	arch = x86_64
@@ -15,9 +15,9 @@ pkgbase = virtomir-bin
 	provides = virtomir
 	conflicts = virtomir
 	backup = etc/pam.d/virtomir
-	source_x86_64 = virtomir-bin-1.6.0-x86_64.tar.gz::https://github.com/onurbaydas/VirtoMir/releases/download/v1.6.0/virtomir_v1.6.0_linux_amd64.tar.gz
-	sha256sums_x86_64 = af4028dea9880d58b69b2037db3704e0d336fcc729c5dc6a1f1de76a89fd6328
-	source_aarch64 = virtomir-bin-1.6.0-aarch64.tar.gz::https://github.com/onurbaydas/VirtoMir/releases/download/v1.6.0/virtomir_v1.6.0_linux_arm64.tar.gz
-	sha256sums_aarch64 = f9ef2c9ea48b5ad64f18cad3fb76714045ec13c4e20c51665ef6e899375a6aea
+	source_x86_64 = virtomir-bin-1.7.0-x86_64.tar.gz::https://github.com/onurbaydas/VirtoMir/releases/download/v1.7.0/virtomir_v1.7.0_linux_amd64.tar.gz
+	sha256sums_x86_64 = 9115b2a511140547763e1d3fea529517f0d03b0f08b7fe47f0b3d74c9efa8056
+	source_aarch64 = virtomir-bin-1.7.0-aarch64.tar.gz::https://github.com/onurbaydas/VirtoMir/releases/download/v1.7.0/virtomir_v1.7.0_linux_arm64.tar.gz
+	sha256sums_aarch64 = 7df3f55b27e8de4dbc196aaaa8b588dff9eb65293a92685506db354a8ab6561b
 
 pkgname = virtomir-bin
