@@ -183,6 +183,8 @@ func requiredRole(method, path string) auth.Role {
 	case strings.HasPrefix(path, "/api/v1/containers/") && strings.HasSuffix(path, "/logs"),
 		strings.HasPrefix(path, "/api/v1/domains/") && strings.HasSuffix(path, "/container/log"):
 		return auth.Operator // applications write their users' data and tokens there
+	case strings.HasPrefix(path, "/api/v1/instant/looks"): // the data of a machine
+		return auth.Admin
 	case strings.HasPrefix(path, "/api/v1/instant/proofs/"): // pictures of a machine's screen
 		return auth.Operator
 	case strings.Contains(path, "/console/"), hypervisorScreen(path):

@@ -5,12 +5,13 @@
   import { api, errorText, type Job } from '../api'
   import { formatBytes } from '../format'
   import { t } from '../i18n.svelte'
-  import { checkLabel, instant, newPlan, planProblem, PRESETS, senseReason, type InstantOverview, type ProofMachine, type ProofPlan } from '../instant'
+  import { checkLabel, instant, newPlan, planProblem, PRESETS, senseReason, type BackupLook, type InstantOverview, type ProofMachine, type ProofPlan } from '../instant'
   import { track } from '../jobs'
   import { list } from '../reply'
   import { machineHref, router } from '../router.svelte'
   import { session } from '../session.svelte'
   import { toasts } from '../toast.svelte'
+  import BackupDatabases from './BackupDatabases.svelte'
   import ConfirmButton from './ConfirmButton.svelte'
   import Dialog from './Dialog.svelte'
 
@@ -31,6 +32,7 @@
   let admin = $derived(session.can('admin'))
   let suspects = $derived((data?.senses ?? []).filter((s) => s.state === 'suspicious'))
   let learning = $derived((data?.senses ?? []).filter((s) => s.state === 'learning').length)
+  let look = $state<BackupLook | null>(null)
   let shown = $state('') // the proof that is unfolded
 
   const RESULT: Record<string, string> = { passed: t('passed'), failed: t('failed'), unclear: t('unclear') }
@@ -156,6 +158,22 @@
       {/each}
     </section>
   {/if}
+
+  {#if data.looks.some((x) => x.found.length)}
+    <section class="ui-panel card">
+      <h2>{t('Backups that are open for their databases')}</h2>
+      {#each data.looks.filter((x) => x.found.length) as s (s.id)}
+        <div class="row">
+          <div class="grow">
+            <strong>{s.machine.domain}</strong>
+            <span class="hint">{t('{name}, backup of {time}', { name: s.found.flatMap((f) => f.databases.map((d) => d.name)).join(', '), time: when(s.machine.created) })}{s.until ? ` · ${t('thrown away at {time}', { time: when(s.until) })}` : ''}</span>
+          </div>
+          <button class="ui-btn sm" disabled={!admin} title={session.why('admin')} onclick={() => (look = s)}>{t('Databases…')}</button>
+        </div>
+      {/each}
+    </section>
+  {/if}
+  {#if look}<BackupDatabases {look} onclose={() => { look = null; void load() }} />{/if}
 
   <section class="ui-panel card">
     <header>

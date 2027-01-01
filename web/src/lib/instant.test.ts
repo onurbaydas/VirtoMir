@@ -41,6 +41,12 @@ describe('instant', () => {
     ask('POST', `/sessions/${id}/move`)!.job!.done!('')
     expect(over().sessions[0].state).toBe('moved')
     expect(ask('DELETE', `/sessions/${id}`)?.status).toBe(204)
+    const db = ask('POST', '/looks', { backup: 'web/1' })!.job!
+    db.done('')
+    expect((ask('GET', `/looks/${db.result}/databases/postgresql/shop/tables`)!.json as { tables: string[] }).tables).toContain('public.orders')
+    expect(ask('GET', `/looks/${db.result}/databases/postgresql/shop/dump`)?.status).toBe(422)
+    expect(ask('DELETE', `/sessions/${db.result}`)?.status).toBe(204)
+    expect(ask('GET', `/looks/${db.result}/databases/postgresql/shop/tables`)?.status).toBe(404)
     const before = over().proofs.length
     ask('POST', '/prove', { backup: 'web/1' })!.job!.done!('')
     expect(over().proofs.length).toBe(before + 1)

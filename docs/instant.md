@@ -20,6 +20,18 @@ shared folders and disks that are not in the backup are left out. UEFI settings 
 and machines of other platforms have to be restored. A machine with snapshots or backups of its own has to lose them before it moves.
 The backup's checksums are not compared first, because that takes as long as a restore: use **Verify** for that.
 
+## Take a database or a table out of a backup
+
+**Backups → Databases…** starts the backup as a machine without a network, waits until its database server has repaired itself
+(the backup was taken while it ran), and lists the databases and their tables. Each can be downloaded as a compressed SQL file, a
+whole database or a single table. The machine is thrown away an hour after the last download, or at once with **Done**.
+
+- MariaDB, MySQL, PostgreSQL and MongoDB (as its own archive format), in Linux systems that installed them as a service. Databases
+  in containers inside the machine, SQL Server and Oracle are not found.
+- It needs the guest agent in the machine. Fedora and Red Hat systems keep the agent from running programs; use **Start now…** there.
+- Only admins see what is inside and take it out, and every download is written to the activity log.
+- While it is open, the machine needs the memory it had.
+
 ## Prove that backups work
 
 A proof starts the newest backups of one or more machines, in order, in networks that lead nowhere (not even to the host), waits

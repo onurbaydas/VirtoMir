@@ -1,16 +1,18 @@
 <script lang="ts">
   // What a backup can do without being restored: start at once, or prove itself.
+  import Database from '@lucide/svelte/icons/database'
   import Play from '@lucide/svelte/icons/play'
   import FlaskConical from '@lucide/svelte/icons/flask-conical'
   import { api, errorText, type BackupInfo, type Pool } from '../api'
   import { cluster } from '../cluster.svelte'
   import { formatBytes } from '../format'
   import { t } from '../i18n.svelte'
-  import { instant, instantName } from '../instant'
+  import { instant, instantName, type BackupLook } from '../instant'
   import { track } from '../jobs'
   import { machineHref, router } from '../router.svelte'
   import { session } from '../session.svelte'
   import { toasts } from '../toast.svelte'
+  import BackupDatabases from './BackupDatabases.svelte'
   import Dialog from './Dialog.svelte'
 
   /** host: the cluster member the backup is on, when it is not necessarily the one shown. */
@@ -78,6 +80,26 @@
       toasts.push({ kind: 'error', title: t('Could not start'), detail: errorText(e) })
     }
   }
+  let look = $state<BackupLook | null>(null)
+  let looking = $state(false)
+  async function databases() {
+    looking = true
+    try {
+      track(await instant.look(backup.id, host), {
+        success: t('The databases of {name} are ready', { name: backup.domain }),
+        host,
+        onSuccess: async (j) => {
+          looking = false
+          look = (await instant.overview(host)).looks.find((x) => x.id === j.result) ?? null
+          onchange?.()
+        },
+        onFailure: () => (looking = false),
+      })
+    } catch (e) {
+      looking = false
+      toasts.push({ kind: 'error', title: t('Could not start'), detail: errorText(e) })
+    }
+  }
   let missing = $derived(!pools.length ? t('There is no started directory or NFS pool. Create one under Storage first.') : !/^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/.test(name) ? t('Give the machine a name (letters, digits, . _ + -).') : risky && !force ? t('Confirm the risk first.') : '')
 </script>
 
@@ -88,7 +110,12 @@
   <button class="ui-btn sm" disabled={!session.can('admin')} title={session.why('admin') || t('Run a machine straight from this backup, without copying it first')} onclick={ask}>
     <Play size={14} /> {t('Start now…')}
   </button>
+  <button class="ui-btn sm ghost" disabled={!session.can('admin') || looking} title={session.why('admin') || t('Take a database or a single table out of this backup')} onclick={databases}>
+    <Database size={14} /> {looking ? t('Starting it…') : t('Databases…')}
+  </button>
 {/if}
+
+{#if look}<BackupDatabases {look} {host} onclose={() => { look = null; onchange?.() }} />{/if}
 
 <Dialog {open} title={t('Start from the backup')} subtitle={`${backup.domain}, ${new Date(backup.created).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`} onclose={() => (open = false)}>
   <form id="instant-form" class="form" onsubmit={start}>

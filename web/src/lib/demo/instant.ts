@@ -14,8 +14,8 @@ interface DemoBackup {
 export interface InstantDemo {
   status: number
   json?: unknown
-  /** A job to start; done runs at its end with the UUID of the machine that was made, if any. */
-  job?: { kind: string; title: string; machine?: string; done: (uuid: string) => void }
+  /** A job to start; done runs at its end with the UUID of the machine that was made, if any. result: what the job answers with instead. */
+  job?: { kind: string; title: string; machine?: string; result?: string; done: (uuid: string) => void }
   /** A machine that is deleted again. */
   remove?: string
 }
@@ -37,7 +37,7 @@ function start(backups: DemoBackup[]): InstantOverview {
     ? [{ id: 'plan-1', name: 'Shop', enabled: true, every: 'monthly', day: 1, weekday: 0, at: '04:00', bootMinutes: 10, checkMinutes: 5, lastRun: ago(12), nextRun: ago(-18),
         machines: names.slice(0, 2).map((b) => ({ uuid: b.domainUuid, name: b.domain, checks: [{ kind: 'port', port: b.domain.startsWith('db') ? 5432 : 443 }] })) }]
     : []
-  return { settings: { senseOff: false, moveLimitMiB: 0 }, sessions: [], plans, proofs: names.length ? [proof(plans[0].name, plans[0].machines, backups, 12)] : [], senses }
+  return { settings: { senseOff: false, moveLimitMiB: 0 }, sessions: [], looks: [], plans, proofs: names.length ? [proof(plans[0].name, plans[0].machines, backups, 12)] : [], senses }
 }
 
 function proof(name: string, machines: ProofPlan['machines'], backups: DemoBackup[], days = 0): Proof {
@@ -62,6 +62,28 @@ export function instantDemo(method: string, path: string, body: any, ctx: { back
   if (what === 'settings') {
     st.settings = { senseOff: !!body?.senseOff, moveLimitMiB: Number(body?.moveLimitMiB) || 0 }
     return { status: 200, json: st.settings }
+  }
+  if (what === 'looks' && !id) {
+    const b = ctx.backups.find((x) => x.id === body?.backup)
+    if (!b) return no(`not found: no backup ${body?.backup}`, 404)
+    if (!/db|shop|web|erp/i.test(b.domain)) return no('no MariaDB, MySQL, PostgreSQL or MongoDB server was found in this backup', 409)
+    const look = st.looks.find((x) => x.machine.backup === b.id)?.id ?? `look-${++seq}`
+    return { status: 202, job: { kind: 'instant-look', title: 'Find the databases in a backup', result: look, done: () => {
+      if (st.looks.some((x) => x.id === look)) return
+      st.looks.unshift({ id: look, state: 'running', network: 'off', by: 'demo', started: new Date().toISOString(), until: new Date(Date.now() + 3600e3).toISOString(),
+        found: [{ engine: 'postgresql', version: '17.2', databases: [{ name: 'shop', sizeBytes: 812 * 2 ** 20, tables: 4 }, { name: 'crm', sizeBytes: 96 * 2 ** 20, tables: 2 }] }],
+        machine: { uuid: '', name: `look-${b.domain}`, backup: b.id, domain: b.domain, origin: b.domainUuid, created: b.created, pool: 'default', needBytes: b.sizeBytes, notes: [] } })
+    } } }
+  }
+  if (what === 'looks') {
+    const [db, last] = path.split('/').slice(6)
+    if (!st.looks.some((x) => x.id === id)) return no('not found: this backup is not open any more', 404)
+    if (last === 'tables') return { status: 200, json: { tables: db === 'shop' ? ['public.customers', 'public.order_items', 'public.orders', 'public.products'] : ['public.contacts', 'public.notes'] } }
+    return no('The demo has no data to hand out; this needs a real host.')
+  }
+  if (what === 'sessions' && st.looks.some((x) => x.id === id)) {
+    st.looks = st.looks.filter((x) => x.id !== id)
+    return { status: 204 }
   }
   if (what === 'sessions' && !id) {
     const b = ctx.backups.find((x) => x.id === body?.backup)

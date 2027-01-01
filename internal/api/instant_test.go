@@ -2,13 +2,17 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"github.com/onurbaydas/virtomir/internal/admin"
 	"github.com/onurbaydas/virtomir/internal/auth"
 	"github.com/onurbaydas/virtomir/internal/instant"
 	"github.com/onurbaydas/virtomir/internal/virt"
@@ -70,6 +74,10 @@ func TestInstantAPI(t *testing.T) {
 		{auth.Admin, "DELETE", "/plans/none", "", http.StatusNotFound},
 		{auth.Admin, "PUT", "/settings", `{"senseOff":true,"moveLimitMiB":100}`, http.StatusOK},
 		{auth.Admin, "POST", "/senses/web/fine", `{"backup":"web/1"}`, http.StatusNotFound},
+		{auth.Operator, "POST", "/looks", `{"backup":"web/1"}`, http.StatusForbidden},
+		{auth.Operator, "GET", "/looks/s2/databases/mysql/shop/dump", "", http.StatusForbidden},
+		{auth.Admin, "GET", "/looks/s2/databases/mysql/shop/dump", "", http.StatusNotFound},
+		{auth.Admin, "GET", "/looks/none/databases/mysql/shop/tables", "", http.StatusNotFound},
 		{auth.Operator, "POST", "/prove", `{"backup":"web/1"}`, http.StatusForbidden},
 	} {
 		if w := ask(c.role, c.method, c.path, c.body); w.Code != c.want {
@@ -83,4 +91,27 @@ func TestInstantAPI(t *testing.T) {
 	if page := ask(auth.Operator, "GET", "/proofs/p1/report", ""); strings.Contains(page.Body.String(), "web<b>") || !strings.Contains(page.Header().Get("Content-Security-Policy"), "sandbox") {
 		t.Error("a machine's name is markup in the report")
 	}
+}
+
+func TestWaitDatabases(t *testing.T) {
+	n := 0
+	ask := func(e string) (admin.DatabaseServer, error) {
+		if n++; e == "mysql" && n > 3 {
+			return admin.DatabaseServer{Databases: []admin.Database{{Name: "shop"}, {Name: "mysql", System: true}}}, nil
+		}
+		return admin.DatabaseServer{}, errors.New("it is off")
+	}
+	synctest.Test(t, func(t *testing.T) {
+		began := time.Now()
+		got, err := waitDatabases(t.Context(), []string{"postgresql", "mysql"}, ask, 3*time.Second, func(string) {})
+		if err != nil || len(got) != 2 || got[0].Error != "it is off" || len(got[1].Databases) != 1 || time.Since(began) > time.Minute {
+			t.Errorf("%+v %v after %s", got, err, time.Since(began))
+		}
+		if _, err := waitDatabases(t.Context(), []string{"postgresql"}, ask, 3*time.Second, func(string) {}); err == nil || !strings.Contains(err.Error(), "it is off") {
+			t.Errorf("none answers: %v", err)
+		}
+		if got, err := waitDatabases(t.Context(), nil, ask, time.Second, func(string) {}); err != nil || len(got) != 0 {
+			t.Errorf("none installed: %v %v", got, err)
+		}
+	})
 }

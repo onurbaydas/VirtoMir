@@ -336,21 +336,76 @@ func Query(ctx context.Context, h Host, engine, database, text string) (Rows, er
 	return r, nil
 }
 
+// ServersIn names the database servers that are installed and can be dumped. A client without
+// a server does not count.
+func ServersIn(ctx context.Context, h Host) ([]string, error) {
+	out, err := sh(ctx, h, `PATH=$PATH:/usr/sbin:/usr/libexec:/usr/local/sbin
+{ command -v mariadbd || command -v mysqld; } >/dev/null && echo mysql
+{ command -v postgres || ls -d /usr/lib/postgresql/*/bin/postgres /usr/pgsql-*/bin/postgres /usr/libexec/postgresql*/postgres 2>/dev/null | grep -q .; } >/dev/null && echo postgresql
+command -v mongod >/dev/null && echo mongodb
+true`)
+	return lines(string(out)), err
+}
+
+// TablesOf lists the tables of a database (MongoDB: its collections), PostgreSQL's with their
+// schema.
+func TablesOf(ctx context.Context, h Host, engine, database string) ([]string, error) {
+	if !dbNameRE.MatchString(database) {
+		return nil, invalidf("%q is not a database", database)
+	}
+	script, ok := map[string]string{
+		"mysql":      `my -NBe 'show full tables' "$1" | sed -n 's/\tBASE TABLE$//p'`,
+		"postgresql": `pg -d "$1" -Atc "select n.nspname||'.'||c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind in ('r','p') and n.nspname not in ('pg_catalog','information_schema') and n.nspname not like 'pg_toast%' order by 1"`,
+		"mongodb":    `mg "$1" --eval 'db.getCollectionNames().join("\n")'`,
+	}[engine]
+	if !ok {
+		return nil, notFoundf("%q has no tables", engine)
+	}
+	out, err := sh(ctx, h, dbScript+script, database)
+	t := lines(string(out))
+	return t, err
+}
+
+// checkTable refuses names that could be taken for something else than a table.
+func checkTable(engine, t string) error {
+	bad := t == "" || len(t) > 130 || t[0] == '-' || strings.ContainsFunc(t, func(r rune) bool { return r < ' ' || strings.ContainsRune("\"'`\\*?", r) })
+	if bad || engine == "postgresql" && !strings.Contains(t, ".") {
+		return invalidf("%q is not a table that can be taken out by itself; take the whole database", t)
+	}
+	return nil
+}
+
 // Dump streams a database as SQL (or MongoDB's archive), compressed.
 func Dump(ctx context.Context, h Host, engine, database string, w io.Writer) error {
+	return DumpTable(ctx, h, engine, database, "", w)
+}
+
+// DumpTable is Dump for one table ("" for all).
+func DumpTable(ctx context.Context, h Host, engine, database, table string, w io.Writer) error {
 	if engine != "mysql" && engine != "postgresql" && engine != "mongodb" {
 		return invalidf("copy the data file of Redis instead: /var/lib/redis/dump.rdb")
 	}
 	if !dbNameRE.MatchString(database) {
 		return invalidf("%q is not a database", database)
 	}
+	args := []string{database}
+	if table != "" {
+		if err := checkTable(engine, table); err != nil {
+			return err
+		}
+		if engine == "postgresql" { // a pattern for pg_dump, unless quoted
+			schema, name, _ := strings.Cut(table, ".")
+			table = `"` + schema + `"."` + name + `"`
+		}
+		args = append(args, table)
+	}
 	return pipe(ctx, h, dbScript+`f=$(mktemp) || exit 1; trap 'rm -f "$f"' EXIT
 `+map[string]string{
-		"mysql":      `c=$(command -v mariadb-dump || command -v mysqldump) || exit 44; "$c" --single-transaction --routines --triggers --events "$1" >"$f"`,
-		"postgresql": `aspg pg_dump "$1" >"$f"`,
-		"mongodb":    `mongodump --quiet --archive --db "$1" >"$f"`,
+		"mysql":      `c=$(command -v mariadb-dump || command -v mysqldump) || exit 44; "$c" --single-transaction --triggers $([ $# = 1 ] && echo --routines --events) "$@" >"$f"`,
+		"postgresql": `aspg pg_dump ${2:+--table="$2"} "$1" >"$f"`,
+		"mongodb":    `mongodump --quiet --archive --db "$1" ${2:+--collection "$2"} >"$f"`,
 	}[engine]+` || exit 1
-gzip -c "$f"`, w, database)
+gzip -c "$f"`, w, args...)
 }
 
 // Restore runs a dump into a database; it may be compressed.

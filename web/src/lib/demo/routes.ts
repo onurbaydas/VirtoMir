@@ -1786,7 +1786,7 @@ export function handle(method: string, url: URL, body: any): Reply {
       return json(job(j.kind, j.title, 4000, () => {
         const uuid = j.machine ? addMachine(host.id, { name: j.machine, state: 'running' }).uuid : ''
         j.done(uuid)
-        return uuid
+        return j.result ?? uuid
       }), inst.status)
     return inst.json === undefined ? none() : json(inst.json, inst.status)
   }

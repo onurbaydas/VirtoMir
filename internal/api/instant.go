@@ -20,18 +20,21 @@ type instantAPI struct {
 }
 
 func (a *instantAPI) routes(mux *routeMux) {
-	mux.HandleFunc("GET /api/v1/instant", a.overview)                       // viewer
-	mux.HandleFunc("PUT /api/v1/instant/settings", a.putSettings)           // admin
-	mux.HandleFunc("POST /api/v1/instant/sessions", a.start)                // admin
-	mux.HandleFunc("POST /api/v1/instant/sessions/{id}/move", a.move)       // admin
-	mux.HandleFunc("DELETE /api/v1/instant/sessions/{id}", a.discard)       // admin
-	mux.HandleFunc("POST /api/v1/instant/prove", a.prove)                   // admin
-	mux.HandleFunc("PUT /api/v1/instant/plans", a.putPlan)                  // admin
-	mux.HandleFunc("DELETE /api/v1/instant/plans/{id}", a.deletePlan)       // admin
-	mux.HandleFunc("POST /api/v1/instant/plans/{id}/run", a.runPlan)        // admin
-	mux.HandleFunc("GET /api/v1/instant/proofs/{id}/report", a.report)      // operator
-	mux.HandleFunc("GET /api/v1/instant/proofs/{id}/screens/{n}", a.screen) // operator
-	mux.HandleFunc("POST /api/v1/instant/senses/{machine}/fine", a.fine)    // admin
+	mux.HandleFunc("GET /api/v1/instant", a.overview)                                                   // viewer
+	mux.HandleFunc("PUT /api/v1/instant/settings", a.putSettings)                                       // admin
+	mux.HandleFunc("POST /api/v1/instant/sessions", a.start)                                            // admin
+	mux.HandleFunc("POST /api/v1/instant/sessions/{id}/move", a.move)                                   // admin
+	mux.HandleFunc("DELETE /api/v1/instant/sessions/{id}", a.discard)                                   // admin
+	mux.HandleFunc("POST /api/v1/instant/prove", a.prove)                                               // admin
+	mux.HandleFunc("POST /api/v1/instant/looks", a.look)                                                // admin
+	mux.HandleFunc("GET /api/v1/instant/looks/{id}/databases/{engine}/{database}/tables", a.lookTables) // admin
+	mux.HandleFunc("GET /api/v1/instant/looks/{id}/databases/{engine}/{database}/dump", a.lookDump)     // admin
+	mux.HandleFunc("PUT /api/v1/instant/plans", a.putPlan)                                              // admin
+	mux.HandleFunc("DELETE /api/v1/instant/plans/{id}", a.deletePlan)                                   // admin
+	mux.HandleFunc("POST /api/v1/instant/plans/{id}/run", a.runPlan)                                    // admin
+	mux.HandleFunc("GET /api/v1/instant/proofs/{id}/report", a.report)                                  // operator
+	mux.HandleFunc("GET /api/v1/instant/proofs/{id}/screens/{n}", a.screen)                             // operator
+	mux.HandleFunc("POST /api/v1/instant/senses/{machine}/fine", a.fine)                                // admin
 }
 
 // needs refuses a caller below role, whatever the table in access.go says.
@@ -60,8 +63,12 @@ func (a *instantAPI) overview(w http.ResponseWriter, r *http.Request) {
 	if !a.needs(w, r, auth.Viewer) {
 		return
 	}
+	looks := []instant.Session{}
+	if identity(r).Role >= auth.Admin { // they name what is inside
+		looks = a.svc.Looks()
+	}
 	a.s.writeJSON(w, http.StatusOK, map[string]any{
-		"settings": a.svc.Settings(), "sessions": a.svc.Sessions(), "plans": a.svc.Plans(), "proofs": a.svc.Proofs(), "senses": a.svc.Senses(),
+		"looks": looks, "settings": a.svc.Settings(), "sessions": a.svc.Sessions(), "plans": a.svc.Plans(), "proofs": a.svc.Proofs(), "senses": a.svc.Senses(),
 	})
 }
 

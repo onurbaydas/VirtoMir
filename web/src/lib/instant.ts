@@ -17,6 +17,13 @@ export interface InstantSession {
   untouched?: boolean
 }
 
+/** A backup that is on for its databases. */
+export interface BackupLook extends InstantSession {
+  found: { engine: string; version: string; databases: { name: string; sizeBytes: number; tables: number }[]; error?: string }[]
+  until?: string
+}
+export const ENGINES: Record<string, string> = { mysql: 'MariaDB / MySQL', postgresql: 'PostgreSQL', mongodb: 'MongoDB' }
+
 export type CheckKind = 'service' | 'port' | 'http'
 export interface ProofCheck {
   kind: CheckKind
@@ -95,6 +102,7 @@ export interface Sense {
 export interface InstantOverview {
   settings: { senseOff: boolean; moveLimitMiB: number }
   sessions: InstantSession[]
+  looks: BackupLook[]
   plans: ProofPlan[]
   proofs: Proof[]
   senses: Sense[]
@@ -106,11 +114,12 @@ const enc = encodeURIComponent
 const at = (path: string, host?: string) => (host ? `/api/v1/hosts/${enc(host)}/instant${path}` : base + path)
 
 export const instant = {
-  overview: async (): Promise<InstantOverview> => {
-    const r = await api.get<Partial<InstantOverview>>(base)
+  overview: async (host?: string): Promise<InstantOverview> => {
+    const r = await api.get<Partial<InstantOverview>>(at('', host))
     return {
       settings: r.settings ?? { senseOff: false, moveLimitMiB: 0 },
       sessions: list(r.sessions).map((s) => ({ ...s, machine: { ...s.machine, notes: list(s.machine?.notes) } })),
+      looks: list(r.looks).map((s) => ({ ...s, found: list(s.found).map((f) => ({ ...f, databases: list(f.databases) })) })),
       plans: list(r.plans).map((p) => ({ ...p, machines: list(p.machines).map((m) => ({ ...m, checks: list(m.checks) })) })),
       proofs: list(r.proofs).map((p) => ({ ...p, machines: list(p.machines).map((m) => ({ ...m, checks: list(m.checks) })) })),
       senses: list(r.senses).map((s) => ({ ...s, measures: list(s.measures) })),
@@ -120,7 +129,14 @@ export const instant = {
   start: (r: { backup: string; name: string; pool: string; network: string; force: boolean }, host?: string) => api.post<Job>(at('/sessions', host), r),
   prove: (backup: string, host?: string) => api.post<Job>(at('/prove', host), { backup }),
   move: (id: string) => api.post<Job>(`${base}/sessions/${enc(id)}/move`, {}),
-  discard: (id: string) => api.delete<void>(`${base}/sessions/${enc(id)}`),
+  discard: (id: string, host?: string) => api.delete<void>(at(`/sessions/${enc(id)}`, host)),
+  look: (backup: string, host?: string) => api.post<Job>(at('/looks', host), { backup }),
+  tables: async (id: string, engine: string, db: string, host?: string) =>
+    list((await api.get<{ tables: string[] }>(at(`/looks/${enc(id)}/databases/${enc(engine)}/${enc(db)}/tables`, host))).tables),
+  dumpURL: (id: string, engine: string, db: string, table = '', host?: string) => {
+    const path = at(`/looks/${enc(id)}/databases/${enc(engine)}/${enc(db)}/dump`, host) + (table ? `?table=${enc(table)}` : '')
+    return host ? path : scoped(path)
+  },
   savePlan: (p: ProofPlan) => api.put<ProofPlan>(`${base}/plans`, p),
   removePlan: (id: string) => api.delete<void>(`${base}/plans/${enc(id)}`),
   runPlan: (id: string) => api.post<Job>(`${base}/plans/${enc(id)}/run`, {}),

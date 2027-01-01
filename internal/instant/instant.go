@@ -97,6 +97,9 @@ type Session struct {
 	Error    string              `json:"error,omitempty"` // why the last move stopped
 	// Untouched: the backup's files are as they were before (said when it is finished).
 	Untouched *bool `json:"untouched,omitempty"`
+	// Found and Until belong to a backup that is open for its databases (look.go).
+	Found []Found    `json:"found,omitempty"`
+	Until *time.Time `json:"until,omitempty"`
 }
 
 // Settings are for the whole host.
@@ -136,10 +139,11 @@ type Service struct {
 	o    Options
 	path string
 
-	mu   sync.Mutex
-	st   state
-	busy map[string]bool // sessions and "proof" that a goroutine of this process works on
-	bad  error           // the state file could not be read: nothing is started
+	mu    sync.Mutex
+	st    state
+	using map[string]int  // readers of the machines of look.go
+	busy  map[string]bool // sessions and "proof" that a goroutine of this process works on
+	bad   error           // the state file could not be read: nothing is started
 
 	now   func() time.Time
 	every time.Duration // between two looks at a machine that is coming up
@@ -228,13 +232,16 @@ func (s *Service) SetSettings(st Settings) error {
 	return s.change(func(x *state) { x.Settings = st })
 }
 
-// Sessions lists the machines, newest first. Those of a proof belong to the proof.
-func (s *Service) Sessions() []Session {
+// Sessions lists the machines, newest first. Those of a proof belong to the proof,
+// those that are on for their databases are in Looks.
+func (s *Service) Sessions() []Session { return s.sessions("") }
+
+func (s *Service) sessions(purpose string) []Session {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := []Session{}
 	for _, x := range s.st.Sessions {
-		if x.Purpose != forProof {
+		if x.Purpose == purpose {
 			out = append(out, x)
 		}
 	}
@@ -463,7 +470,7 @@ func (s *Service) look(id string) (resume bool) {
 	if err != nil || x.State == Moved {
 		return false
 	}
-	if x.State == Starting || x.State == Discarding || x.Purpose == forProof {
+	if x.State == Starting || x.State == Discarding || x.Purpose == forProof || s.lookOver(x) {
 		if err := s.discard(x.ID); err != nil {
 			s.o.Log.Warn("a machine from a backup stays for now", "machine", x.Machine.Name, "err", err)
 		}
