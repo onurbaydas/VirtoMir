@@ -92,7 +92,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - **Restore tests**: on a schedule the newest backup is restored, started without a network, checked and deleted again; a backup that does not come up raises an alert
 - **Start from a backup** *(experimental, [how it works](instant.md))*: a machine runs from its backup within seconds, without copying it first; the backup is never written to. Move it to its pool while it runs, or throw it away
 - **Files, mail and databases out of a backup** *(experimental, [how it works](instant.md))*: a file or folder, one message or a whole mailbox (Maildir, mbox), a database or a single table of MariaDB, MySQL, PostgreSQL or MongoDB, without restoring the machine
-- **Go back in time** *(experimental, [how it works](go-back-in-time.md))*: every write of a machine, or a state every few minutes, is kept for hours or days on other storage; choose a moment on a slider and get a new machine of it, or put the machine back with its present disks kept. With a second copy on another member of the cluster, or on an NFS pool, another host can make the machine again after a crash, with about a second lost
+- **Go back in time** *(experimental, [how it works](go-back-in-time.md))*: every write of a machine, or a state every few minutes, is kept for hours or days on other storage; choose a moment on a slider and get a new machine of it, or put the machine back with its present disks kept. With a second copy on another member of the cluster, or on an NFS pool, another host can make the machine again after a crash, with about a second lost; if its memory is kept too, it runs on there from the last saved moment instead of starting anew
 - **Proof that backups work** *(experimental)*: backups of one machine, several or a recovery plan start in a network that leads nowhere; their ports, services and web pages are asked through the guest agent, the screen is photographed, and a dated report is kept. By hand or on a schedule
 - **Backups that look encrypted** *(experimental)*: each new backup is compared with the machine's own past; when it looks like ransomware was there, the last clean backup is named and kept
 - **Backup API** for other backup software: whole disks or only what changed since the last time, over HTTPS with a token that can do nothing else ([the API](backup-api.md), [which products](backup-products.md)); with a plug-in for **Bareos**
@@ -1617,17 +1617,25 @@ VirtoMir can keep what a machine writes to its disks and give you the disks as t
 Find it on the machine's **Backups** tab under **Go back in time**. It does not replace backups: the journal
 covers hours or days, and it is one copy.
 
-## Two ways to record
+## Three ways to record
 
-| | Every write | A state every few minutes |
-|---|---|---|
-| Moments to choose | each single write | one per interval, 1 minute at the shortest |
-| Cost for the machine | each write waits until the journal has it | a short pass over what changed |
-| Disks | any image or block device that is not encrypted or shared | qcow2 only |
-| Lost when this host loses power | about the last second; the panel shows how much now | up to one interval |
+| | Every write | A state every few minutes | Disks and memory |
+|---|---|---|---|
+| Moments to choose | each single write | one per interval, 1 minute at the shortest | one per interval, 10 seconds at the shortest |
+| Cost for the machine | each write waits until the journal has it | a short pass over what changed | its memory is read while it runs, then it stands still for a moment as at the end of a live migration |
+| Disks | any image or block device that is not encrypted or shared | qcow2 only | image files |
+| Lost when this host loses power | about the last second; the panel shows how much now | up to one interval | up to one interval |
 
-All disks of a machine share one journal, so a moment is the same moment on every disk. Memory is not kept: a
-machine made from a moment starts as after a power cut, and its programs repair what they were writing.
+All disks of a machine share one journal, so a moment is the same moment on every disk. With the first two
+ways memory is not kept: a machine made from a moment starts as after a power cut, and its programs repair what
+they were writing.
+
+The third way keeps a machine ready to run on. When its host fails, it goes on elsewhere from the last saved moment,
+with everything that was open, instead of starting anew. Between two moments the machine writes into an extra
+image next to its own; what is in there gets into its own image the next time, when recording pauses, and when the
+machine is off. The newest two memories are kept, each about as large as the memory the machine uses, and each is
+sent to the second copy, so choose the interval to suit the line. It is not possible with passed-through devices,
+folders of the host and confidential machines.
 
 ## What it takes
 
@@ -1665,9 +1673,12 @@ Then:
 1. Make sure the failed host is off. VirtoMir cannot switch it off for you here.
 2. Open **Backups** on another host. Machines recorded by other hosts are listed there; choose **Take over**.
    VirtoMir watches the journal for a few seconds and refuses if the other host still writes it.
-3. Choose **Make the machine here**, with the identity of the original, and start it.
+3. Choose **Make the machine here**, with the identity of the original, and start it. If its memory was kept,
+   **Let it run on here** does both, and it goes on where it was. Open connections are usually lost, and what it
+   told others since the last moment has not happened for it: an order confirmed in the last seconds is not in its
+   database. If the processor here is too different for the memory, it starts as after a power cut and the job says so.
 
-This is a restart with at most about a second lost, not a machine that runs on. Running on without a restart needs
+Either way something is lost: about a second with every write, one interval with memory. Losing nothing needs
 memory checkpoints many times a second and a comparison of both copies' network traffic (QEMU calls it COLO).
 libvirt has no support for it, and some distributions build QEMU without all of its parts. VirtoMir shows what the
 host's QEMU has and does not offer the feature.
