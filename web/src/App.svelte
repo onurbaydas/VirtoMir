@@ -42,6 +42,7 @@
   import ProjectsPage from './lib/pages/ProjectsPage.svelte'
   import CatalogPage from './lib/pages/CatalogPage.svelte'
   import CustomersPage from './lib/pages/CustomersPage.svelte'
+  import EnvironmentsPage from './lib/pages/EnvironmentsPage.svelte'
   import HealthPage from './lib/pages/HealthPage.svelte'
   import InvoicesPage from './lib/pages/InvoicesPage.svelte'
   import NotFound from './lib/pages/NotFound.svelte'
@@ -232,6 +233,8 @@
           <HealthPage />
         {:else if route.name === 'customers'}
           <CustomersPage />
+        {:else if route.name === 'environments'}
+          <EnvironmentsPage />
         {:else if route.name === 'invoices'}
           <InvoicesPage />
         {:else if route.name === 'catalog'}

@@ -79,7 +79,7 @@ var Kinds = []Kind{
 	{ID: "restore", Title: "Go back over a machine", Hint: "Reverting to a snapshot, starting or reversing a replica, failover: what is there now is lost", rules: on(
 		"POST /domains/{uuid}/snapshots/{name}/revert", "POST /hypervisors/{hv}/machines/{id}/snapshots/{name}/revert",
 		"POST /storage/zfs/replicas/{uuid}/start", "POST /storage/zfs/replicas/{uuid}/reverse",
-		"POST /dr/plans/{id}/failover", "POST /dr/plans/{id}/failback", "POST /servers/{server}/databases/{engine}/restore")},
+		"POST /env-trials/{id}/revert", "POST /dr/plans/{id}/failover", "POST /dr/plans/{id}/failback", "POST /servers/{server}/databases/{engine}/restore")},
 	{ID: "firewall-off", Title: "Switch firewalls off", Hint: "A machine's firewall off, or a rule set deleted or taken off a machine. A rule that lets everything in does the same: choose “Change firewalls” to hold that too", rules: append(on(
 		"DELETE /network-acls/{id}", "DELETE /network-acls/{id}/machines/{uuid}", "DELETE /sdn/security-groups/{id}", "DELETE /sdn/security-groups/{id}/ports/{port}",
 		"DELETE /traffic/segments/{tag}", "POST /traffic/segments/{tag}/watch"),
@@ -107,7 +107,7 @@ var Kinds = []Kind{
 	{ID: "raw", Title: "Raw definitions and commands", Hint: "XML and QEMU arguments, commands and files inside machines and on servers. With these an admin gets around the other rules; a shell or console does too, and is not held", rules: on(
 		"PUT /domains/{uuid}/xml", "PUT /domains/{uuid}/qemu-args", "PUT /networks/{name}/xml", "PUT /storage/pools/{pool}/xml",
 		"POST /domains/{uuid}/guest/exec", "PUT /domains/{uuid}/guest/files", "POST /domains/{uuid}/guest/password",
-		"POST /servers/{server}/run", "PUT /servers/{server}/text", "POST /servers/{server}/files")},
+		"POST /servers/{server}/run", "PUT /servers/{server}/text", "POST /servers/{server}/files", "POST /env-trials/{id}/apply")},
 	{ID: "watch", Title: "What watches over all this", Hint: "Where the activity log and the alerts go", rules: on(
 		"PUT /activity/siem", "PUT /alerts/config")},
 	{ID: KindPolicy, Title: "The approval rules", Hint: "Changing or switching off what is on this page", Always: true, rules: on("PUT /approvals/policy")},

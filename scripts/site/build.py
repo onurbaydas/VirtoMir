@@ -41,6 +41,7 @@ PAGES = [
         ("host-health.md", "Host health", "Failing hardware, emptying a host, application checks"),
         ("traffic.md", "Traffic between machines", "Who talks to whom, proposed firewall rules, segments and why something does not get through"),
         ("instant.md", "Machines from backups", "Start from a backup, prove backups and notice encrypted ones"),
+        ("environments.md", "Environments", "Copies of several machines at once, copies for branches, changes tried first"),
         ("customers.md", "Customers and invoices", "Metering, price lists, invoices, credit notes and budgets"),
         ("wifi-bridge.md", "Bridge to Wi-Fi", "How machines get addresses of a wireless network"),
         ("image-catalog.md", "Image catalogue", "Cloud images and your own entries"),

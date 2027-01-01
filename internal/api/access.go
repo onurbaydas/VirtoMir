@@ -144,6 +144,8 @@ func requiredRole(method, path string) auth.Role {
 	switch {
 	case path == "/api/v1/version" || strings.HasPrefix(path, "/api/v1/auth/"):
 		return auth.NoAccess // public: the session probe and sign-in itself
+	case strings.HasPrefix(path, "/api/v1/env-hooks/") && method == http.MethodPost:
+		return auth.NoAccess // GitHub and GitLab: the handler checks the signature
 	case strings.HasPrefix(path, "/api/v1/cluster/peer/"):
 		return auth.NoAccess // host-to-host protocol; the handlers check the peer or the join secret
 	case strings.HasPrefix(path, "/api/v1/tokens"), strings.HasPrefix(path, "/api/v1/account/"):
@@ -214,6 +216,12 @@ func hypervisorScreen(path string) bool {
 }
 
 func operatorWrite(method, path string) bool {
+	if rest, ok := strings.CutPrefix(path, "/api/v1/envs/"); ok {
+		return method == http.MethodPost && strings.HasSuffix(rest, "/copies") // the handler asks the environment
+	}
+	if strings.HasPrefix(path, "/api/v1/env-copies/") {
+		return true // the handlers ask for the owner
+	}
 	if rest, ok := strings.CutPrefix(path, "/api/v1/containers/"); ok {
 		parts := strings.Split(rest, "/") // engine, id, actions, start
 		return len(parts) == 4 && parts[2] == "actions" && method == http.MethodPost

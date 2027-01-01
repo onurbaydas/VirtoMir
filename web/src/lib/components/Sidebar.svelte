@@ -36,6 +36,7 @@
   import SquareTerminal from '@lucide/svelte/icons/square-terminal'
   import Cable from '@lucide/svelte/icons/cable'
   import Settings from '@lucide/svelte/icons/settings'
+  import CopyPlus from '@lucide/svelte/icons/copy-plus'
   import Building2 from '@lucide/svelte/icons/building-2'
   import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus'
   import { cluster } from '../cluster.svelte'
@@ -128,6 +129,7 @@
         items: [
           { name: 'projects', href: '/projects', label: t('Projects'), icon: FolderKanban, role: 'admin' },
           { name: 'catalog', href: '/catalog', label: t('Catalog'), icon: ShoppingBag, role: 'viewer' },
+          { name: 'environments', href: '/environments', label: t('Environments'), icon: CopyPlus, role: 'viewer', beta: true },
           { name: 'customers', href: '/customers', label: t('Customers'), icon: Building2, role: 'admin' },
         ] satisfies NavItem[],
       },

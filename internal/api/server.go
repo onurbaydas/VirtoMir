@@ -341,6 +341,7 @@ type Server struct {
 	clouds          *imports.Accounts
 	instant         *instant.Service
 	business        *businessAPI
+	envs            *envsAPI // nil without a state folder
 	traffic         *flowsAPI
 	diagnose        *diagnoseAPI
 	resilience      *resilienceAPI // health of this host, application checks
@@ -505,6 +506,12 @@ func NewServer(o Options) *Server {
 		s.contentSync.SetPeers(s)
 	}
 	s.business = newBusinessAPI(s)
+	if s.stateDir != "" {
+		var err error
+		if s.envs, err = newEnvsAPI(s, s.stateDir); err != nil {
+			s.log.Error("environments", "err", err)
+		}
+	}
 	s.traffic = newFlowsAPI(s, s.stateDir)
 	s.resilience = newResilienceAPI(s, o.StateDir)
 	s.diagnose = newDiagnoseAPI(s)
@@ -513,6 +520,13 @@ func NewServer(o Options) *Server {
 
 // RunTraffic reads connections, keeps segments up to date and ends trials nobody kept.
 func (s *Server) RunTraffic(ctx context.Context) { s.traffic.m.Run(ctx) }
+
+// RunEnvs looks after copied environments: their networks, ways in and end.
+func (s *Server) RunEnvs(ctx context.Context) {
+	if s.envs != nil {
+		s.envs.Run(ctx)
+	}
+}
 
 // RunBusiness meters what customers use and watches their budgets.
 func (s *Server) RunBusiness(ctx context.Context) { s.business.run(ctx) }
@@ -593,6 +607,9 @@ func (s *Server) Handler() http.Handler {
 	s.projectRoutes(mux)
 	s.catalogRoutes(mux)
 	s.business.routes(mux)
+	if s.envs != nil {
+		s.envs.routes(mux)
+	}
 	s.traffic.routes(mux)
 	s.complianceRoutes(mux)
 	s.contentRoutes(mux)
