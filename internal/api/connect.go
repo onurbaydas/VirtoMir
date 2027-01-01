@@ -98,6 +98,9 @@ func (a *connectAPI) routes(mux *routeMux) {
 		"POST /api/v1/connections/gateways/{gateway}/test":                     a.testIPsecTunnel,
 		"GET /api/v1/connections/gateways/{gateway}/other-side":                a.ipsecTunnelOtherSide,
 		"DELETE /api/v1/connections/gateways/{gateway}":                        a.deleteIPsecTunnel,
+		"PUT /api/v1/connections/tailnets":                                     a.putServerInTailnet,
+		"GET /api/v1/connections/tailnets/{server}":                            a.tailnetState,
+		"DELETE /api/v1/connections/tailnets/{server}":                         a.takeServerOutOfTailnet,
 	} {
 		mux.named(pattern, handlerName(h), a.adminsOnly(h))
 	}
@@ -157,7 +160,7 @@ func (a *connectAPI) listConnections(w http.ResponseWriter, _ *http.Request) {
 	for i := range st.Proxies {
 		st.Proxies[i] = st.Proxies[i].Public()
 	}
-	a.s.writeJSON(w, http.StatusOK, map[string]any{"networks": st.Networks, "proxies": st.Proxies, "tunnels": st.Tunnels, "gateways": st.Gateways})
+	a.s.writeJSON(w, http.StatusOK, map[string]any{"networks": st.Networks, "proxies": st.Proxies, "tunnels": st.Tunnels, "gateways": st.Gateways, "tailnets": st.Tailnets})
 }
 
 func (a *connectAPI) lookAtConnectionServer(w http.ResponseWriter, r *http.Request) {
@@ -365,4 +368,29 @@ func (a *connectAPI) ipsecTunnelOtherSide(w http.ResponseWriter, r *http.Request
 func (a *connectAPI) deleteIPsecTunnel(w http.ResponseWriter, r *http.Request) {
 	id, f := r.PathValue("gateway"), force(r)
 	a.job(w, "Delete a tunnel", func(ctx context.Context, l *lastLine) error { return a.m.DeleteGateway(ctx, id, f, l) })
+}
+
+func (a *connectAPI) putServerInTailnet(w http.ResponseWriter, r *http.Request) {
+	var b connect.NewTailnet
+	if !a.s.decode(w, r, &b) {
+		return
+	}
+	if err := b.Check(); err != nil {
+		a.s.writeError(w, err)
+		return
+	}
+	name := a.s.serverName(b.Server)
+	noteDetail(r, name)
+	a.job(w, name+" in a tailnet", func(ctx context.Context, l *lastLine) error { return a.m.SaveTailnet(ctx, b, l) })
+}
+
+func (a *connectAPI) tailnetState(w http.ResponseWriter, r *http.Request) {
+	a.answer(w, r, func(ctx context.Context) (any, error) { return a.m.TailnetUp(ctx, r.PathValue("server")) })
+}
+
+func (a *connectAPI) takeServerOutOfTailnet(w http.ResponseWriter, r *http.Request) {
+	server, f := r.PathValue("server"), force(r)
+	name := a.s.serverName(server)
+	noteDetail(r, name)
+	a.job(w, "Take "+name+" out of its tailnet", func(ctx context.Context, l *lastLine) error { return a.m.LeaveTailnet(ctx, server, f, l) })
 }

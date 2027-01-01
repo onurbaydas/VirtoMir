@@ -48,6 +48,7 @@ var Catalogue = []Software{
 	{ID: "squid", Name: "Squid", Kind: "network", About: "Web proxy", apt: "squid", dnf: "squid", zypper: "squid", pacman: "squid", apk: "squid", units: []string{"squid.service"}, configs: []string{"/etc/squid"}, logs: []string{"/var/log/squid"}, bins: []string{"squid"}},
 	{ID: "wireguard", Name: "WireGuard", Kind: "network", About: "VPN", apt: "wireguard-tools", dnf: "wireguard-tools", zypper: "wireguard-tools", pacman: "wireguard-tools", apk: "wireguard-tools", units: []string{"wg-quick@wg0.service"}, configs: []string{"/etc/wireguard"}, bins: []string{"wg"}},
 	{ID: "strongswan", Name: "strongSwan", Kind: "network", About: "VPN to firewalls and routers (IPsec)", apt: "strongswan-swanctl charon-systemd nftables", dnf: "strongswan nftables", zypper: "strongswan nftables", pacman: "strongswan nftables", units: []string{"strongswan.service"}, configs: []string{"/etc/strongswan/swanctl", "/etc/swanctl"}, bins: []string{"swanctl"}},
+	{ID: "tailscale", Name: "Tailscale", Kind: "network", About: "VPN between all your devices, also with Headscale", apt: "tailscale", dnf: "tailscale", zypper: "tailscale", pacman: "tailscale", apk: "tailscale", units: []string{"tailscaled.service", "tailscale.service"}, bins: []string{"tailscale"}},
 	{ID: "openvpn", Name: "OpenVPN", Kind: "network", About: "VPN", apt: "openvpn", dnf: "openvpn", zypper: "openvpn", pacman: "openvpn", apk: "openvpn", units: []string{"openvpn-server@server.service", "openvpn@server.service"}, configs: []string{"/etc/openvpn"}, logs: []string{"/var/log/openvpn"}, bins: []string{"openvpn"}},
 	{ID: "postfix", Name: "Postfix", Kind: "mail", About: "Mail server (SMTP)", apt: "postfix", dnf: "postfix", zypper: "postfix", pacman: "postfix", apk: "postfix", units: []string{"postfix.service"}, configs: []string{"/etc/postfix"}, logs: []string{"/var/log/mail.log", "/var/log/maillog"}, bins: []string{"postfix"}},
 	{ID: "dovecot", Name: "Dovecot", Kind: "mail", About: "Mailboxes over IMAP and POP3", apt: "dovecot-imapd", dnf: "dovecot", zypper: "dovecot", pacman: "dovecot", apk: "dovecot", units: []string{"dovecot.service"}, configs: []string{"/etc/dovecot"}, bins: []string{"dovecot"}},
@@ -153,6 +154,20 @@ ubuntu:jammy:* | ubuntu:noble:*) echo "apt/ubuntu $VERSION_CODENAME/mongodb-org/
 esac ); }
 `
 
+// tailscaleRepo adds Tailscale's own repository where the distribution has no package of it.
+const tailscaleRepo = `p=$(pm); . /etc/os-release; u=https://pkgs.tailscale.com/stable
+case $p in
+apt-get) f=/etc/apt/sources.list.d/tailscale.list; [ ! -s "$f" ] && [ -z "$(apt-cache policy tailscale 2>/dev/null | grep 'Candidate: [^(]')" ] || exit 0
+  case $ID in debian | ubuntu | raspbian) d=$ID c=$VERSION_CODENAME ;; *) d=ubuntu c=$UBUNTU_CODENAME; [ -n "$c" ] || d=debian c=${DEBIAN_CODENAME:-$VERSION_CODENAME} ;; esac
+  command -v curl >/dev/null || { apt-get -q update && apt-get -q -y -o DPkg::Lock::Timeout=120 install curl ca-certificates; } || exit 1
+  mkdir -p /usr/share/keyrings; k=/usr/share/keyrings/tailscale-archive-keyring.gpg
+  curl -fsSL -o "$k" "$u/$d/$c.noarmor.gpg" || { echo "Tailscale makes no packages for this system." >&2; exit 1; }
+  chmod 644 "$k"; echo "deb [signed-by=$k] $u/$d $c main" >"$f"; echo "Added $u/$d"; apt-get -q update ;;
+dnf | yum) f=/etc/yum.repos.d/tailscale.repo; [ ! -s "$f" ] && ! $p -q info tailscale >/dev/null 2>&1 || exit 0
+  curl -fsSL -o "$f" "$u/rhel/${VERSION_ID%%.*}/tailscale.repo" || { rm -f "$f"; echo "Tailscale makes no packages for this system." >&2; exit 1; }
+  echo "Added $u/rhel" ;;
+esac 2>&1`
+
 // PrepareSoftware adds the repository a software comes from when the distribution's own do not
 // have it: MongoDB's, and EPEL, where the Red Hat family keeps much of the rest.
 func PrepareSoftware(ctx context.Context, h Host, id string, w io.Writer) error {
@@ -172,6 +187,11 @@ apt-get) f=/etc/apt/sources.list.d/mongodb-org-8.0.list; set -- $r; ! grep -qsF 
   printf '[mongodb-org-8.0]\nname=MongoDB 8.0\nbaseurl=%s\ngpgcheck=1\nenabled=1\ngpgkey=%s\n' "$u/$r" "$k" >"$f"; echo "Added $u/$r"
   [ "$p" != zypper ] || { rpm --import "$k" && zypper --non-interactive refresh mongodb-org-8.0; } ;;
 esac 2>&1`, w)
+	}
+	if id == "tailscale" {
+		if err := stream(ctx, h, pmScript+tailscaleRepo, w); err != nil {
+			return err
+		}
 	}
 	need := []string{}
 	for _, p := range c.packages("dnf") {

@@ -1,6 +1,6 @@
 // The demo's connections: one private network, one published site, one tunnel to another firewall and one from behind NAT, which can be
 // added to and taken away.
-import type { Gateway, PrivateNetwork, Proxy, ReverseTunnel } from '../connect'
+import type { Gateway, PrivateNetwork, Proxy, ReverseTunnel, Tailnet } from '../connect'
 
 export interface ConnectDemo {
   status: number
@@ -15,7 +15,9 @@ const id = () => Math.floor(Math.random() * 2 ** 32).toString(16).padStart(8, '0
 const key = (s: string) => (s.replace(/[^A-Za-z0-9]/g, '') + 'demodemodemodemodemodemodemodemodemodemodemo').slice(0, 43) + '='
 const REAL = { status: 422, json: { error: 'This needs a real host; the demo has no servers to ask.' } }
 
-let st: { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[]; gateways: Gateway[] } | null = null
+let st: { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[]; gateways: Gateway[]; tailnets: Tailnet[] } | null = null
+
+const signedIn = new Set<string>()
 
 function state(here: Here[]) {
   if (st) return st
@@ -30,6 +32,7 @@ function state(here: Here[]) {
     proxies: [{ id: '5d6e7f80', server: here[0].id, engine: 'nginx', guard: 'watch', fine: [], domains: ['shop.example.com'], backends: [{ address: web.address, machine: web.id.startsWith('vm-') ? web.id.slice(3) : undefined, port: 80 }], balance: 'round', https: 'auto', email: 'admin@example.com', last: { at: iso(-3600e3), status: 200, millis: 14, leads: true }, changed: iso(-4 * DAY) }],
     tunnels: [{ id: '90abcdef', name: 'Branch office', relay: here[0].id, address: 'vpn.example.com', sshPort: 22, port: 22100, publicKey: 'ssh-ed25519 AAAA', created: iso(-2 * DAY) }],
     gateways: [{ id: '7c8d9e0f', name: 'Ankara office', server: here[0].id, address: '203.0.113.5', peer: '198.51.100.9', ours: ['192.168.50.0/24'], theirs: ['192.168.70.0/24'], changed: iso(-5 * DAY) }],
+    tailnets: [{ server: here[0].id, routes: ['192.168.50.0/24'], changed: iso(-3 * DAY) }],
   }
   return st
 }
@@ -100,6 +103,27 @@ export function connectDemo(here: Here[], method: string, parts: string[], body:
       s.proxies = s.proxies.filter((x) => x !== p)
       return { status: 204 }
     }
+  }
+  if (what === 'tailnets') {
+    if (op === 'PUT 1') {
+      const { key, ...b } = body
+      const x: Tailnet = { ...b, changed: iso() }
+      return { status: 202, job: { title: 'A server in a tailnet', ms: 3000, run: () => {
+        if (key || s.tailnets.some((o) => o.server === x.server)) signedIn.add(x.server)
+        s.tailnets = [...s.tailnets.filter((o) => o.server !== x.server), x]
+      } } }
+    }
+    const x = s.tailnets.find((y) => y.server === one)
+    if (!x) return gone
+    if (op === 'GET 2') {
+      // One without a key waits for somebody to sign in, which the demo cannot.
+      if (x.server !== here[0].id && !signedIn.has(x.server)) return { status: 200, json: { state: 'NeedsLogin', signIn: 'https://login.tailscale.com/', addresses: [], waiting: [], peers: [], health: [] } }
+      return { status: 200, json: { state: 'Running', name: 'example.com', host: here.find((h) => h.id === one)?.name ?? '', addresses: [`100.101.5.${s.tailnets.indexOf(x) + 2}`], waiting: x.changed && Date.parse(x.changed) > Date.now() - DAY ? x.routes : [], health: [], peers: [
+        { name: 'ada-laptop', os: 'macOS', addresses: ['100.101.5.20'], online: true, direct: true, networks: [], receivedBytes: 91_000_000, sentBytes: 640_000_000 },
+        { name: 'phone', os: 'iOS', addresses: ['100.101.5.21'], online: false, seen: iso(-5 * 3600e3), networks: [], receivedBytes: 1_200_000, sentBytes: 8_000_000 },
+      ] } }
+    }
+    if (op === 'DELETE 2') return { status: 202, job: { title: 'Take a server out of its tailnet', ms: 1500, run: () => (s.tailnets = s.tailnets.filter((y) => y !== x)) } }
   }
   if (what === 'gateways') {
     if (op === 'PUT 1') {

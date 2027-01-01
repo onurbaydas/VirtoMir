@@ -18,6 +18,22 @@ each one; leave that empty for a server behind NAT, which then calls the others.
 
 Linux with systemd or OpenRC and WireGuard in the kernel is needed. IPv6 is not used inside the networks.
 
+## Tailscale
+
+Let servers into a tailnet, of [Tailscale](https://tailscale.com) or of a [Headscale](https://headscale.net) you run yourself. VirtoMir
+installs Tailscale's program, from its own repository where the distribution has no package.
+
+- With an **auth key** the server is in at once; the key is used once and not kept. Without one you get a **link to sign in with**.
+- A server can **offer the networks behind it**, or let others send all their traffic through it. Somebody has to approve that in the
+  tailnet's settings; the page says what still waits.
+- **It uses the networks that others offer** is off by default. When another device offers the very network this server is in, the
+  server can no longer be reached from there.
+- Who may talk to whom is decided in the tailnet. On a server with firewalld or ufw, what comes through the tailnet is let in. The server's name servers stay as they are.
+- With your own Headscale the program is told to send no logs to Tailscale.
+- Taking a server out signs it out and stops the service; the package stays. The entry in the tailnet is deleted there.
+
+Tried with Headscale 0.29 on Debian 13 and Fedora 44; not with an account of Tailscale.
+
 ## Other firewalls
 
 A tunnel to a firewall or router that VirtoMir does not manage (FortiGate, MikroTik, pfSense, OPNsense, Cisco, the VPN gateway of a

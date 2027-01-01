@@ -155,7 +155,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 
 ### Connections
 
-*Experimental: not yet tried with real servers.* [Connections](connections.md) between the servers VirtoMir manages: private WireGuard networks, all with all or through one server, also for servers behind NAT; phones and laptops with a QR code and an end date; sites published under a domain with nginx or Caddy, Let's Encrypt, sign-in, limits and a web application firewall (OWASP rules, watching first or stopping attacks); IPsec tunnels to firewalls of other makers, with the settings for the other side; tunnels from servers nobody can call; servers reached through another server. Changes that would cut a server off undo themselves.
+*Experimental: not yet tried with real servers.* [Connections](connections.md) between the servers VirtoMir manages: private WireGuard networks, all with all or through one server, also for servers behind NAT; phones and laptops with a QR code and an end date; sites published under a domain with nginx or Caddy, Let's Encrypt, sign-in, limits and a web application firewall (OWASP rules, watching first or stopping attacks); servers in a tailnet of Tailscale or your own Headscale; IPsec tunnels to firewalls of other makers, with the settings for the other side; tunnels from servers nobody can call; servers reached through another server. Changes that would cut a server off undo themselves.
 
 ### Operating systems
 

@@ -36,7 +36,11 @@ export interface Gateway { id: string; name: string; server: string; address: st
 export interface NewGateway extends Gateway { key?: string }
 export interface GatewayState { up: number; of: number; receivedBytes: number; sentBytes: number; what?: string; why?: string }
 export interface OtherSide { key: string; texts: Record<string, string> }
-export interface Connections { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[]; gateways: Gateway[] }
+/** A server's place in a tailnet of Tailscale's, or of a Headscale of your own (control). */
+export interface Tailnet { server: string; control?: string; routes: string[]; exit?: boolean; accept?: boolean; changed?: string }
+export interface TailPeer { name: string; os?: string; addresses: string[]; online: boolean; seen?: string; direct?: boolean; networks: string[]; receivedBytes: number; sentBytes: number }
+export interface TailnetState { state: string; signIn?: string; name?: string; host?: string; addresses: string[]; waiting: string[]; peers: TailPeer[]; health: string[] }
+export interface Connections { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[]; gateways: Gateway[]; tailnets: Tailnet[] }
 export interface Profile { device: NetDevice; text: string; qr: string }
 
 const q = (force: boolean) => (force ? '?force=true' : '')
@@ -54,6 +58,7 @@ export const connections = {
       networks: list(r.networks).map((n) => ({ ...n, members: list(n.members), devices: list(n.devices) })),
       proxies: list(r.proxies).map((p) => ({ ...p, domains: list(p.domains), backends: list(p.backends) })),
       tunnels: list(r.tunnels),
+      tailnets: list(r.tailnets).map((x) => ({ ...x, routes: list(x.routes) })),
       gateways: list(r.gateways).map((g) => ({ ...g, ours: list(g.ours), theirs: list(g.theirs) })),
     }
   },
@@ -83,6 +88,12 @@ export const connections = {
   createTunnel: (b: { name: string; relay: string; address: string }) => api.post<{ tunnel: ReverseTunnel; script: string }>(`${BASE}/tunnels`, b),
   tunnelUp: (id: string) => api.get<{ up: boolean }>(`${BASE}/tunnels/${enc(id)}`),
   deleteTunnel: (id: string) => api.delete<void>(`${BASE}/tunnels/${enc(id)}`),
+  saveTailnet: (b: Tailnet & { key?: string }) => api.put<Job>(`${BASE}/tailnets`, b),
+  tailnetState: async (server: string): Promise<TailnetState> => {
+    const s = await api.get<TailnetState>(`${BASE}/tailnets/${enc(server)}`)
+    return { ...s, addresses: list(s.addresses), waiting: list(s.waiting), health: list(s.health), peers: list(s.peers).map((p) => ({ ...p, addresses: list(p.addresses), networks: list(p.networks) })) }
+  },
+  leaveTailnet: (server: string, force = false) => api.delete<Job>(`${BASE}/tailnets/${enc(server)}${q(force)}`),
   saveGateway: (b: NewGateway) => api.put<Job>(`${BASE}/gateways`, b),
   gatewayState: (id: string) => api.get<GatewayState>(`${BASE}/gateways/${enc(id)}`),
   testGateway: (id: string) => api.post<GatewayState>(`${BASE}/gateways/${enc(id)}/test`, {}),

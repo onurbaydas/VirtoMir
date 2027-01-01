@@ -100,7 +100,7 @@ var Kinds = []Kind{
 	{ID: "connections", Title: "Ways into servers", Hint: "Private networks between servers, tunnels to other firewalls, sites published to the Internet, and deleting tunnels. New devices and tunnels are not held: their key is shown only once, in the answer", rules: on(
 		"POST /connections/networks", "DELETE /connections/networks/{network}", "PUT /connections/networks/{network}/members", "DELETE /connections/networks/{network}/members/{server}",
 		"PUT /connections/proxies", "DELETE /connections/proxies/{proxy}", "DELETE /connections/tunnels/{tunnel}",
-		"PUT /connections/gateways", "DELETE /connections/gateways/{gateway}")},
+		"PUT /connections/gateways", "DELETE /connections/gateways/{gateway}", "PUT /connections/tailnets", "DELETE /connections/tailnets/{server}")},
 	{ID: "access", Title: "Users, roles and permissions", Hint: "Sign-in settings, permissions, projects and quotas, other people's second factor, accounts on servers, cluster members", rules: on(
 		"PUT /signin-config", "POST /permissions", "PUT /permissions/{id}", "DELETE /permissions/{id}", "POST /access/timed",
 		"DELETE /twofactor/users/{user}", "PUT /quotas", "POST /projects", "PUT /projects/{id}", "DELETE /projects/{id}",

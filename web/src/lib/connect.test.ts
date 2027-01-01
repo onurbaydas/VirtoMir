@@ -92,6 +92,15 @@ describe('the demo', async () => {
     expect(connectDemo(here, 'GET', ['gateways', x.id], null)!.json).toMatchObject({ up: 0, what: 'silent' })
     expect(connectDemo(here, 'GET', ['gateways', x.id, 'other-side'], null)!.status).toBe(422)
   })
+  it('the demo lets a server with a key in, and waits for one without', () => {
+    const put = (server: string, key?: string) => connectDemo(here, 'PUT', ['tailnets'], { server, routes: [], key })!.job!.run()
+    const state = (server: string) => (connectDemo(here, 'GET', ['tailnets', server], null)!.json as { state: string }).state
+    put(here[1].id)
+    expect(state(here[1].id)).toBe('NeedsLogin')
+    put(here[1].id, 'tskey-auth-demo1234')
+    expect(state(here[1].id)).toBe('Running')
+    expect(JSON.stringify(connectDemo(here, 'GET', [], null)!.json)).not.toContain('tskey')
+  })
   it('says what needs a real host', () => {
     expect(connectDemo(here, 'POST', ['tunnels'], {})!.status).toBe(422)
     expect(connectDemo(here, 'GET', ['nonsense'], {})).toBeUndefined()
