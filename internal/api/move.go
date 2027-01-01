@@ -142,6 +142,7 @@ func (s *Server) moveDomain(w http.ResponseWriter, r *http.Request) {
 	}
 	job := s.jobs.Start("move", "Move "+plan.Name+" to "+node.Name, func(ctx context.Context, report func(string)) (string, error) {
 		res, err := s.runMove(ctx, peer, plan, b.Pool, poolPath, report)
+		s.handOverSchedules(ctx)
 		s.live.Refresh()
 		return res, err
 	})
@@ -163,6 +164,12 @@ func (s *Server) running(uuid string) bool {
 }
 
 // migrateLive starts a live migration to the member behind p after checking the target.
+// moveAnswer: the move would work; Copies disks are not on storage both hosts share.
+type moveAnswer struct {
+	OK     bool `json:"ok"`
+	Copies int  `json:"copies"`
+}
+
 func (s *Server) moveCheck(w http.ResponseWriter, r *http.Request) {
 	m, ok := s.migrator(w, r, false)
 	if !ok || s.noCluster(w) {
@@ -185,11 +192,12 @@ func (s *Server) moveCheck(w http.ResponseWriter, r *http.Request) {
 	id := identity(r)
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	if _, err := planMigration(ctx, s.peer(node).As(id.Name, id.Role.String(), id.Token), m, src); err != nil {
+	plan, err := planMigration(ctx, s.peer(node).As(id.Name, id.Role.String(), id.Token), m, src)
+	if err != nil {
 		s.writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
 	}
-	s.writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	s.writeJSON(w, http.StatusOK, moveAnswer{OK: true, Copies: len(plan.copy)})
 }
 
 func (s *Server) migrateLive(w http.ResponseWriter, r *http.Request, p *cluster.Peer) {
@@ -211,6 +219,7 @@ func (s *Server) migrateLive(w http.ResponseWriter, r *http.Request, p *cluster.
 	}
 	job := s.jobs.Start("migrate", "Migrate "+src.Name+" to "+p.Node.Name, func(ctx context.Context, report func(string)) (string, error) {
 		res, err := s.runMigration(ctx, m, p, plan, report)
+		s.handOverSchedules(ctx)
 		s.live.Refresh()
 		return res, err
 	})

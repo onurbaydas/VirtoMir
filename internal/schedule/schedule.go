@@ -142,9 +142,9 @@ func Open(path, defaultBackupDir string, runner Runner, start Starter, log *slog
 	return s, nil
 }
 
-func (s *Scheduler) saveLocked() {
+func (s *Scheduler) saveLocked() error {
 	if s.path == "" {
-		return
+		return nil
 	}
 	file := struct {
 		Settings  Settings   `json:"settings"`
@@ -161,6 +161,7 @@ func (s *Scheduler) saveLocked() {
 	if err != nil && s.log != nil {
 		s.log.Warn("save schedules", "err", err)
 	}
+	return err
 }
 
 // Check tells what is wrong with a schedule before it is saved.
@@ -365,6 +366,50 @@ func (s *Scheduler) DeleteForDomain(uuid string) int {
 		return removed
 	}
 	return 0
+}
+
+// Resting are the schedules of machine uuid, without those whose run is going on.
+func (s *Scheduler) Resting(uuid string) []Schedule {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []Schedule
+	for _, sc := range s.schedules {
+		if sc.Domain == uuid && !s.running[sc.ID] {
+			out = append(out, sc)
+		}
+	}
+	return out
+}
+
+// Adopt takes over schedules of a machine that came from another host, with what they
+// remember. One that is here already stays as it is.
+func (s *Scheduler) Adopt(list []Schedule) error {
+	for _, sc := range list {
+		if sc.ID == "" {
+			return errors.New("a schedule without an ID")
+		}
+		if err := sc.validate(); err != nil {
+			return err
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	before := slices.Clone(s.schedules)
+	for _, sc := range list {
+		if slices.ContainsFunc(s.schedules, func(x Schedule) bool { return x.ID == sc.ID }) {
+			continue
+		}
+		sc.NextRun = nil
+		if sc.LastError == ErrMachineGone.Error() { // it was only looked for in the wrong place
+			sc.LastError = ""
+		}
+		s.schedules = append(s.schedules, sc)
+	}
+	if err := s.saveLocked(); err != nil {
+		s.schedules = before
+		return err
+	}
+	return nil
 }
 
 const (

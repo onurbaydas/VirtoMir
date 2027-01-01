@@ -311,6 +311,7 @@ type Server struct {
 	activity          *activity.Log
 	alerts            *alerts.Engine
 	schedules         *schedule.Scheduler
+	scheduleMove      sync.Mutex // one look for schedules of moved machines at a time
 	fipsInfo          compliance.FIPSInfo
 	complianceScanner *compliance.Scanner
 	scannerOnce       sync.Once
@@ -637,6 +638,7 @@ func (s *Server) Handler() http.Handler {
 	s.updateRoutes(mux)
 	s.objectXMLRoutes(mux)
 	s.drsRoutes(mux)
+	s.scheduleMoveRoutes(mux)
 	s.placementRoutes(mux)
 	s.projectRoutes(mux)
 	s.catalogRoutes(mux)
