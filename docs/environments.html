@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Environments · VirtoMir</title>
+<meta name="description" content="Copies of several machines at once, copies for branches, changes tried first.">
+<link rel="canonical" href="https://onurbaydas.github.io/VirtoMir/docs/environments.html">
+<link rel="icon" href="../img/logo.svg" type="image/svg+xml">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="This site as plain text">
+<meta property="og:type" content="website"><meta property="og:title" content="Environments · VirtoMir"><meta property="og:description" content="Copies of several machines at once, copies for branches, changes tried first.">
+<meta property="og:url" content="https://onurbaydas.github.io/VirtoMir/docs/environments.html"><meta property="og:image" content="https://onurbaydas.github.io/VirtoMir/img/social-preview.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css"></head>
+<body><a class="skip" href="#main">Skip to the text</a>
+<header><a class="brand" href="../index.html"><img src="../img/logo.svg" alt="" width="28" height="28">VirtoMir</a>
+<nav aria-label="Site"><a href="../docs/index.html">Docs</a><a href="../demo/">Demo</a><a href="https://github.com/onurbaydas/VirtoMir">GitHub</a></nav></header>
+<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html">All features</a></li><li><a href="../docs/try-in-a-vm.html">Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/approvals.html">Approvals</a></li><li><a href="../docs/connections.html">Connections</a></li><li><a href="../docs/clouds.html">Public clouds</a></li><li><a href="../docs/diagnose.html">Why is it slow?</a></li><li><a href="../docs/host-health.html">Host health</a></li><li><a href="../docs/traffic.html">Traffic between machines</a></li><li><a href="../docs/instant.html">Machines from backups</a></li><li><a href="../docs/environments.html" aria-current=page>Environments</a></li><li><a href="../docs/customers.html">Customers and invoices</a></li><li><a href="../docs/wifi-bridge.html">Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html">Image catalogue</a></li><li><a href="../docs/platforms.html">Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html">Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html">virt-manager</a></li></ul></nav></aside><article><h1 id="environments">Environments</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#define-one">Define one</a></li><li><a href="#copy-it">Copy it</a></li><li><a href="#a-copy-for-every-branch">A copy for every branch</a></li><li><a href="#try-a-change-first">Try a change first</a></li><li><a href="#limits">Limits</a></li></ul></nav>
+<p><em>Experimental: the parts that need a real hypervisor have not been tried on hardware yet.</em></p>
+<p>An environment is a set of machines that belong together, such as a web server, its application and its
+database. VirtoMir copies them as one, at the same moment, and the copy uses the same addresses on a network of
+its own. Nothing inside has to be set up again. Find it under <strong>Self-service → Environments</strong>.</p>
+<h2 id="define-one">Define one</h2>
+<p>Choose the machines from the list, or a project or a profile whose machines belong to it. Give each machine a
+start group: group 0 starts first, and the next group waits until the checks of the one before pass. Checks are
+written in one line: <code>80</code> (the port answers), <code>http 443</code> (a web page answers), <code>service nginx</code>, <code>agent</code>.</p>
+<p>The limits say how many copies there may be, how many per person, and how long one may live. Operators may make
+copies only when the environment allows it. They look after their own copies.</p>
+<h2 id="copy-it">Copy it</h2>
+<p>The machines go on running. Their file systems are settled through the guest agent where there is one, and all
+of them are paused for a moment so that their disks belong to the same point in time.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Disk</th>
+<th>Copied as</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>of a template</td>
+<td>an overlay on the template</td>
+</tr>
+<tr>
+<td>on btrfs or XFS with reflinks</td>
+<td>a file that shares unchanged blocks</td>
+</tr>
+<tr>
+<td>of a running machine elsewhere</td>
+<td>a full copy made while it runs</td>
+</tr>
+<tr>
+<td>of a stopped machine elsewhere</td>
+<td>a full copy</td>
+</tr>
+</tbody>
+</table></div>
+<p>The copy reaches neither the originals nor your network.</p>
+<ul>
+<li><strong>Way in:</strong> a TCP port of the host (21000-21999) leads to a machine of the copy.</li>
+<li><strong>Way out:</strong> none, unless you allow it. Then the copy may fetch from public addresses through an HTTP proxy at
+  its gateway, port 3128. Private addresses stay out of reach. Programs in the copy have to be told to use it.</li>
+</ul>
+<p>A copy is deleted with its disks when its time is over. Extend it before that, up to the environment's limit.</p>
+<h2 id="a-copy-for-every-branch">A copy for every branch</h2>
+<p>Turn on <em>A copy for every Git branch that is pushed</em>, name the repository and the branches, save, and make the
+webhook secret. Enter the address and the secret at GitHub or GitLab, with the content type <code>application/json</code> and
+the push event. The first push makes the copy, later pushes run the script again and give it more time, and
+deleting the branch deletes the copy. The script runs as root in the machine you chose and gets
+<code>VIRTOMIR_BRANCH</code>, <code>VIRTOMIR_COMMIT</code> and <code>VIRTOMIR_REPO</code>.</p>
+<p>Anybody who may push to those branches decides what runs in the copy, so choose the branches accordingly.
+A pipeline can ask <code>GET /api/v1/env-copies/{id}</code> with an API token until <code>state</code> is <code>ready</code>.</p>
+<h2 id="try-a-change-first">Try a change first</h2>
+<p><em>Try a change</em> copies one machine, or the environment around it, and makes the change there: all updates, the next
+release of Debian or Ubuntu, a script, or another number of CPUs and another size of memory. You see the checks
+and what is different in packages, services and ports. <em>Do it on the real one</em> then takes a snapshot and makes
+the same change on the machine. When a check fails it can go back by itself. Going back loses what the machine
+wrote after the snapshot.</p>
+<h2 id="limits">Limits</h2>
+<ul>
+<li>Machines of this host with disks in files. Containers and disks shared between machines are not copied.</li>
+<li>Passed-through devices and shared folders are left out of the copy; its log says so. A TPM starts empty.</li>
+<li>IPv4 only, ways in for TCP only, and no routing between the networks of a copy.</li>
+<li>Comparing and updating need the guest agent and Linux. On Fedora and RHEL, SELinux may keep the agent from
+  installing updates or running scripts.</li>
+<li>If the daemon is killed while a copy is being made, disk files may be left behind in the storage pool.</li>
+</ul><p class="edit"><a href="https://github.com/onurbaydas/VirtoMir/edit/main/docs/environments.md">Improve this page on GitHub</a></p></article></div></main>
+<footer><p>VirtoMir is free software under the AGPL-3.0. <a href="https://github.com/onurbaydas/VirtoMir/issues">Report a problem</a> · <a href="https://github.com/onurbaydas/VirtoMir/security/policy">Security</a> · <a href="../llms.txt">Plain text</a></p></footer>
+</body></html>
