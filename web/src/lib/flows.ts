@@ -1,6 +1,6 @@
 // The Traffic page: who talks to whom, proposed rules, segments by tag and "why does this not
 // get through?". Mirrors internal/flows and internal/api/flows.go.
-import { api, ApiError } from './api'
+import { api, ApiError, type Job } from './api'
 import type { FirewallRule } from './enterprise'
 import { t } from './i18n.svelte'
 import { list } from './reply'
@@ -111,6 +111,20 @@ const whole = (o: Overview): Overview => ({
   counters: list(o.counters),
 })
 const P = '/api/v1/traffic'
+
+export interface AttackEnd { id: string; name: string; host?: string }
+export interface Attack { rule: number; what: string; category: string; severity: number; from: string; to: string; port?: number; protocol: string; bridge: string; times: number; first: string; last: string; fromMachine?: AttackEnd; toMachine?: AttackEnd }
+export interface QuietRule { rule: number; address?: string; what?: string }
+export interface AttackState { on: boolean; running: boolean; doing?: string; error?: string; installed: boolean; bridges: string[]; rules: number; rulesFrom?: string; quiet: QuietRule[]; found: Attack[] }
+const attackState = (x: AttackState): AttackState => ({ ...x, bridges: list(x.bridges), quiet: list(x.quiet), found: list(x.found) })
+/** Attacks seen on the bridges of the host that is shown (docs/traffic.md). */
+export const attacks = {
+  state: async () => attackState(await api.get<AttackState>(`${P}/attacks`)),
+  on: () => api.post<Job>(`${P}/attacks/on`, {}),
+  off: async () => attackState(await api.post<AttackState>(`${P}/attacks/off`, {})),
+  hush: async (q: QuietRule, heard = false) => attackState(await api.put<AttackState>(`${P}/attacks/quiet`, { ...q, heard })),
+  clear: async () => attackState(await api.delete<AttackState>(`${P}/attacks`)),
+}
 
 export const traffic = {
   overview: async () => whole(await api.get<Overview>(P)),

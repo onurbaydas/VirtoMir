@@ -49,6 +49,21 @@ is not let in, and the page names it. A rule set holds at most 250 rules.
 Tags and segments belong to one host. Machines on other hosts of the cluster count as sources, but a segment
 protects only the machines of its own host.
 
+## Attacks
+
+*Look for attacks* installs Suricata on the host and compares what passes over the host's bridges with about 40,000 rules
+of Emerging Threats, fetched every day: known attacks, infected machines calling home, scans. Containers' bridges are left out.
+
+- It **only listens**. Nothing is blocked. Suricata runs as a user of its own whose single right is to read packets.
+- **From your machines** comes first. A machine in that list may be infected or used by somebody else. VirtoMir raises the alert
+  *Machine behaves as if it were broken into* for it, and a workflow can react, for example by taking its network away.
+- **From elsewhere** is what comes at your machines. Everything that can be reached from the Internet is tried all day; no alert.
+- *Normal here* keeps a rule quiet for one address, *Never report* for all. Findings stay for 28 days.
+- It needs about 800 MB of memory. It cannot look into encrypted connections, and does not see Open vSwitch bridges or adapters
+  passed through to a machine. It reads traffic per host: switch it on where the machines run.
+
+The rules come from `rules.emergingthreats.net`; the host needs to reach it. Nothing about your network is sent there.
+
 ## Why does it not get through?
 
 Choose from, to and a port. VirtoMir reads the machine's state, networks, firewall rules, segments and

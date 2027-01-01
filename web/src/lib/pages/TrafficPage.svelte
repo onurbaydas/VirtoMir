@@ -7,6 +7,7 @@
   import { errorText } from '../reply'
   import { router } from '../router.svelte'
   import { session } from '../session.svelte'
+  import TrafficAttacks from '../components/TrafficAttacks.svelte'
   import TrafficMap from '../components/TrafficMap.svelte'
   import TrafficRules from '../components/TrafficRules.svelte'
   import TrafficSegments from '../components/TrafficSegments.svelte'
@@ -17,6 +18,7 @@
     { key: 'map', label: t('Who talks to whom') },
     { key: 'rules', label: t('Proposed rules') },
     { key: 'segments', label: t('Segments') },
+    { key: 'attacks', label: t('Attacks') },
     { key: 'why', label: t('Why does it not get through?') },
   ])
   let view = $derived(TABS.some((x) => x.key === tab) ? tab : 'map')
@@ -94,6 +96,7 @@
     {#if view === 'map'}<TrafficMap {o} onchange={take} />
     {:else if view === 'rules'}<TrafficRules {o} onchange={take} />
     {:else if view === 'segments'}<TrafficSegments {o} onchange={take} reload={load} />
+    {:else if view === 'attacks'}<TrafficAttacks />
     {:else}<TrafficWhy {o} />{/if}
   {/if}
 </div>

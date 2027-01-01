@@ -100,6 +100,7 @@ var Features = map[string]Feature{
 	"docker": {Title: "Docker", Apt: []string{"docker.io"}, Dnf: []string{"moby-engine"}, Commands: []string{"dockerd"}},
 	"podman": {Title: "Podman", Apt: []string{"podman"}, Dnf: []string{"podman"}, Commands: []string{"podman"}},
 	"git":    {Title: "Git", Apt: []string{"git"}, Dnf: []string{"git-core"}, Commands: []string{"git"}},
+	"ids":    {Title: "Attack detection (Suricata)", Apt: []string{"suricata"}, Dnf: []string{"suricata"}, Commands: []string{"suricata", "setpriv"}},
 	"snmp":   {Title: "SNMP (Net-SNMP)", Apt: []string{"snmpd"}, Dnf: []string{"net-snmp"}, Commands: []string{"snmpd"}},
 	"ceph":   {Title: "Ceph (cephadm + podman)", Apt: []string{"cephadm", "podman"}, Dnf: []string{"cephadm", "podman"}, Commands: []string{"cephadm", "podman"}},
 }
@@ -142,8 +143,8 @@ func (s *Setup) Install(ctx context.Context, feature string, report func(string)
 			return err
 		}
 	case s.has("dnf"):
-		if feature == "ceph" || feature == "offsite" {
-			// cephadm and restic are in EPEL on RHEL-likes; on Fedora this is a no-op.
+		if feature == "ceph" || feature == "offsite" || feature == "ids" {
+			// cephadm, restic and suricata are in EPEL on RHEL-likes; on Fedora this is a no-op.
 			_, _ = s.Run.Run(ctx, "dnf", "install", "-y", "-q", "epel-release")
 		}
 		report("Installing " + strings.Join(f.Dnf, ", ") + "…")
@@ -152,6 +153,12 @@ func (s *Setup) Install(ctx context.Context, feature string, report func(string)
 		}
 	default:
 		return fmt.Errorf("%w: this host has neither apt nor dnf; install %s with its package manager", ErrUnsupported, strings.Join(f.Apt, ", "))
+	}
+	if feature == "ids" {
+		// The package starts a listener of its own on a card it guesses; VirtoMir runs its own.
+		if _, err := s.Run.Run(ctx, "systemctl", "disable", "--now", "suricata"); err != nil {
+			return err
+		}
 	}
 	if feature == "physnet" {
 		report("Turning on FRR's BGP daemon…")

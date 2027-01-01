@@ -87,7 +87,7 @@ internal/admin/      ← operating systems of this host, its machines and server
                        storage, network, firewall, security, software, database, shares, netservices, compose …) with one sh script per question;
                        openrc.go: a systemctl for servers with OpenRC, put before every script; trial.go: risky changes undo themselves on the server; watch.go feeds the alerts. API: internal/api/servers.go and the table in
                        servercalls.go. TestLiveMachine* run on real machines (VIRTOMIR_LIVE_SSH=user:password@addr:port, disposable ones only)
-internal/connect/    ← connections between servers: wireguard.go (private networks, devices), proxy.go (nginx, Caddy), tunnel.go (servers behind NAT);
+internal/connect/    ← connections between servers: wireguard.go (private networks, devices), proxy.go (nginx, Caddy), guard.go (web application firewall), tunnel.go (servers behind NAT);
                        configuration builders are pure, golden files in testdata/ (`go test ./internal/connect -write`); admin/connect.go has what it
                        needs of servers. API: internal/api/connect.go; docs/connections.md
 internal/nbd/        ← NBD client and server behind the backup API (docs/backup-api.md; internal/virt/backupsession.go, readmachine.go)
@@ -113,6 +113,8 @@ internal/timeline/   ← what happened to a machine, one list: libvirt's lifecyc
 internal/flows/      ← who talks to whom (docs/traffic.md): conntrack.go and netlink_linux.go read the kernel's connections, sniff.go tcpdump inside bridges,
                        store.go one file per day, propose.go rules from flows, segments.go tags to rule sets, change.go trials that undo themselves,
                        explain.go why something does not get through. API: internal/api/flows.go
+internal/ids/        ← attack detection on the host's bridges (ADR-0109): suricata.go runs it as a user of its own with one capability, ids.go keeps the
+                       rules fresh and groups what was found; names of machines and the alert: internal/api/attacks.go; docs/traffic.md
 internal/quota/      ← per-user/group quotas, machine ownership, operator self-service (ADR-0022)
 internal/resilience/  ← health/: hardware judged by its trend; apps/: application checks and what they set off; shared/: a small file all members copy.
                        API: internal/api/resilience*.go; docs/host-health.md

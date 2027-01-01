@@ -40,6 +40,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/hostnet"
 	"github.com/onurbaydas/virtomir/internal/hostsetup"
 	"github.com/onurbaydas/virtomir/internal/hypervisors"
+	"github.com/onurbaydas/virtomir/internal/ids"
 	"github.com/onurbaydas/virtomir/internal/images"
 	"github.com/onurbaydas/virtomir/internal/imports"
 	"github.com/onurbaydas/virtomir/internal/insights"
@@ -348,6 +349,7 @@ type Server struct {
 	business        *businessAPI
 	envs            *envsAPI // nil without a state folder
 	traffic         *flowsAPI
+	attacks         *attacksAPI
 	gitops          *gitops.Engine // machines from YAML files in Git
 	workflows       *workflows.Engine
 	diagnose        *diagnoseAPI
@@ -537,6 +539,7 @@ func NewServer(o Options) *Server {
 		}
 	}
 	s.traffic = newFlowsAPI(s, s.stateDir)
+	s.attacks = newAttacksAPI(s, o.StateDir)
 	s.resilience = newResilienceAPI(s, o.StateDir)
 	var journalErr error
 	if s.journal, journalErr = newJournalAPI(s, o.StateDir); journalErr != nil {
@@ -548,6 +551,23 @@ func NewServer(o Options) *Server {
 
 // RunTraffic reads connections, keeps segments up to date and ends trials nobody kept.
 func (s *Server) RunTraffic(ctx context.Context) { s.traffic.m.Run(ctx) }
+
+// RunAttacks listens for attacks while that is switched on.
+func (s *Server) RunAttacks(ctx context.Context) {
+	go func() {
+		t := time.NewTicker(20 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				s.alerts.SetAttacks(s.Attacks(ctx))
+			}
+		}
+	}()
+	s.attacks.svc.Run(ctx)
+}
 
 // RunEnvs looks after copied environments: their networks, ways in and end.
 func (s *Server) RunEnvs(ctx context.Context) {
@@ -647,6 +667,7 @@ func (s *Server) Handler() http.Handler {
 		s.envs.routes(mux)
 	}
 	s.traffic.routes(mux)
+	s.attacks.routes(mux)
 	s.gitopsRoutes(mux)
 	s.workflowRoutes(mux)
 	s.complianceRoutes(mux)
@@ -892,7 +913,7 @@ func (s *Server) writeError(w http.ResponseWriter, err error) {
 		errors.Is(err, ceph.ErrNotFound), errors.Is(err, storageeff.ErrNotFound), errors.Is(err, dsbrowse.ErrNotFound), errors.Is(err, physnet.ErrNotFound), errors.Is(err, k8s.ErrNotFound), errors.Is(err, baremetal.ErrNotFound), errors.Is(err, engines.ErrNotFound), errors.Is(err, admin.ErrNotFound):
 		status = http.StatusNotFound
 	case errors.As(err, &invErr), errors.Is(err, zfsrep.ErrInvalid), errors.Is(err, drs.ErrInvalid), errors.Is(err, placement.ErrInvalid), errors.Is(err, dr.ErrInvalid), errors.Is(err, gpool.ErrInvalid), errors.Is(err, sdn.ErrInvalid), errors.Is(err, sharedstore.ErrInvalid),
-		errors.Is(err, ceph.ErrInvalid), errors.Is(err, ceph.ErrDiskNotEmpty), errors.Is(err, storageeff.ErrInvalid), errors.Is(err, carve.ErrInvalid), errors.Is(err, storconn.ErrInvalid), errors.Is(err, dsbrowse.ErrInvalid),
+		errors.Is(err, ceph.ErrInvalid), errors.Is(err, ceph.ErrDiskNotEmpty), errors.Is(err, storageeff.ErrInvalid), errors.Is(err, carve.ErrInvalid), errors.Is(err, storconn.ErrInvalid), errors.Is(err, dsbrowse.ErrInvalid), errors.Is(err, ids.ErrInvalid),
 		errors.Is(err, physnet.ErrInvalid), errors.Is(err, k8s.ErrInvalid), errors.Is(err, baremetal.ErrInvalid), errors.Is(err, hostsetup.ErrInvalid), errors.Is(err, hostsetup.ErrPassword), errors.Is(err, engines.ErrInvalid), errors.Is(err, admin.ErrInvalid):
 		status = http.StatusUnprocessableEntity
 	case errors.As(err, &opErr), errors.As(err, &busyErr), errors.Is(err, zfsrep.ErrBusy), errors.Is(err, dr.ErrBusy), errors.Is(err, dr.ErrConflict), errors.Is(err, gpool.ErrExists), errors.Is(err, gpool.ErrBusy), errors.Is(err, sdn.ErrExists), errors.Is(err, sharedstore.ErrExists), errors.Is(err, sdn.ErrBusy),

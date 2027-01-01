@@ -50,6 +50,18 @@ describe('traffic demo', () => {
     const r = trafficDemo(host, method, u.pathname.split('/').filter(Boolean), u.searchParams, body)
     return { status: r.status, json: r.body ? JSON.parse(r.body) : null }
   }
+  it('finds attacks once it looks for them, and keeps rules quiet', async () => {
+    const { attacksOn } = await import('./demo/flows')
+    expect(call('GET', 'attacks').json).toMatchObject({ on: false, found: [] })
+    attacksOn(host)
+    const x = call('GET', 'attacks').json
+    expect(x.found.some((a: any) => a.fromMachine)).toBe(true)
+    const a = x.found[0]
+    expect(call('PUT', 'attacks/quiet', { rule: a.rule, address: a.from }).json.found).toHaveLength(x.found.length - 1)
+    expect(call('PUT', 'attacks/quiet', { rule: a.rule, address: a.from, heard: true }).json.quiet).toEqual([])
+    expect(call('DELETE', 'attacks').json.found).toEqual([])
+    expect(call('POST', 'attacks/off').json.on).toBe(false)
+  })
   it('shows what a segment would block before it is in force, and undoes it', async () => {
     const w = await import('./demo/world')
     const o = call('GET', '').json

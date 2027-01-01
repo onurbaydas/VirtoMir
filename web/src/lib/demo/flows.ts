@@ -1,7 +1,7 @@
 // The demo's Traffic page (internal/api/flows.go): made-up connections of the demo's machines,
 // segments that watch and block, and trials that end by themselves, all kept in the page.
 import type { Firewall, FirewallRule } from '../enterprise'
-import type { Allow, Answer, Blocked, Flow, ProposedRule, Segment, TrafficSettings, TrafficTag } from '../flows'
+import type { Allow, Answer, Attack, AttackState, Blocked, Flow, ProposedRule, Segment, TrafficSettings, TrafficTag } from '../flows'
 import { demoAddress } from './netextras'
 import * as w from './world'
 
@@ -12,6 +12,7 @@ const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
 type Tag = Omit<TrafficTag, 'members'>
 type Saved = Pick<Segment, 'tag' | 'allow' | 'mode' | 'ping' | 'since'>
 interface State {
+  attacks?: AttackState
   settings: TrafficSettings
   bytes: boolean
   tags: Tag[]
@@ -180,11 +181,39 @@ function explain(host: string, q: URLSearchParams): Answer | string {
   return a
 }
 
+const ATTACKS: Attack[] = [
+  { rule: 2024897, what: 'ET USER_AGENTS Go HTTP Client User-Agent to a known miner pool', category: 'Crypto Currency Mining Activity Detected', severity: 2, from: '192.168.122.23', to: '203.0.113.80', port: 3333, protocol: 'tcp', bridge: 'virbr0', times: 212, first: '', last: '' },
+  { rule: 2009582, what: 'ET SCAN NMAP -sS window 1024', category: 'Attempted Information Leak', severity: 2, from: '198.51.100.7', to: '192.168.122.20', port: 443, protocol: 'tcp', bridge: 'virbr0', times: 18, first: '', last: '' },
+  { rule: 2010935, what: 'ET SCAN Suspicious inbound to MSSQL port 1433', category: 'Potentially Bad Traffic', severity: 2, from: '198.51.100.7', to: '192.168.122.20', port: 1433, protocol: 'tcp', bridge: 'virbr0', times: 3, first: '', last: '' },
+]
+const attacksOf = (host: string): AttackState => (stateOf(host).attacks ??= { on: false, running: false, installed: false, bridges: [], rules: 0, quiet: [], found: [] })
+/** What switching it on brings at the end of its job. */
+export function attacksOn(host: string) {
+  const ago = (h: number) => new Date(Date.now() - h * 3600e3).toISOString()
+  const a = attacksOf(host)
+  Object.assign(a, { on: true, running: true, installed: true, bridges: ['virbr0', 'br-lan'], rules: 40608, rulesFrom: ago(0) })
+  const ends = [{ fromMachine: { id: '', name: 'ci-runner-03' } }, { toMachine: { id: '', name: 'web-01' } }, { toMachine: { id: '', name: 'web-01' } }]
+  a.found = ATTACKS.map((x, i) => ({ ...x, ...ends[i], first: ago(30 - i), last: ago(i + 0.2) })).filter((x) => !a.quiet.some((q) => q.rule === x.rule))
+}
+function attacksDemo(host: string, method: string, act: string | undefined, body: any) {
+  const a = attacksOf(host)
+  if (method === 'POST' && act === 'off') Object.assign(a, { on: false, running: false })
+  else if (method === 'PUT' && act === 'quiet') {
+    a.quiet = a.quiet.filter((q) => q.rule !== body.rule || (q.address ?? '') !== (body.address ?? ''))
+    if (!body.heard) {
+      a.quiet.push({ rule: body.rule, address: body.address || undefined, what: body.what })
+      a.found = a.found.filter((x) => x.rule !== body.rule || (body.address && x.from !== body.address && x.to !== body.address))
+    }
+  } else if (method === 'DELETE') a.found = []
+  return json(a)
+}
+
 /** Answers /api/v1/traffic/…; parts is the path after it. */
 export function trafficDemo(host: string, method: string, parts: string[], q: URLSearchParams, body: any) {
   const s = stateOf(host)
   const [what, id, act] = parts
   if (!what) return overview(host)
+  if (what === 'attacks') return attacksDemo(host, method, id, body)
   if (what === 'flows') return json({ flows: flowsOf(host), names: names() })
   if (what === 'settings') {
     s.settings = { sniff: !!body.sniff, keepDays: body.keepDays || 28 }

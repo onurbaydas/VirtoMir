@@ -128,6 +128,7 @@
     'ceph.health': { label: t('Ceph cluster not healthy (critical on HEALTH_ERR)') },
     'bgp.session': { label: t('BGP neighbor not connected') },
     'hypervisor.down': { label: t('Added server does not answer') },
+    'vm.attack': { label: t('Machine behaves as if it were broken into (when Traffic looks for attacks)'), target: 'vm' },
     'server.down': { label: t('Watched server does not answer') },
     'server.service': { label: t('A service of a watched server failed') },
     'server.disk': { label: t('File system of a watched server fuller than'), unit: '%', above: true },

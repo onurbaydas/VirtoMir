@@ -50,6 +50,9 @@ const (
 	// HypervisorDown: a host of another platform that was added does not answer (ADR-0086).
 	HypervisorDown Kind = "hypervisor.down"
 	// Of the servers whose operating system VirtoMir watches (ADR-0087).
+	// VMAttack: a machine sends what looks like an attack, or answers one (Target: one UUID or
+	// all; ADR-0109).
+	VMAttack      Kind = "vm.attack"
 	ServerDown    Kind = "server.down"    // it does not answer
 	ServerService Kind = "server.service" // a service failed
 	ServerDisk    Kind = "server.disk"    // a file system above Threshold %
@@ -57,7 +60,7 @@ const (
 	ServerUpdates Kind = "server.updates" // security updates wait
 )
 
-var kinds = []Kind{HostCPU, HostMem, VMCPU, VMCrashed, VMDown, PoolFree, LibvirtDown, VMAnomaly, CephHealth, BGPSession, BackupFailed, HypervisorDown,
+var kinds = []Kind{HostCPU, HostMem, VMCPU, VMCrashed, VMDown, PoolFree, LibvirtDown, VMAnomaly, CephHealth, BGPSession, BackupFailed, HypervisorDown, VMAttack,
 	ServerDown, ServerService, ServerDisk, ServerCert, ServerUpdates}
 
 // eventKind: alerts of these kinds are raised and resolved by events, not by Observe.
@@ -115,6 +118,7 @@ func DefaultRules() []Rule {
 		{ID: "bgp-session", Kind: BGPSession, Enabled: true, ForSec: 120, Severity: Critical},
 		{ID: "backup-failed", Kind: BackupFailed, Enabled: true, Severity: Warning},
 		{ID: "hypervisor-down", Kind: HypervisorDown, Enabled: true, ForSec: 120, Severity: Critical},
+		{ID: "vm-attack", Kind: VMAttack, Enabled: true, Severity: Critical},
 		{ID: "server-down", Kind: ServerDown, Enabled: true, ForSec: 240, Severity: Critical},
 		{ID: "server-service", Kind: ServerService, Enabled: true, Severity: Warning},
 		{ID: "server-disk", Kind: ServerDisk, Enabled: true, Threshold: 90, Severity: Warning},
@@ -160,9 +164,14 @@ type Observation struct {
 	Hosts      []Host
 	OtherPools []Pool
 	HostsDown  map[string]string
+	// Attacks say what each machine did, by UUID.
+	Attacks map[string]Attack
 	// Servers are the watched ones; nil: nobody has looked yet.
 	Servers []Server
 }
+
+// Attack is what a machine was seen doing lately.
+type Attack struct{ Machine, What string }
 
 // Server is a watched server as the last look found it.
 type Server struct {
@@ -215,6 +224,7 @@ type Engine struct {
 
 	mu      sync.Mutex
 	onEvent func(Event)
+	attacks map[string]Attack
 	cfg     Config
 	alerts  []Alert // oldest first
 	pending map[pendingKey]time.Time
@@ -467,6 +477,17 @@ type condition struct {
 	severity  Severity // "" = the rule's
 }
 
+// SetAttacks says which machines were seen doing something like an attack lately, by UUID. It
+// is looked up now and then, not with every look at the host.
+func (e *Engine) SetAttacks(a map[string]Attack) {
+	if e == nil {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.attacks = a
+}
+
 // Observe evaluates every enabled rule. Call once per sample.
 func (e *Engine) Observe(o Observation) {
 	e.mu.Lock()
@@ -476,6 +497,7 @@ func (e *Engine) Observe(o Observation) {
 	if o.Ceph == nil {
 		o.Ceph = e.lastObs.Ceph
 	}
+	o.Attacks = e.attacks
 	e.lastObs = o
 	var events []Event
 	firingNow := map[pendingKey]bool{}
@@ -687,6 +709,12 @@ func evaluate(r Rule, o Observation) []condition {
 	case HypervisorDown:
 		for _, n := range slices.Sorted(maps.Keys(o.HostsDown)) {
 			out = append(out, condition{key: key(n), subject: n, subjectID: n, message: n + " does not answer: " + o.HostsDown[n]})
+		}
+	case VMAttack:
+		for _, id := range slices.Sorted(maps.Keys(o.Attacks)) {
+			if a := o.Attacks[id]; r.Target == "" || r.Target == id {
+				out = append(out, condition{key: key(id), subject: a.Machine, subjectID: id, message: a.Machine + " may be broken into or infected: " + a.What})
+			}
 		}
 	case ServerDown, ServerService, ServerDisk, ServerCert, ServerUpdates:
 		for _, s := range o.Servers {
