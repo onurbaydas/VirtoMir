@@ -1,21 +1,21 @@
 {
-  "version": "1.5.0",
+  "version": "1.6.0",
   "systems": {
     "x86_64-linux": {
-      "url": "https://github.com/onurbaydas/VirtoMir/releases/download/v1.5.0/virtomir-cli_v1.5.0_linux_amd64",
-      "sha256": "085578c2714b7e2b883e75a4b2f90586c5771e20316fd49bc220cb307eb094a7"
+      "url": "https://github.com/onurbaydas/VirtoMir/releases/download/v1.6.0/virtomir-cli_v1.6.0_linux_amd64",
+      "sha256": "d4de7e87d879721bb701914d6cc41e17851b4a1c116fd7b6f547e9ebe8a0be3c"
     },
     "aarch64-linux": {
-      "url": "https://github.com/onurbaydas/VirtoMir/releases/download/v1.5.0/virtomir-cli_v1.5.0_linux_arm64",
-      "sha256": "c2decd504165bf3f65f680f1f6c88647c08baceba184e2b2234115dfee27b7d9"
+      "url": "https://github.com/onurbaydas/VirtoMir/releases/download/v1.6.0/virtomir-cli_v1.6.0_linux_arm64",
+      "sha256": "8d4f8390b70a3bfd2cc938cbac7b34dfd82d64e8f9d6945025d7215c0d649f4a"
     },
     "x86_64-darwin": {
-      "url": "https://github.com/onurbaydas/VirtoMir/releases/download/v1.5.0/virtomir-cli_v1.5.0_darwin_amd64",
-      "sha256": "a81d56122c0dd461a994a054a462caaa320fda4488bcb3d058ef0137a5e00311"
+      "url": "https://github.com/onurbaydas/VirtoMir/releases/download/v1.6.0/virtomir-cli_v1.6.0_darwin_amd64",
+      "sha256": "ac1bf111aea9aaaff055d19f64fefab8545d1324d3b302231192a2421c1c4d23"
     },
     "aarch64-darwin": {
-      "url": "https://github.com/onurbaydas/VirtoMir/releases/download/v1.5.0/virtomir-cli_v1.5.0_darwin_arm64",
-      "sha256": "29b0e04c1933a8258e23f01142c4b304d1672ab9cfa86da1b8a13d810209811d"
+      "url": "https://github.com/onurbaydas/VirtoMir/releases/download/v1.6.0/virtomir-cli_v1.6.0_darwin_arm64",
+      "sha256": "71ee48e4a8935704b452ed0e1e52d72039f9a5b260f07e62d0d9b6483d9bcb4f"
     }
   }
 }

@@ -66,7 +66,7 @@ VirtoMir 想同时做到两件事：
 
 一个内置 Web 界面的单一二进制文件：不需要专用发行版，没有数据库，虚拟机里也不装代理。在运行 KVM 的主机上安装，打开 `https://127.0.0.1:8420/`，用你的 Linux 账户登录即可。
 
-> **状态：1.5.0。** 已在 Ubuntu 26.04 和 Fedora 44 上测试，包括单台主机和小型集群。它还在一台物理服务器（Ubuntu 22.04、libvirt 8.0、QEMU 6.2、绑定网卡）上的生产环境中运行，管理四台生产虚拟机。高可用尚未在真实的 BMC 硬件上验证，VMware 导入仍属实验性质。从 1.4 起它还能管理其他平台的服务器：Proxmox VE、XCP-ng 和普通 KVM 主机已在真实服务器上试过；VMware、Hyper-V、oVirt、Nutanix 和 OpenStack 仍属实验性质。从 1.5 起它还能管理服务器内部的服务、更新、磁盘、容器等（测试版，[已在六种 Linux 发行版和 Windows 上试过](../servers.md)）。1.6 新增（实验性）：公有云中的虚拟机、服务器之间的专用网络与网站发布、直接从备份运行的虚拟机，以及回到任意时刻。投入生产前请先测试，并在 [#1](https://github.com/onurbaydas/VirtoMir/issues/1) 中告诉我们哪里出了问题。
+> **状态：1.6.0。** 已在 Ubuntu 26.04 和 Fedora 44 上测试，包括单台主机和小型集群。它还在一台物理服务器（Ubuntu 22.04、libvirt 8.0、QEMU 6.2、绑定网卡）上的生产环境中运行，管理四台生产虚拟机。高可用尚未在真实的 BMC 硬件上验证，VMware 导入仍属实验性质。从 1.4 起它还能管理其他平台的服务器：Proxmox VE、XCP-ng 和普通 KVM 主机已在真实服务器上试过；VMware、Hyper-V、oVirt、Nutanix 和 OpenStack 仍属实验性质。从 1.5 起它还能管理服务器内部的服务、更新、磁盘、容器等（测试版，[已在六种 Linux 发行版和 Windows 上试过](../servers.md)）。1.6 新增（实验性）：公有云中的虚拟机、服务器之间的专用网络与网站发布、直接从备份运行的虚拟机，以及回到任意时刻。投入生产前请先测试，并在 [#1](https://github.com/onurbaydas/VirtoMir/issues/1) 中告诉我们哪里出了问题。
 
 > [!TIP]
 > **喜欢这个方向？点个 ⭐ 吧。** VirtoMir 由一个人开发：Star 能让更多人发现它，也让项目持续下去。想收到新版本通知，请点 **Watch → Custom → Releases**。
@@ -80,8 +80,8 @@ VirtoMir 想同时做到两件事：
 |---|---|
 | **随便看看** | 点开[在线演示](https://onurbaydas.github.io/VirtoMir/demo/)：虚构的主机，无需安装。 |
 | **一次性主机** | 一条命令即可得到一台装好 VirtoMir 的测试虚拟机：[不碰你的服务器就能试用 VirtoMir](../try-in-a-vm.md)。 |
-| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.5.0_amd64.deb` — [最新版本](https://github.com/onurbaydas/VirtoMir/releases/latest) |
-| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.5.0-1.x86_64.rpm` — [最新版本](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.6.0_amd64.deb` — [最新版本](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.6.0-1.x86_64.rpm` — [最新版本](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
 如果缺少 libvirt 和 QEMU/KVM，安装包会自动安装它们，并在 `127.0.0.1:8420` 上启动服务。它不会改动你的防火墙和网络。

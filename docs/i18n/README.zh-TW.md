@@ -66,7 +66,7 @@ VirtoMir 想同時做到兩件事：
 
 一個內建 Web 介面的單一執行檔：不需要專用發行版，沒有資料庫，虛擬機裡也不裝代理程式。在執行 KVM 的主機上安裝，開啟 `https://127.0.0.1:8420/`，用你的 Linux 帳號登入即可。
 
-> **狀態：1.5.0。** 已在 Ubuntu 26.04 與 Fedora 44 上測試，包括單台主機與小型叢集。它也在一台實體伺服器（Ubuntu 22.04、libvirt 8.0、QEMU 6.2、綁定網卡）上的正式環境中運行，管理四台正式虛擬機。高可用性尚未在真實的 BMC 硬體上驗證，VMware 匯入仍屬實驗性質。從 1.4 起它也能管理其他平台的伺服器：Proxmox VE、XCP-ng 與一般 KVM 主機已在真實伺服器上試過；VMware、Hyper-V、oVirt、Nutanix 與 OpenStack 仍屬實驗性質。從 1.5 起它也能管理伺服器內部的服務、更新、磁碟、容器等（測試版，[已在六種 Linux 發行版與 Windows 上試過](../servers.md)）。1.6 新增（實驗性）：公有雲中的虛擬機、伺服器之間的私人網路與網站發布、直接從備份執行的虛擬機，以及回到任意時刻。投入正式環境前請先測試，並在 [#1](https://github.com/onurbaydas/VirtoMir/issues/1) 告訴我們哪裡出了問題。
+> **狀態：1.6.0。** 已在 Ubuntu 26.04 與 Fedora 44 上測試，包括單台主機與小型叢集。它也在一台實體伺服器（Ubuntu 22.04、libvirt 8.0、QEMU 6.2、綁定網卡）上的正式環境中運行，管理四台正式虛擬機。高可用性尚未在真實的 BMC 硬體上驗證，VMware 匯入仍屬實驗性質。從 1.4 起它也能管理其他平台的伺服器：Proxmox VE、XCP-ng 與一般 KVM 主機已在真實伺服器上試過；VMware、Hyper-V、oVirt、Nutanix 與 OpenStack 仍屬實驗性質。從 1.5 起它也能管理伺服器內部的服務、更新、磁碟、容器等（測試版，[已在六種 Linux 發行版與 Windows 上試過](../servers.md)）。1.6 新增（實驗性）：公有雲中的虛擬機、伺服器之間的私人網路與網站發布、直接從備份執行的虛擬機，以及回到任意時刻。投入正式環境前請先測試，並在 [#1](https://github.com/onurbaydas/VirtoMir/issues/1) 告訴我們哪裡出了問題。
 
 > [!TIP]
 > **喜歡這個方向嗎？給個 ⭐ 吧。** VirtoMir 由一個人開發：星星能讓更多人發現它，也讓專案持續下去。想收到新版本通知，請點 **Watch → Custom → Releases**。
@@ -80,8 +80,8 @@ VirtoMir 想同時做到兩件事：
 |---|---|
 | **隨便看看** | 點開[線上展示](https://onurbaydas.github.io/VirtoMir/demo/)：虛構的主機，不必安裝任何東西。 |
 | **拋棄式主機** | 一個指令就能得到一台裝好 VirtoMir 的測試虛擬機：[不碰你的伺服器就能試用 VirtoMir](../try-in-a-vm.md)。 |
-| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.5.0_amd64.deb` — [最新版本](https://github.com/onurbaydas/VirtoMir/releases/latest) |
-| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.5.0-1.x86_64.rpm` — [最新版本](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.6.0_amd64.deb` — [最新版本](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.6.0-1.x86_64.rpm` — [最新版本](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
 若缺少 libvirt 與 QEMU/KVM，套件會自動安裝，並在 `127.0.0.1:8420` 上啟動服務。它不會更動你的防火牆與網路。

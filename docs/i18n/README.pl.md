@@ -66,7 +66,7 @@ VirtoMir próbuje być dwiema rzeczami naraz:
 
 Jeden plik binarny z wbudowanym interfejsem webowym: bez osobnej dystrybucji, bez bazy danych, bez agentów w maszynach. Zainstaluj go na hoście z KVM, otwórz `https://127.0.0.1:8420/` i zaloguj się kontem Linuksa.
 
-> **Stan: 1.5.0.** Przetestowany na Ubuntu 26.04 i Fedorze 44, na pojedynczych hostach i małych klastrach. Działa też produkcyjnie na fizycznym serwerze z Ubuntu 22.04 (libvirt 8.0, QEMU 6.2, połączone karty sieciowe) z czterema maszynami produkcyjnymi. Wysoka dostępność nie była jeszcze sprawdzana na prawdziwym sprzęcie BMC, a import z VMware jest eksperymentalny. Od wersji 1.4 zarządza też serwerami innych platform: Proxmox VE, XCP-ng i zwykłe hosty KVM sprawdzono na prawdziwych serwerach; VMware, Hyper-V, oVirt, Nutanix i OpenStack są eksperymentalne. Od wersji 1.5 zarządza też tym, co działa wewnątrz serwerów (beta): usługami, aktualizacjami, dyskami, kontenerami i nie tylko, [sprawdzone na sześciu dystrybucjach Linuksa i w Windows](../servers.md). Nowe w 1.6 i eksperymentalne: maszyny w chmurach publicznych, sieci prywatne między serwerami i publikowane strony, maszyny działające wprost z kopii zapasowej oraz powrót do dowolnej chwili. Przetestuj go, zanim powierzysz mu produkcję, i opisz w [#1](https://github.com/onurbaydas/VirtoMir/issues/1), co nie działa.
+> **Stan: 1.6.0.** Przetestowany na Ubuntu 26.04 i Fedorze 44, na pojedynczych hostach i małych klastrach. Działa też produkcyjnie na fizycznym serwerze z Ubuntu 22.04 (libvirt 8.0, QEMU 6.2, połączone karty sieciowe) z czterema maszynami produkcyjnymi. Wysoka dostępność nie była jeszcze sprawdzana na prawdziwym sprzęcie BMC, a import z VMware jest eksperymentalny. Od wersji 1.4 zarządza też serwerami innych platform: Proxmox VE, XCP-ng i zwykłe hosty KVM sprawdzono na prawdziwych serwerach; VMware, Hyper-V, oVirt, Nutanix i OpenStack są eksperymentalne. Od wersji 1.5 zarządza też tym, co działa wewnątrz serwerów (beta): usługami, aktualizacjami, dyskami, kontenerami i nie tylko, [sprawdzone na sześciu dystrybucjach Linuksa i w Windows](../servers.md). Nowe w 1.6 i eksperymentalne: maszyny w chmurach publicznych, sieci prywatne między serwerami i publikowane strony, maszyny działające wprost z kopii zapasowej oraz powrót do dowolnej chwili. Przetestuj go, zanim powierzysz mu produkcję, i opisz w [#1](https://github.com/onurbaydas/VirtoMir/issues/1), co nie działa.
 
 > [!TIP]
 > **Podoba ci się kierunek? Zostaw ⭐.** VirtoMir tworzy jedna osoba: dzięki gwiazdkom inni go znajdują, a projekt trwa. O nowych wersjach powiadomi cię **Watch → Custom → Releases**.
@@ -80,8 +80,8 @@ Jeden plik binarny z wbudowanym interfejsem webowym: bez osobnej dystrybucji, be
 |---|---|
 | **Tylko popatrz** | Przeklikaj [demo online](https://onurbaydas.github.io/VirtoMir/demo/): zmyślone hosty, nic do instalowania. |
 | **Host jednorazowy** | Jedno polecenie daje testową VM z VirtoMirem w środku: [Wypróbuj VirtoMir bez dotykania swoich serwerów](../try-in-a-vm.md). |
-| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.5.0_amd64.deb` — [najnowsze wydanie](https://github.com/onurbaydas/VirtoMir/releases/latest) |
-| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.5.0-1.x86_64.rpm` — [najnowsze wydanie](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Debian / Ubuntu** | `sudo apt install ./virtomir_1.6.0_amd64.deb` — [najnowsze wydanie](https://github.com/onurbaydas/VirtoMir/releases/latest) |
+| **Fedora / RHEL** | `sudo dnf install ./virtomir-1.6.0-1.x86_64.rpm` — [najnowsze wydanie](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
 Pakiet doinstaluje libvirt i QEMU/KVM, jeśli ich brakuje, i uruchomi usługę na `127.0.0.1:8420`. Zapory i sieci nie rusza.
