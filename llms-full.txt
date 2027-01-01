@@ -164,7 +164,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 
 ### Connections
 
-*Experimental: not yet tried with real servers.* [Connections](connections.md) between the servers VirtoMir manages: private WireGuard networks, all with all or through one server, also for servers behind NAT; phones and laptops with a QR code and an end date; sites published under a domain with nginx or Caddy, Let's Encrypt, sign-in, limits and a web application firewall (OWASP rules, watching first or stopping attacks); servers in a tailnet of Tailscale or your own Headscale; IPsec tunnels to firewalls of other makers, with the settings for the other side; databases, mail, DNS and other TCP and UDP services shared by several machines or with spares that step in, also on two servers that share an address; tunnels from servers nobody can call; servers reached through another server. Changes that would cut a server off undo themselves.
+*Experimental: not yet tried with real servers.* [Connections](connections.md) between the servers VirtoMir manages: private WireGuard networks, all with all or through one server, also for servers behind NAT; phones and laptops with a QR code and an end date; sites published under a domain with nginx or Caddy, Let's Encrypt, sign-in, limits and a web application firewall (OWASP rules, watching first or stopping attacks); servers in a tailnet of Tailscale or your own Headscale; IPsec tunnels to firewalls of other makers, with the settings for the other side; databases, mail, DNS and other TCP and UDP services shared by several machines or with spares that step in, also on two servers that share an address; servers as a way out for others (SOCKS5 and HTTP proxy); tunnels from servers nobody can call; servers reached through another server. Changes that would cut a server off undo themselves.
 
 ### Operating systems
 
@@ -770,6 +770,21 @@ own in the same way (`virtomir-balance-udp`).
 
 Linux with systemd is needed. Without a second server the one in the middle is a single one: when it is off, so is the service. In a
 network that only lets known addresses through (most public clouds), a shared address does not work.
+
+## Ways out
+
+A server that others send their connections through: a browser that should appear to be there, scripts, or machines without internet
+of their own. One port speaks SOCKS5 and HTTP (CONNECT), so nearly every program knows it:
+`curl -x socks5h://192.168.1.10:1080 https://example.com`, `https_proxy=http://192.168.1.10:1080`.
+
+- **Who may use it** has to be said; there is no "everybody". There is no password either, since both protocols send it unprotected.
+  From outside, come through a private network.
+- It leads to the internet only, unless you also let it into the networks inside that the server reaches. It never leads to the
+  server itself or to a cloud's data about it (169.254.169.254); a name is looked up on the server, and checked after that.
+- A small program of VirtoMir's does the work (`virtomir-socks`), with the distribution's Python and without root's rights.
+
+Only TCP goes through; an HTTP proxy for plain `http://` pages is not in it, so use SOCKS for those. Linux with systemd is needed.
+Tried on Debian 13 and Fedora 44.
 
 ## Servers behind NAT
 
