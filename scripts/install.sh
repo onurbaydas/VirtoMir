@@ -4,11 +4,11 @@
 #   sudo ./install.sh                         # from an unpacked release (this directory)
 #   sudo ./install.sh --from virtomir_v0.1.0_linux_amd64.tar.gz
 #   sudo ./install.sh --download              # latest GitHub release (gh CLI for private repos)
-#   sudo ./install.sh --listen 127.0.0.1:8420 # only local access (behind a reverse proxy)
+#   sudo ./install.sh --listen 0.0.0.0:8420   # other computers may reach it (default: this host only)
 #   sudo ./install.sh --manager-only          # no libvirt here: only manages other servers
-#   sudo ./install.sh --uninstall [--purge]   # remove (--purge also deletes /var/lib/virtomir)
+#   sudo ./install.sh --uninstall [--purge]   # remove (--purge also deletes the settings; never backups)
 #
-# Re-running it upgrades in place and keeps settings, certificate and metric history.
+# Re-running it upgrades in place and keeps settings, flags, certificate and metric history.
 set -eu
 
 REPO=onurbaydas/VirtoMir
@@ -18,7 +18,7 @@ MANPAGE=/usr/local/share/man/man8/virtomird.8
 UNIT=/etc/systemd/system/virtomird.service
 PAMFILE=/etc/pam.d/virtomir
 STATE=/var/lib/virtomir
-LISTEN=0.0.0.0:8420
+LISTEN="" # new installation: 127.0.0.1:8420; upgrade: as it is
 FROM=""
 DOWNLOAD=0
 UNINSTALL=0
@@ -29,6 +29,34 @@ MANAGER_ONLY=0
 say() { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
 die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+
+# ---- purge (the .deb takes this part into its own script) ----
+# Deletes VirtoMir's own settings and history. What belongs to the user stays, whatever it is:
+# backups, containers, writes kept for going back in time, invoices, old versions of machines,
+# and the keys without which encrypted disks and off-site copies could not be read.
+purge_state() {
+	[ -d "$STATE" ] || return 0
+	for f in "$STATE"/* "$STATE"/.[!.]*; do
+		[ -f "$f" ] || continue # a link to a folder is where somebody put their data
+		case ${f##*/} in
+		offsite.json* | diskkeys.sealed*) ;;
+		*) rm -f -- "$f" ;;
+		esac
+	done
+	for d in tls timeline updates ha netboot restic-cache storagerules energy traffic; do
+		rm -rf -- "${STATE:?}/$d"
+	done
+	rm -f -- "$STATE/billing/usage/now.json" # the hour being counted
+	rmdir "$STATE"/billing/*/ 2>/dev/null || true # empty folders, and none inside your data
+	rmdir "$STATE"/*/ 2>/dev/null || true
+	rmdir "$STATE" 2>/dev/null || true
+	if [ -d "$STATE" ]; then
+		# shellcheck disable=SC2012 # only names of our own, for people to read
+		echo "VirtoMir: your data stays in $STATE: $(ls "$STATE" | tr '\n' ' ')"
+		echo "          Delete it yourself when you are sure you need none of it."
+	fi
+}
+# ---- end of purge ----
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -58,10 +86,10 @@ if [ "$UNINSTALL" = 1 ]; then
 		semodule -r virtomir >/dev/null 2>&1 || true
 	fi
 	if [ "$PURGE" = 1 ]; then
-		rm -rf "$STATE"
-		say "Removed $STATE (certificate, metric history)"
+		purge_state
+		say "Removed the settings, the certificate and the metric history"
 	else
-		say "Kept $STATE (certificate, metric history); --purge removes it"
+		say "Kept $STATE; --purge removes the settings in it, never backups and containers"
 	fi
 	say "Done. Your virtual machines and libvirt were not touched."
 	exit 0
@@ -184,8 +212,26 @@ EOF
 	chmod 0644 "$PAMFILE"
 fi
 
-say "Installing systemd unit (listening on $LISTEN)"
-sed "s|-listen 0.0.0.0:8420|-listen $LISTEN|" "$SRC/virtomird.service" >"$UNIT"
+# An upgrade keeps the flags of the unit that is there: its address above all, which people use.
+OLDSTART=""
+if [ "$UPGRADE" = 1 ] && [ -f "$UNIT" ]; then
+	OLDSTART=$(grep -m1 '^ExecStart=' "$UNIT" || true)
+fi
+cp "$SRC/virtomird.service" "$UNIT.new"
+if [ -n "$OLDSTART" ]; then
+	grep -v '^ExecStart=' "$SRC/virtomird.service" | while IFS= read -r l; do
+		printf '%s\n' "$l"
+		if [ "$l" = "[Service]" ]; then printf '%s\n' "$OLDSTART"; fi
+	done >"$UNIT.new"
+fi
+if [ -n "$LISTEN" ]; then
+	sed -i "/^ExecStart=/s|-listen [^ ]*|-listen $LISTEN|" "$UNIT.new"
+fi
+mv -f "$UNIT.new" "$UNIT"
+START=$(grep -m1 '^ExecStart=' "$UNIT")
+LISTEN=$(printf '%s\n' "$START" | sed -n 's/.*-listen[ =]\([^ ]*\).*/\1/p')
+LISTEN=${LISTEN:-127.0.0.1:8420} # virtomird's own default
+say "Installed the systemd unit (listening on $LISTEN)"
 chmod 0644 "$UNIT"
 install -d -m 0750 "$STATE"
 # SELinux: libvirt's daemons must see virtomird's /proc entry, and QEMU relabels backups.
@@ -203,18 +249,6 @@ if [ "$UPGRADE" = 1 ]; then
 	systemctl restart virtomird.service
 else
 	systemctl enable --now virtomird.service
-	# Open the port in the host firewall, unless VirtoMir only listens locally.
-	case "$LISTEN" in
-	127.* | localhost:*) ;;
-	*)
-		if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
-			ufw allow "${LISTEN##*:}/tcp" >/dev/null 2>&1 || true
-		elif command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
-			firewall-cmd --permanent --add-port="${LISTEN##*:}/tcp" >/dev/null 2>&1 || true
-			firewall-cmd --add-port="${LISTEN##*:}/tcp" >/dev/null 2>&1 || true
-		fi
-		;;
-	esac
 fi
 
 sleep 1
@@ -228,11 +262,17 @@ HOST=$(hostname -I 2>/dev/null | awk '{print $1}')
 PORT=${LISTEN##*:}
 case "$LISTEN" in 127.* | localhost:*) HOST=127.0.0.1 ;; esac
 echo
-say "VirtoMir is running: https://${HOST:-$(hostname)}:$PORT/"
-echo "    Sign in as root or an administrator (groups sudo, wheel or libvirt)."
+say "VirtoMir is running: https://${HOST:-$(uname -n)}:$PORT/"
+case "$START" in
+*-root-login=false*) echo "    Sign in as an administrator (groups sudo, wheel or libvirt). root cannot sign in; -root-login=true in $UNIT lets it." ;;
+*) echo "    Sign in as root or an administrator (groups sudo, wheel or libvirt)." ;;
+esac
 case "$LISTEN" in
-127.* | localhost:*) ;;
-*) echo "    It listens on every network interface. Local access only: run this installer again with --listen 127.0.0.1:8420, or limit port $PORT in the firewall." ;;
+127.* | localhost:*)
+	echo "    Only this host reaches it. From another computer: ssh -L $PORT:127.0.0.1:$PORT $(uname -n)"
+	echo "    Or run this installer again with --listen 0.0.0.0:$PORT, and open TCP port $PORT in your firewall."
+	;;
+*) echo "    Other computers reach it when your firewall lets TCP port $PORT through; the installer leaves the firewall as it is." ;;
 esac
 echo "    The certificate is self-signed: your browser will ask you to confirm it once."
 echo "    Replace it with -tls files -tls-cert … -tls-key … in $UNIT if you have a real one."

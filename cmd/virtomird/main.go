@@ -84,6 +84,7 @@ var version = "dev"
 type config struct {
 	listen, socket           string
 	authMode, authGroup      string
+	rootLogin                bool
 	operatorGroup            string
 	viewerGroup              string
 	pamService               string
@@ -109,6 +110,7 @@ func main() {
 	// The host's own administrators (wheel on Fedora/RHEL, sudo on Debian/Ubuntu) can already
 	// become root, so they sign in as admins without being added to libvirt first.
 	flag.StringVar(&c.authGroup, "auth-group", "libvirt,wheel,sudo", "members of these comma-separated groups (and root) are admins")
+	flag.BoolVar(&c.rootLogin, "root-login", true, "let the root account sign in; new installations start with -root-login=false")
 	flag.StringVar(&c.operatorGroup, "operator-group", "virtomir-operator", "members may run machines (power, console, snapshots) but not change them")
 	flag.StringVar(&c.viewerGroup, "viewer-group", "virtomir-viewer", "members may look at everything but change nothing")
 	flag.StringVar(&c.pamService, "pam-service", "virtomir", "PAM service name (/etc/pam.d/<name>)")
@@ -844,6 +846,10 @@ func setupAuth(c config, pj *project.Store, perms *perm.Store, log *slog.Logger)
 		groups := auth.Groups{Admin: c.authGroup, Operator: c.operatorGroup, Viewer: c.viewerGroup}
 		roleOf := api.RoleOfWithProjects(groups.RoleOf, pj, perms, auth.UserGroups)
 		m := auth.New(auth.PAM{Service: c.pamService}, roleOf)
+		m.SetRootLogin(c.rootLogin)
+		if c.rootLogin {
+			log.Warn("root can sign in with its password; -root-login=false turns that off (members of " + c.authGroup + " stay administrators)")
+		}
 		if err := m.SetSessionLimits(c.sessionIdle, c.sessionMax); err != nil {
 			return nil, fmt.Errorf("-session-idle / -session-max: %w", err)
 		}
@@ -902,11 +908,12 @@ func setupTLS(c config, fipsEnforce bool, log *slog.Logger) (*tls.Config, error)
 // setupCluster opens -state-dir/cluster.json. Joining other hosts needs TLS: members
 // recognize each other by certificate fingerprint (ADR-0020).
 func setupCluster(c config, tlsConf *tls.Config, o *api.Options) error {
-	_, port, err := net.SplitHostPort(c.listen)
+	host, port, err := net.SplitHostPort(c.listen)
 	if err != nil {
 		return err
 	}
-	o.ListenPort = port
+	ip := net.ParseIP(host)
+	o.ListenPort, o.ListenLocal, o.ListenAll = port, host == "localhost" || ip.IsLoopback(), host == "" || ip.IsUnspecified()
 	o.HostName = c.name
 	if o.HostName == "" {
 		o.HostName, _ = os.Hostname()

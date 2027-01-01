@@ -44,12 +44,8 @@ auth       include      system-auth
 account    include      system-auth
 EOF
 # shellcheck disable=SC2016 # $VIRTOMIRD_ARGS is for systemd to expand, not this shell
-sed 's|ExecStart=/usr/local/bin/virtomird -listen 0.0.0.0:8420|EnvironmentFile=-/etc/sysconfig/virtomird\nExecStart=/usr/bin/virtomird $VIRTOMIRD_ARGS|' \
+sed 's|ExecStart=/usr/local/bin/virtomird -listen .*|EnvironmentFile=-/etc/sysconfig/virtomird\nExecStart=/usr/bin/virtomird $VIRTOMIRD_ARGS|' \
 	"$ROOT/packaging/virtomird.service" >"$SRC/virtomird.service"
-cat >"$SRC/virtomird.sysconfig" <<'EOF'
-# Flags for virtomird (see "virtomird -h"). Restart after changing: systemctl restart virtomird
-VIRTOMIRD_ARGS="-listen 0.0.0.0:8420"
-EOF
 cp "$ROOT/README.md" "$ROOT/LICENSE" "$ROOT/packaging/virtomir.cil" "$SRC/"
 
 cat >"$TOP/virtomir.spec" <<EOF
@@ -78,7 +74,7 @@ install -Dm0755 $SRC/virtomir %{buildroot}/usr/bin/virtomir
 install -Dm0644 $SRC/virtomir.bash %{buildroot}/usr/share/bash-completion/completions/virtomir
 install -Dm0644 $SRC/virtomird.service %{buildroot}/usr/lib/systemd/system/virtomird.service
 install -Dm0644 $SRC/virtomir.pam %{buildroot}/etc/pam.d/virtomir
-install -Dm0644 $SRC/virtomird.sysconfig %{buildroot}/etc/sysconfig/virtomird
+mkdir -p %{buildroot}/etc/sysconfig
 install -Dm0644 $SRC/README.md %{buildroot}/usr/share/doc/virtomir/README.md
 install -Dm0644 $SRC/LICENSE %{buildroot}/usr/share/licenses/virtomir/LICENSE
 install -Dm0644 $SRC/virtomir.cil %{buildroot}/usr/share/virtomir/virtomir.cil
@@ -89,13 +85,14 @@ install -Dm0644 $SRC/virtomird.8.gz %{buildroot}/usr/share/man/man8/virtomird.8.
 /usr/share/bash-completion/completions/virtomir
 /usr/lib/systemd/system/virtomird.service
 %config(noreplace) /etc/pam.d/virtomir
-%config(noreplace) /etc/sysconfig/virtomird
+%ghost %config(noreplace) %attr(0644,root,root) /etc/sysconfig/virtomird
 /usr/share/doc/virtomir/README.md
 /usr/share/licenses/virtomir/LICENSE
 /usr/share/virtomir/virtomir.cil
 /usr/share/man/man8/virtomird.8.gz
 
 %post
+$(cat "$ROOT/packaging/setup.sh")
 for g in virtomir-operator virtomir-viewer; do getent group \$g >/dev/null || groupadd -r \$g; done
 # SELinux: libvirt's daemons must see virtomird's /proc entry, and QEMU relabels backups.
 if selinuxenabled >/dev/null 2>&1; then
@@ -105,24 +102,11 @@ if selinuxenabled >/dev/null 2>&1; then
 fi
 systemctl daemon-reload >/dev/null 2>&1 || :
 if [ \$1 -eq 1 ]; then
-  # libvirt: Fedora and RHEL use the modular daemons; VirtoMir talks to virtqemud and friends directly.
-  if systemctl cat virtqemud.socket >/dev/null 2>&1; then
-    for u in virtqemud virtnetworkd virtstoraged virtnodedevd virtinterfaced virtsecretd virtnwfilterd virtproxyd; do
-      systemctl enable --now \$u.socket >/dev/null 2>&1 || :
-    done
-  else
-    systemctl enable --now libvirtd.service >/dev/null 2>&1 || :
-  fi
-  # firewalld: open the web UI port in the default zone (kept and right now; no reload).
-  if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
-    firewall-cmd --permanent --add-port=8420/tcp >/dev/null 2>&1 || :
-    firewall-cmd --add-port=8420/tcp >/dev/null 2>&1 || :
-  fi
+  virtomir_config /etc/sysconfig/virtomird
+  virtomir_libvirt
   systemctl enable --now virtomird.service >/dev/null 2>&1 || :
+  virtomir_hello /etc/sysconfig/virtomird
 fi
-echo "VirtoMir: open https://<this-host>:8420/ and sign in as root or an administrator (groups wheel or libvirt)."
-echo "          It listens on every network interface. Local access only: set"
-echo "          -listen 127.0.0.1:8420 in /etc/sysconfig/virtomird, or limit port 8420 in the firewall."
 
 %preun
 if [ \$1 -eq 0 ]; then systemctl disable --now virtomird.service >/dev/null 2>&1 || :; fi

@@ -9,7 +9,7 @@ Wants=network-online.target
 # virtomird reports ready once it listens and pings the watchdog; a hung daemon is restarted.
 Type=notify
 WatchdogSec=60
-ExecStart=/usr/local/bin/virtomird -listen 0.0.0.0:8420
+ExecStart=/usr/local/bin/virtomird -listen 127.0.0.1:8420 -root-login=false
 StateDirectory=virtomir
 Restart=on-failure
 RestartSec=2

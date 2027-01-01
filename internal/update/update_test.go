@@ -284,7 +284,19 @@ func TestChannels(t *testing.T) {
 	c.API = srv.URL
 	c.Installed = func() (bool, string) { return true, "" }
 	c.Method = func() string { return MethodBinary }
-	c.InitConfig(t.TempDir())
+	// A host that followed main without anyone having asked for it follows releases now.
+	dir := t.TempDir()
+	if err := saveAutoConfig(dir, AutoConfig{Enabled: true, Channel: ChannelMain, IntervalHours: 6}); err != nil {
+		t.Fatal(err)
+	}
+	c.InitConfig(dir)
+	if st := c.Check(context.Background(), true); st.Available || st.Latest.Tag != "v1.1.1" || st.Auto.Channel != ChannelReleases {
+		t.Fatalf("default channel: %+v %+v", st, st.Latest)
+	}
+	if err := c.SetAutoConfig(AutoConfig{Enabled: true, Channel: ChannelMain, IntervalHours: 6}); err != nil {
+		t.Fatal(err)
+	}
+	c.InitConfig(dir) // a choice survives a restart
 
 	st := c.Check(context.Background(), true)
 	if !st.Available || st.Latest.Tag != "v1.1.1-19-gabc1234" || st.Latest.Package == "" {

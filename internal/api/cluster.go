@@ -117,12 +117,47 @@ func (s *Server) getCluster(w http.ResponseWriter, r *http.Request) {
 		"mixedVersions": len(versions) > 1, "minVersion": minVersion})
 }
 
+// ListenLocalHint says why other hosts cannot work with one that only answers itself.
+const ListenLocalHint = "VirtoMir only answers on this host itself, and the members of a cluster have to reach each other. " +
+	"Set -listen 0.0.0.0:8420 in /etc/default/virtomird (Fedora, RHEL: /etc/sysconfig/virtomird), let TCP port 8420 through the firewall for them, and run: systemctl restart virtomird"
+
+// onlyLocal refuses what needs other hosts to reach this one while it listens on loopback.
+func (s *Server) onlyLocal(w http.ResponseWriter) bool {
+	if s.listenLocal {
+		s.writeJSON(w, http.StatusConflict, map[string]string{"error": ListenLocalHint})
+	}
+	return s.listenLocal
+}
+
+// reachedAt is where other hosts reach this one. Someone who came through an SSH tunnel or sits
+// at the host itself used an address that means nothing to them: then the host's own.
+func (s *Server) reachedAt(host string) string {
+	h, _, err := net.SplitHostPort(host)
+	if err != nil {
+		h = strings.Trim(host, "[]")
+	}
+	if !s.listenAll || h != "localhost" && !net.ParseIP(h).IsLoopback() {
+		return host
+	}
+	// Nothing is sent: a UDP socket only asks the kernel which address it would use.
+	c, err := net.Dial("udp", "192.0.2.1:9")
+	if err != nil {
+		return host
+	}
+	defer c.Close()
+	own, _, err := net.SplitHostPort(c.LocalAddr().String())
+	if err != nil {
+		return host
+	}
+	return net.JoinHostPort(own, s.listenPort)
+}
+
 // invite creates a join code pointing at this host as the admin reached it.
 func (s *Server) invite(w http.ResponseWriter, r *http.Request) {
-	if s.noCluster(w) {
+	if s.noCluster(w) || s.onlyLocal(w) {
 		return
 	}
-	code := cluster.Code{Address: "https://" + r.Host, Fingerprint: s.fingerprint, Secret: s.cluster.Invite()}
+	code := cluster.Code{Address: "https://" + s.reachedAt(r.Host), Fingerprint: s.fingerprint, Secret: s.cluster.Invite()}
 	s.writeJSON(w, http.StatusCreated, map[string]any{
 		"code": code.String(), "address": code.Address, "expires": time.Now().Add(cluster.InviteTTL),
 	})
@@ -130,7 +165,7 @@ func (s *Server) invite(w http.ResponseWriter, r *http.Request) {
 
 // join adds this host to the cluster behind a code made on one of its members.
 func (s *Server) join(w http.ResponseWriter, r *http.Request) {
-	if s.noCluster(w) {
+	if s.noCluster(w) || s.onlyLocal(w) {
 		return
 	}
 	var b struct {

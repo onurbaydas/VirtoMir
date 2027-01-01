@@ -265,6 +265,16 @@ func (s *Server) updateRemoteHypervisor(w http.ResponseWriter, r *http.Request) 
 const installScript = `set -eu
 [ "$(id -u)" = 0 ] || { echo "VirtoMir is installed as root" >&2; exit 1; }
 . /etc/os-release
+# The members of a cluster reach each other, so this host listens for others from the start.
+listen() {
+	[ -e "$1" ] || fresh=$1
+	[ -e "$1" ] || printf '# Flags for virtomird (see "virtomird -h"). Restart after changing: systemctl restart virtomird\nVIRTOMIRD_ARGS="-listen 0.0.0.0:8420"\n' > "$1"
+	grep -q '^VIRTOMIRD_ARGS=.*-listen 127\.0\.0\.1:8420' "$1" || return 0
+	echo "VirtoMir listens for other hosts now"
+	sed -i '/^VIRTOMIRD_ARGS=/s/-listen 127\.0\.0\.1:8420/-listen 0.0.0.0:8420/' "$1"
+	again=1
+}
+again=0 fresh=
 if ! command -v virtomird >/dev/null 2>&1; then
 	case " $ID ${ID_LIKE:-} " in
 	*" debian "*|*" ubuntu "*)
@@ -276,11 +286,13 @@ if ! command -v virtomird >/dev/null 2>&1; then
 		curl -fsSL -o /etc/apt/keyrings/virtomir.asc https://onurbaydas.github.io/VirtoMir/virtomir.asc
 		echo "deb [signed-by=/etc/apt/keyrings/virtomir.asc] REPO" > /etc/apt/sources.list.d/virtomir.list
 		apt-get -q update >/dev/null
-		apt-get -qy install virtomir libvirt-daemon-system qemu-system qemu-utils >/dev/null
+		listen /etc/default/virtomird
+		apt-get -qy -o Dpkg::Options::=--force-confold install virtomir libvirt-daemon-system qemu-system qemu-utils >/dev/null
 		;;
 	*" fedora "*|*" rhel "*)
 		echo "Installing VirtoMir with dnf"
 		curl -fsSL -o /etc/yum.repos.d/virtomir.repo https://onurbaydas.github.io/VirtoMir/virtomir.repo
+		listen /etc/sysconfig/virtomird
 		dnf -qy install virtomir libvirt-daemon-kvm qemu-kvm qemu-img >/dev/null
 		;;
 	*)
@@ -289,7 +301,14 @@ if ! command -v virtomird >/dev/null 2>&1; then
 		;;
 	esac
 fi
+# Releases up to 1.5.0 do not know the flag.
+if [ -n "$fresh" ] && virtomird -h 2>&1 | grep -q root-login; then
+	sed -i 's/0\.0\.0\.0:8420"/0.0.0.0:8420 -root-login=false"/' "$fresh"
+	again=1
+fi
+for f in /etc/default/virtomird /etc/sysconfig/virtomird; do [ ! -f "$f" ] || listen "$f"; done
 systemctl enable --now virtomird
+[ "$again" = 0 ] || systemctl restart virtomird
 VIRTOMIRD_ARGS=""
 [ ! -f /etc/default/virtomird ] || . /etc/default/virtomird
 [ ! -f /etc/sysconfig/virtomird ] || . /etc/sysconfig/virtomird
@@ -299,6 +318,10 @@ until curl -kfsS -o /dev/null https://127.0.0.1:8420/api/v1/version 2>/dev/null;
 	[ $i -lt 30 ] || { echo "virtomird does not start; see journalctl -u virtomird" >&2; exit 1; }
 	sleep 1
 done
+if { command -v firewall-cmd && firewall-cmd --state && ! firewall-cmd --query-port=8420/tcp; } >/dev/null 2>&1 ||
+	{ command -v ufw && ufw status | grep -q "Status: active" && ! ufw status | grep -q '^8420'; } >/dev/null 2>&1; then
+	echo "The firewall of this host may keep the others out: let TCP port 8420 through if joining fails"
+fi
 echo "Joining the cluster"
 virtomird $VIRTOMIRD_ARGS join >&2
 systemctl restart virtomird
@@ -306,7 +329,7 @@ systemctl restart virtomird
 
 // installOnHost puts VirtoMir on a KVM host over SSH and has it join this cluster.
 func (s *Server) installOnHost(w http.ResponseWriter, r *http.Request) {
-	if s.noCluster(w) {
+	if s.noCluster(w) || s.onlyLocal(w) {
 		return
 	}
 	var b newRemote

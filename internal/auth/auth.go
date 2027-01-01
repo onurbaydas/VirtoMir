@@ -24,6 +24,9 @@ var ErrBadCredentials = errors.New("wrong user name or password")
 // ErrNotAllowed: the password was right but the account has no VirtoMir role.
 var ErrNotAllowed = errors.New("this account is not allowed to use VirtoMir")
 
+// ErrRootLogin: root does not sign in here (-root-login=false).
+var ErrRootLogin = errors.New("root cannot sign in to VirtoMir here. Use an account of the group sudo, wheel or libvirt, or start virtomird with -root-login=true")
+
 // Authenticator checks a user name and password.
 type Authenticator interface {
 	Authenticate(ctx context.Context, user, password string) error
@@ -56,6 +59,8 @@ type Manager struct {
 	now    func() time.Time
 	// idle and maxAge end sessions (IdleTimeout and MaxAge unless SetSessionLimits changed them).
 	idle, maxAge time.Duration
+	// noRoot: the local root account cannot sign in (SetRootLogin).
+	noRoot bool
 	// ext: LDAP and OpenID Connect (nil: local accounts only).
 	ext *External
 	// twofa: one-time codes after the password (nil: off for everyone).
@@ -126,6 +131,12 @@ func (m *Manager) SetTwoFactor(t *TwoFactor) { m.twofa = t }
 // TwoFactor is the code store (nil when not available).
 func (m *Manager) TwoFactor() *TwoFactor { return m.twofa }
 
+// SetRootLogin lets the local root account, and any other with its user ID, sign in or not.
+func (m *Manager) SetRootLogin(allowed bool) { m.noRoot = !allowed }
+
+// RootLogin reports whether root can sign in.
+func (m *Manager) RootLogin() bool { return !m.noRoot }
+
 // SetExternal adds LDAP / OpenID Connect sign-in (local accounts keep working first).
 func (m *Manager) SetExternal(e *External) { m.ext = e }
 
@@ -153,12 +164,22 @@ func (m *Manager) Login(ctx context.Context, remote, name, password string) (str
 	}
 	id := Identity{Name: name}
 	// Local accounts first (an admin can always get in), then LDAP.
-	if err := m.authn.Authenticate(ctx, name, password); err == nil && !IsExternal(name) {
+	// root's password is not even looked at when root may not sign in: nothing to guess here.
+	var err error
+	if m.noRoot && isRoot(name) {
+		err = ErrRootLogin
+	} else {
+		err = m.authn.Authenticate(ctx, name, password)
+	}
+	if err == nil && !IsExternal(name) {
 		id.Role = m.roleOf(name)
 	} else if m.ext != nil {
 		ext, lerr := m.ext.loginLDAP(ctx, name, password)
 		if lerr != nil {
 			m.fail(ip)
+			if errors.Is(err, ErrRootLogin) {
+				return "", err
+			}
 			if errors.Is(lerr, ErrBadCredentials) || errors.Is(err, ErrBadCredentials) {
 				return "", ErrBadCredentials
 			}

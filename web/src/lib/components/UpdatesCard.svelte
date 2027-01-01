@@ -12,7 +12,7 @@
 
   interface AutoConfig {
     enabled: boolean
-    /** main: every change merged to main (the edge build); releases: tagged releases only. */
+    /** releases (default): tagged releases only; main: every change merged to main (the edge build). */
     channel?: 'main' | 'releases'
     autoInstall: boolean
     intervalHours: number
@@ -111,15 +111,15 @@
   </header>
   {#if st?.auto && session.can('admin')}
     <div class="channel" role="radiogroup" aria-label={t('Update from')}>
-      <label class:on={st.auto.channel !== 'releases'}>
-        <input type="radio" name="channel" value="main" checked={st.auto.channel !== 'releases'} onchange={() => setChannel('main')} disabled={savingAuto} />
-        <strong>{t('Every change on main')}</strong>
-        <span>{t('Built and signed by GitHub for every push to main.')}</span>
-      </label>
-      <label class:on={st.auto.channel === 'releases'}>
-        <input type="radio" name="channel" value="releases" checked={st.auto.channel === 'releases'} onchange={() => setChannel('releases')} disabled={savingAuto} />
+      <label class:on={st.auto.channel !== 'main'}>
+        <input type="radio" name="channel" value="releases" checked={st.auto.channel !== 'main'} onchange={() => setChannel('releases')} disabled={savingAuto} />
         <strong>{t('Releases only')}</strong>
         <span>{t('Only tagged versions (v1.2.0, …).')}</span>
+      </label>
+      <label class:on={st.auto.channel === 'main'}>
+        <input type="radio" name="channel" value="main" checked={st.auto.channel === 'main'} onchange={() => setChannel('main')} disabled={savingAuto} />
+        <strong>{t('Every change on main')}</strong>
+        <span>{t('Built and signed by GitHub for every push to main.')}</span>
       </label>
     </div>
   {/if}
@@ -127,7 +127,7 @@
   {#if st}
     <p class="line">{t('This host runs')} <b class="mono">{st.current}</b>.
       {#if st.latest}
-        {st.auto?.channel === 'releases' ? t('Newest release{v}:', { v: st.repo ? ` on ${st.repo}` : '' }) : t('Newest build of main:')} <b class="mono">{st.latest.tag}</b>{st.latest.published ? ` (${new Date(st.latest.published).toLocaleString()})` : ''}.
+        {st.auto?.channel === 'main' ? t('Newest build of main:') : t('Newest release{v}:', { v: st.repo ? ` on ${st.repo}` : '' })} <b class="mono">{st.latest.tag}</b>{st.latest.published ? ` (${new Date(st.latest.published).toLocaleString()})` : ''}.
       {/if}
     </p>
     {#if st.error}

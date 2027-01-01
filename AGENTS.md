@@ -150,6 +150,8 @@ internal/cluster/    ← multi-host (ADR-0020): member list, join codes, pinned 
 internal/jobs/       ← background jobs (clone, backup, restore, deploy) the UI polls
 internal/history/    ← metric history rings, saved to -state-dir/history.gob (ADR-0013)
 packaging/           ← /etc/pam.d/virtomir, systemd unit
+  setup.sh           ← what a first installation does, shared by .deb and .rpm: safe flags, libvirt started; never the firewall, a libvirt
+                       network or the root account. Upgrades keep the flags; purge keeps the user's data (scripts/packaging_test.go checks both)
   copr/              ← Fedora Copr build from source (virtomir.spec.in, make-srpm.sh; Copr calls .copr/Makefile)
 .github/workflows/   ← CI (tests, race, PAM build, shellcheck) and releases on v* tags
 scripts/install.sh   ← installer shipped in release tarballs; build-release.sh builds them

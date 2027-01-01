@@ -118,6 +118,15 @@ func (g Groups) RoleOf(name string) Role {
 	return NoAccess
 }
 
+// isRoot: the account root, or another one with its user ID.
+func isRoot(name string) bool {
+	if name == "root" {
+		return true
+	}
+	u, err := user.Lookup(name)
+	return err == nil && u.Uid == "0"
+}
+
 // UserGroups lists the names of the Linux groups a user belongs to (quota rules by group).
 func UserGroups(name string) []string {
 	u, err := user.Lookup(name)

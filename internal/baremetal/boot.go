@@ -179,7 +179,10 @@ install -d -m 0755 /etc/apt/keyrings
 curl -fsS %[2]s/boot/files/virtomir.asc -o /etc/apt/keyrings/virtomir.asc
 echo "deb [signed-by=/etc/apt/keyrings/virtomir.asc] %[3]s %[4]s" > /etc/apt/sources.list.d/virtomir.list
 apt-get update
-DEBIAN_FRONTEND=noninteractive apt-get install -y virtomir
+# The members of the cluster reach each other: this host listens for them.
+echo 'VIRTOMIRD_ARGS="-listen 0.0.0.0:8420"' > /etc/default/virtomird
+DEBIAN_FRONTEND=noninteractive apt-get install -y -o Dpkg::Options::=--force-confold virtomir
+! virtomird -h 2>&1 | grep -q root-login || sed -i 's/0:8420"/0:8420 -root-login=false"/' /etc/default/virtomird
 usermod -aG libvirt virtomir
 `, h.Name, base, repo[0], strings.Join(repo[1:], " "))
 	if len(h.SSHKeys) > 0 {

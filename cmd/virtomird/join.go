@@ -39,6 +39,9 @@ func runJoin(c config, raw string, log *slog.Logger) error {
 	if o.Cluster == nil {
 		return errors.New("joining a cluster needs TLS (-tls auto or files)")
 	}
+	if o.ListenLocal {
+		return errors.New(api.ListenLocalHint)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	if err := o.Cluster.Join(ctx, code, o.ListenPort); err != nil {

@@ -14,6 +14,6 @@ trap 'rm -rf "$TOP"' EXIT
 mkdir -p "$TOP/SOURCES" "$TOP/SPECS" "$OUT"
 
 git archive --format=tar.gz --prefix="virtomir-$VERSION/" -o "$TOP/SOURCES/virtomir-$VERSION.tar.gz" HEAD
-sed "s/@VERSION@/$VERSION/" packaging/copr/virtomir.spec.in >"$TOP/SPECS/virtomir.spec"
+sed -e "s/@VERSION@/$VERSION/" -e '/^@SETUP@$/{r packaging/setup.sh' -e 'd}' packaging/copr/virtomir.spec.in >"$TOP/SPECS/virtomir.spec"
 rpmbuild --quiet -bs --define "_topdir $TOP" --define "_srcrpmdir $OUT" "$TOP/SPECS/virtomir.spec"
 ls "$OUT"/virtomir-*.src.rpm

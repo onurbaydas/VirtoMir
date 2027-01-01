@@ -178,7 +178,8 @@ flowchart LR
 - **One service, `virtomird`**, running as root because it talks to the system libvirt socket and checks passwords through PAM.
 - **Its own state in `/var/lib/virtomir`**: certificate, metric history, settings, activity log. No database.
 - **It never touches your existing machines on its own.** It reads what libvirt has and changes only what you ask for; every change is in the activity log.
-- **It removes cleanly:** `sudo apt purge virtomir` deletes the service and its state; your machines, disks and networks stay.
+- **It removes cleanly:** `sudo apt purge virtomir` deletes the service and its settings; your machines, disks, networks, backups and containers stay, and it says where.
+- **It leaves the host's security to you:** a new installation answers only on `127.0.0.1`, does not let `root` sign in, and never changes your firewall or an existing libvirt network.
 
 ## Install
 
@@ -203,7 +204,18 @@ sudo zypper addrepo https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/
 sudo zypper install virtomir
 ```
 
-Then open `https://<host>:8420/` and sign in as `root` or as an administrator (groups `sudo`, `wheel` or `libvirt`). The browser asks you to accept the self-signed certificate once. The first admin to sign in is walked through what the host still needs: storage, a backup location, a first image.
+Then open `https://127.0.0.1:8420/` on the host and sign in as an administrator (groups `sudo`, `wheel` or `libvirt`). The browser asks you to accept the self-signed certificate once. The first admin to sign in is walked through what the host still needs: storage, a backup location, a first image.
+
+A new installation is reachable from the host itself only, and `root` cannot sign in. Both are yours to change:
+
+```sh
+ssh -L 8420:127.0.0.1:8420 <host>          # from another computer, without opening anything
+
+# or let your network reach it (/etc/sysconfig/virtomird on Fedora and RHEL), and open TCP 8420 in your firewall
+sudo sed -i 's/127.0.0.1:8420/0.0.0.0:8420/' /etc/default/virtomird && sudo systemctl restart virtomird
+```
+
+`-root-login=true` in the same file lets `root` in. Hosts that were installed earlier keep their address and their sign-in when they are upgraded.
 
 <details>
 <summary><b>Debian / Ubuntu package</b></summary>
@@ -212,7 +224,7 @@ Then open `https://<host>:8420/` and sign in as `root` or as an administrator (g
 sudo apt install ./virtomir_1.5.0_amd64.deb   # or _arm64.deb; pulls libvirt and QEMU if missing
 ```
 
-Every package does the host setup itself: it pulls in libvirt and QEMU/KVM, starts libvirt and its `default` NAT network, opens port 8420 in ufw or firewalld when one is on, and starts `virtomird` (self-signed HTTPS). Members of `virtomir-operator` and `virtomir-viewer` get fewer rights than admins. Flags (listen address, own certificate) go in `/etc/default/virtomird`, then `sudo systemctl restart virtomird`. `sudo apt purge virtomir` also deletes `/var/lib/virtomir`; your machines are never touched. Build the package yourself with `scripts/build-deb.sh <version>` on Debian/Ubuntu (Go, Node, gcc, libpam0g-dev).
+Every package does the host setup itself: it pulls in libvirt and QEMU/KVM, starts libvirt if it is not running, and starts `virtomird` (self-signed HTTPS) on `127.0.0.1:8420`. The firewall and existing libvirt networks are left as they are. Members of `virtomir-operator` and `virtomir-viewer` get fewer rights than admins. Flags (listen address, own certificate) go in `/etc/default/virtomird`, then `sudo systemctl restart virtomird`. `sudo apt purge virtomir` also deletes the settings in `/var/lib/virtomir`, but not the backups, containers, invoices and disk keys there; your machines are never touched. Build the package yourself with `scripts/build-deb.sh <version>` on Debian/Ubuntu (Go, Node, gcc, libpam0g-dev).
 </details>
 
 <details>
@@ -235,10 +247,10 @@ tar xzf virtomir_v1.5.0_linux_amd64.tar.gz
 sudo ./virtomir_v1.5.0_linux_amd64/install.sh
 ```
 
-The installer puts `virtomird` in `/usr/local/bin`, adds a PAM service (`/etc/pam.d/virtomir`) and a systemd unit, opens the port in ufw or firewalld, starts it and prints the address. On openSUSE it uses firewalld when active; the SELinux policy is loaded only when SELinux is enabled, so the default AppArmor setup needs no SELinux module.
+The installer puts `virtomird` in `/usr/local/bin`, adds a PAM service (`/etc/pam.d/virtomir`) and a systemd unit, starts it and prints the address; it leaves the firewall as it is. The SELinux policy is loaded only when SELinux is enabled, so the default AppArmor setup needs no SELinux module.
 
-- Only local access, behind your own reverse proxy: `sudo ./install.sh --listen 127.0.0.1:8420`
-- Upgrade: run the installer of the new release. Remove: `sudo ./install.sh --uninstall` (your VMs are not touched).
+- Reachable from other computers: `sudo ./install.sh --listen 0.0.0.0:8420`, and open TCP port 8420 in your firewall
+- Upgrade: run the installer of the new release; it keeps your flags. Remove: `sudo ./install.sh --uninstall` (your VMs are not touched; `--purge` also deletes the settings, never backups).
 - From GitHub directly: `sudo ./install.sh --download`.
 </details>
 
@@ -249,7 +261,8 @@ The installer puts `virtomird` in `/usr/local/bin`, adds a PAM service (`/etc/pa
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `-listen` | `127.0.0.1:8420` (packages and installer: `0.0.0.0:8420`) | address and port |
+| `-listen` | `127.0.0.1:8420` | address and port; `0.0.0.0:8420` for other computers |
+| `-root-login` | `true` (new installations write `false`) | whether `root` can sign in |
 | `-auth` | `pam` | `none` disables sign-in — development only |
 | `-auth-group` | `libvirt,wheel,sudo` | besides root, who may sign in as admin (comma-separated groups) |
 | `-operator-group` | `virtomir-operator` | members may run machines but not change them |

@@ -12,7 +12,7 @@
   let password = $state('')
   // A failed single sign-on comes back as ?signin_error=…
   let error = $state(new URLSearchParams(location.search).get('signin_error') ?? '')
-  let methods = $state<{ ldap: boolean; oidc: boolean; oidcLabel?: string }>({ ldap: false, oidc: false })
+  let methods = $state<{ ldap: boolean; oidc: boolean; oidcLabel?: string; root?: boolean }>({ ldap: false, oidc: false })
   $effect(() => {
     api
       .authMethods()
@@ -108,7 +108,7 @@
       <div class="or"><span>{t('or')}</span></div>
       <a class="ui-btn sso" href="/api/v1/auth/oidc/start"><KeyRound size={15} /> {methods.oidcLabel || t('Sign in with single sign-on')}</a>
     {/if}
-    <p class="note">{methods.ldap || methods.oidc ? t('Root, administrators of this host (groups sudo, wheel or libvirt) and directory users whose groups have a role can sign in.') : t('Root and administrators of this host (groups sudo, wheel or libvirt) can sign in.')}</p>
+    <p class="note">{methods.root === false ? (methods.ldap || methods.oidc ? t('Administrators of this host (groups sudo, wheel or libvirt) and directory users whose groups have a role can sign in. root cannot.') : t('Administrators of this host (groups sudo, wheel or libvirt) can sign in. root cannot.')) : methods.ldap || methods.oidc ? t('Root, administrators of this host (groups sudo, wheel or libvirt) and directory users whose groups have a role can sign in.') : t('Root and administrators of this host (groups sudo, wheel or libvirt) can sign in.')}</p>
   </form>
 </div>
 

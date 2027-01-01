@@ -170,6 +170,9 @@ type Options struct {
 	Fingerprint string
 	HostName    string
 	ListenPort  string
+	// ListenLocal: only this host itself reaches VirtoMir (-listen 127.0.0.1:8420). ListenAll: every
+	// address of this host answers (-listen 0.0.0.0:8420).
+	ListenLocal, ListenAll bool
 
 	// HA nil: no high availability (the manager is connected later with SetHA).
 	HA       *ha.Store
@@ -321,19 +324,20 @@ type Server struct {
 	auditVerifyAt     time.Time
 	insights          *insights.Engine
 
-	confighist   *confighist.Store
-	configDrift  *confighist.DriftWatcher
-	timeline     *timeline.Store
-	quotas       *quota.Store
-	oidc         oidcFlows
-	oidcClient   *http.Client // nil: default (tests use a client trusting their provider)
-	groupsOf     func(string) []string
-	cluster      *cluster.Store
-	fingerprint  string
-	hostName     string
-	listenPort   string
-	transportsMu sync.Mutex
-	transports   map[string]http.RoundTripper // pinned, per member certificate
+	confighist             *confighist.Store
+	configDrift            *confighist.DriftWatcher
+	timeline               *timeline.Store
+	quotas                 *quota.Store
+	oidc                   oidcFlows
+	oidcClient             *http.Client // nil: default (tests use a client trusting their provider)
+	groupsOf               func(string) []string
+	cluster                *cluster.Store
+	fingerprint            string
+	hostName               string
+	listenPort             string
+	listenLocal, listenAll bool
+	transportsMu           sync.Mutex
+	transports             map[string]http.RoundTripper // pinned, per member certificate
 
 	ha              *ha.Store
 	haMgr           *ha.Manager
@@ -461,7 +465,7 @@ func NewServer(o Options) *Server {
 	s := &Server{guestExecOff: o.GuestExecOff, images: o.Images, remotes: o.Remotes, clouds: o.Clouds, backend: o.Backend, live: o.Live, jobs: o.Jobs, auth: o.Auth, ui: o.UI, version: o.Version, log: o.Log,
 		history: o.History, tokens: o.Tokens, activity: o.Activity, alerts: o.Alerts, schedules: o.Schedules, fipsInfo: o.FIPSInfo,
 		complianceScanner: cs,
-		cluster:           o.Cluster, fingerprint: o.Fingerprint, hostName: o.HostName, listenPort: o.ListenPort,
+		cluster:           o.Cluster, fingerprint: o.Fingerprint, hostName: o.HostName, listenPort: o.ListenPort, listenLocal: o.ListenLocal, listenAll: o.ListenAll,
 		confighist: o.ConfigHistory, configDrift: o.ConfigDrift, timeline: o.Timeline, quotas: o.Quotas, groupsOf: o.GroupsOf,
 		ha: o.HA, reports: o.Reports, respools: o.Respools, hostinfo: o.HostInfo, updater: o.Updater, stateDir: o.StateDir, hostnet: o.HostNet, offsite: o.Offsite,
 		importSlots: make(chan struct{}, 2),
@@ -924,7 +928,7 @@ func (s *Server) writeError(w http.ResponseWriter, err error) {
 		status = http.StatusConflict
 	case errors.Is(err, dsbrowse.ErrNoSpace):
 		status = http.StatusInsufficientStorage
-	case errors.Is(err, auth.ErrBadCredentials), errors.Is(err, auth.ErrNotAllowed):
+	case errors.Is(err, auth.ErrBadCredentials), errors.Is(err, auth.ErrNotAllowed), errors.Is(err, auth.ErrRootLogin):
 		status = http.StatusUnauthorized
 	case errors.Is(err, auth.ErrTooManyAttempts):
 		status = http.StatusTooManyRequests

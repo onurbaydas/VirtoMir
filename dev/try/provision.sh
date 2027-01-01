@@ -71,8 +71,12 @@ else
 fi
 
 # ---- 3. VirtoMir --------------------------------------------------------------------------
-# The .rpm's own scripts start libvirt's sockets, open port 8420 in firewalld and load the
-# SELinux module where SELinux is on.
+# The .rpm's own scripts start libvirt's sockets and load the SELinux module where SELinux is on.
+# This is a VM to try it in: it answers the computer around it from the start. (--force-confold:
+# releases up to 1.5.0 bring a file of their own.)
+conf=/etc/sysconfig/virtomird
+[ "$FAMILY" != deb ] || conf=/etc/default/virtomird
+[ -e "$conf" ] || echo 'VIRTOMIRD_ARGS="-listen 0.0.0.0:8420"' >"$conf"
 if [ "$FAMILY" = rpm ]; then
 	if [ -n "${VIRTOMIR_RPM:-}" ]; then
 		say "Installing $VIRTOMIR_RPM"
@@ -100,14 +104,14 @@ if [ "$FAMILY" = rpm ]; then
 	fi
 elif [ -n "${VIRTOMIR_DEB:-}" ]; then
 	say "Installing $VIRTOMIR_DEB"
-	apt-get install -y -qq "$VIRTOMIR_DEB" >/dev/null
+	apt-get install -y -qq -o Dpkg::Options::=--force-confold "$VIRTOMIR_DEB" >/dev/null
 elif curl -fsSL -o /tmp/virtomir.asc "$REPO_URL/virtomir.asc" 2>/dev/null; then
 	say "Installing VirtoMir from the signed apt repository"
 	install -d -m 0755 /etc/apt/keyrings
 	install -m 0644 /tmp/virtomir.asc /etc/apt/keyrings/virtomir.asc
 	echo "deb [signed-by=/etc/apt/keyrings/virtomir.asc] $REPO_URL/apt stable main" >/etc/apt/sources.list.d/virtomir.list
 	apt-get update -qq
-	apt-get install -y -qq virtomir >/dev/null
+	apt-get install -y -qq -o Dpkg::Options::=--force-confold virtomir >/dev/null
 else
 	say "No apt repository reachable; installing the latest release's .deb from GitHub"
 	urls=$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | grep -o "https://[^\"]*_${ARCH}\.deb[^\"]*") ||
@@ -123,10 +127,19 @@ else
 	else
 		warn "the release has no .sha256 for $(basename "$deb"); installing unverified"
 	fi
-	apt-get install -y -qq "$work/$(basename "$deb")" >/dev/null
+	apt-get install -y -qq -o Dpkg::Options::=--force-confold "$work/$(basename "$deb")" >/dev/null
 	rm -rf "$work"
 fi
+if virtomird -h 2>&1 | grep -q root-login && ! grep -q root-login "$conf"; then
+	sed -i 's/0:8420"/0:8420 -root-login=false"/' "$conf"
+	systemctl restart virtomird.service >/dev/null 2>&1 || true
+fi
 systemctl enable --now virtomird.service >/dev/null 2>&1 || true
+if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+	if ! { firewall-cmd -q --permanent --add-port=8420/tcp && firewall-cmd -q --add-port=8420/tcp; }; then
+		warn "could not open port 8420 in firewalld"
+	fi
+fi
 
 # ---- 4. A user to sign in with ------------------------------------------------------------
 if ! id "$TRY_USER" >/dev/null 2>&1; then

@@ -204,7 +204,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - HTTPS by default (self-signed certificate created on first start, or your own)
 - Session timeouts, lockout after failed sign-ins, CSRF protection, **activity log** of every change (CSV export)
 - **Attack detection** *(experimental, [how it works](traffic.md#attacks))*: Suricata with the free Emerging Threats rules listens on the host's bridges, names machines that behave as if they were broken into, and raises an alert; it never blocks
-- **Updates** in the UI (Host settings → Updates): from the GitHub releases, or from `main` (the rolling `edge` build of every push); downloaded, checked against the published SHA-256 and its OpenPGP signature, and installed with apt or dnf. Automatic updates can be switched off; "Check for updates" asks now, and the Update button lights up when there is one
+- **Updates** in the UI (Host settings → Updates): new GitHub releases, or, when you choose it, every change on `main` (the rolling `edge` build); downloaded, checked against the published SHA-256 and its OpenPGP signature, and installed with apt or dnf. Automatic updates can be switched off; "Check for updates" asks now, and the Update button lights up when there is one
 
 ### Automation
 

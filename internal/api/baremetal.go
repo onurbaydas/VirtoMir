@@ -108,6 +108,9 @@ func (s *Server) bootHandler() http.Handler {
 			if s.cluster == nil {
 				return "", errors.New("this host cannot form a cluster (TLS is off)")
 			}
+			if s.listenLocal {
+				return "", errors.New(ListenLocalHint)
+			}
 			set := s.baremetal.Settings()
 			code := cluster.Code{Address: "https://" + net.JoinHostPort(set.Address, s.listenPort), Fingerprint: s.fingerprint, Secret: s.cluster.Invite()}
 			s.log.Info("join code for a new host", "host", name)

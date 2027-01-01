@@ -52,7 +52,7 @@ PAM service used for sign-in (\-pam\-service).
 Listen on all addresses with the self-signed certificate:
 .PP
 .RS
-VIRTOMIRD_ARGS="\-listen 0.0.0.0:8420"
+VIRTOMIRD_ARGS="\-listen 0.0.0.0:8420 \-root\-login=false"
 .RE
 .SH SEE ALSO
 .BR virsh (1),

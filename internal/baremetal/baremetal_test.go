@@ -131,7 +131,7 @@ func TestScripts(t *testing.T) {
 	l := LateScript(h, s)
 	for _, want := range []string{
 		`echo "deb [signed-by=/etc/apt/keyrings/virtomir.asc] https://onurbaydas.github.io/VirtoMir/apt stable main"`,
-		"apt-get install -y virtomir",
+		"--force-confold virtomir",
 		"ssh-ed25519 AAAA ops@x",
 		"address 10.0.0.21/24", "gateway 10.0.0.1", "dns-nameservers 10.0.0.53",
 		"VIRTOMIR_JOIN_CODE=$(curl -fsS -X POST http://10.0.0.11:8424/boot/t0k/join)",
@@ -205,7 +205,7 @@ func TestBootServer(t *testing.T) {
 	}
 	for _, step := range []struct{ method, path, want string }{
 		{"GET", "/boot/t0k/preseed.cfg", "d-i passwd/username string virtomir"},
-		{"GET", "/boot/t0k/late.sh", "apt-get install -y virtomir"},
+		{"GET", "/boot/t0k/late.sh", "--force-confold virtomir"},
 		{"POST", "/boot/t0k/installed", "ok"},
 		{"POST", "/boot/t0k/join", "vmj1-code"},
 		{"POST", "/boot/t0k/joined", "ok"},

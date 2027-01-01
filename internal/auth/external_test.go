@@ -120,6 +120,20 @@ func TestLoginFallsBackToLDAP(t *testing.T) {
 	if _, err := m.Login(ctx, "1.2.3.8:5", "alice", "wrong"); !errors.Is(err, ErrBadCredentials) {
 		t.Errorf("wrong password: %v", err)
 	}
+	// Without root: the local one is refused whatever the password, the directory's still gets in.
+	m.SetRootLogin(false)
+	if _, err := m.Login(ctx, "1.2.3.9:5", "root", "rootpw"); !errors.Is(err, ErrRootLogin) {
+		t.Errorf("root signed in although it may not: %v", err)
+	}
+	tok, _ = m.Login(ctx, "1.2.3.9:5", "root", "ldappw")
+	if id, _ := m.User(tok); id.Name != "root@ldap" {
+		t.Errorf("ldap root without the local one: %+v", id)
+	}
+	e2 := New(m.authn, m.roleOf)
+	e2.SetRootLogin(false)
+	if _, err := e2.Login(ctx, "1.2.3.10:5", "root", "rootpw"); !errors.Is(err, ErrRootLogin) {
+		t.Errorf("root signed in although it may not (no directory): %v", err)
+	}
 }
 
 func TestExternalConfigSecrets(t *testing.T) {

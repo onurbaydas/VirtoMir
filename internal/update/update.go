@@ -69,8 +69,11 @@ func (r *Release) pick(method string) {
 
 // AutoConfig defines automatic background update behavior (ADR-0036).
 type AutoConfig struct {
-	Enabled       bool      `json:"enabled"`       // periodic background check enabled
-	Channel       string    `json:"channel"`       // ChannelMain (default) or ChannelReleases
+	Enabled bool   `json:"enabled"` // periodic background check enabled
+	Channel string `json:"channel"` // ChannelReleases (default) or ChannelMain
+	// ChannelSet: an admin chose the channel. Until 1.5.0 hosts followed main without anyone asking
+	// for it, and wrote that down; without this mark it does not count.
+	ChannelSet    bool      `json:"channelSet,omitempty"`
 	AutoInstall   bool      `json:"autoInstall"`   // automatically install newer release
 	IntervalHours int       `json:"intervalHours"` // interval between checks in hours (default 6)
 	LastCheckedAt time.Time `json:"lastCheckedAt,omitempty"`
@@ -154,7 +157,7 @@ func New(repo, current, token string) *Checker {
 		RunRPMInstaller: defaultRunRPMInstaller,
 		autoCfg: AutoConfig{
 			Enabled:       true,
-			Channel:       ChannelMain,
+			Channel:       ChannelReleases,
 			AutoInstall:   false,
 			IntervalHours: 6,
 			LastResult:    "Auto-updater active (checking every 6h)",
@@ -272,7 +275,7 @@ const (
 // latest is the newest build of the configured channel. Before CI has published a build of
 // main, the main channel gets the latest release.
 func (c *Checker) latest(ctx context.Context) (*Release, error) {
-	if c.GetAutoConfig().Channel != ChannelReleases {
+	if c.GetAutoConfig().Channel == ChannelMain {
 		rel, err := c.release(ctx, "tags/"+EdgeTag)
 		if !errors.Is(err, errNoRelease) {
 			return rel, err
@@ -547,8 +550,8 @@ func (c *Checker) InitConfig(stateDir string) {
 			if loaded.IntervalHours < 1 {
 				loaded.IntervalHours = 6
 			}
-			if loaded.Channel != ChannelReleases { // settings saved before channels: main
-				loaded.Channel = ChannelMain
+			if loaded.Channel != ChannelMain || !loaded.ChannelSet {
+				loaded.Channel = ChannelReleases
 			}
 			c.autoCfg = loaded
 			return
@@ -556,7 +559,7 @@ func (c *Checker) InitConfig(stateDir string) {
 	}
 	c.autoCfg = AutoConfig{
 		Enabled:       true,
-		Channel:       ChannelMain,
+		Channel:       ChannelReleases,
 		AutoInstall:   false,
 		IntervalHours: 6,
 		LastResult:    "Auto-updater active (checking every 6h)",
@@ -577,8 +580,11 @@ func (c *Checker) SetAutoConfig(cfg AutoConfig) error {
 		cfg.IntervalHours = 1
 	}
 	c.autoCfg.Enabled = cfg.Enabled
-	if cfg.Channel != ChannelReleases {
-		cfg.Channel = ChannelMain
+	switch cfg.Channel {
+	case ChannelMain, ChannelReleases:
+		c.autoCfg.ChannelSet = true
+	default: // not named: as it is
+		cfg.Channel = c.autoCfg.Channel
 	}
 	if cfg.Channel != c.autoCfg.Channel {
 		c.mu.Lock()

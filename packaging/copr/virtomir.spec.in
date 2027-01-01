@@ -50,12 +50,10 @@ CGO_ENABLED=1 go build -tags pam -trimpath -ldflags "-s -w -X main.version=%{ver
 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=%{version}" -o virtomir ./cmd/virtomir
 ./virtomir completion bash >virtomir.bash
 sh scripts/manpage.sh ./virtomird %{version} | gzip -9n >virtomird.8.gz
-sed 's|ExecStart=/usr/local/bin/virtomird -listen 0.0.0.0:8420|EnvironmentFile=-/etc/sysconfig/virtomird\nExecStart=/usr/bin/virtomird $VIRTOMIRD_ARGS|' \
+sed 's|ExecStart=/usr/local/bin/virtomird -listen .*|EnvironmentFile=-/etc/sysconfig/virtomird\nExecStart=/usr/bin/virtomird $VIRTOMIRD_ARGS|' \
 	packaging/virtomird.service >virtomird.service
 printf '%s\n' '#%%PAM-1.0' '# PAM service for VirtoMir sign-in.' \
 	'auth       include      %{pamstack}-auth' 'account    include      %{pamstack}-account' >virtomir.pam
-printf '%s\n' '# Flags for virtomird (see "virtomird -h"). Restart after changing: systemctl restart virtomird' \
-	'VIRTOMIRD_ARGS="-listen 0.0.0.0:8420"' >virtomird.sysconfig
 
 %install
 install -Dm0755 virtomird %{buildroot}%{_bindir}/virtomird
@@ -63,7 +61,7 @@ install -Dm0755 virtomir %{buildroot}%{_bindir}/virtomir
 install -Dm0644 virtomir.bash %{buildroot}%{_datadir}/bash-completion/completions/virtomir
 install -Dm0644 virtomird.service %{buildroot}%{_unitdir}/virtomird.service
 install -Dm0644 virtomir.pam %{buildroot}%{_sysconfdir}/pam.d/virtomir
-install -Dm0644 virtomird.sysconfig %{buildroot}%{_sysconfdir}/sysconfig/virtomird
+mkdir -p %{buildroot}%{_sysconfdir}/sysconfig
 install -Dm0644 packaging/virtomir.cil %{buildroot}%{_datadir}/virtomir/virtomir.cil
 install -Dm0644 virtomird.8.gz %{buildroot}%{_mandir}/man8/virtomird.8.gz
 
@@ -75,11 +73,12 @@ install -Dm0644 virtomird.8.gz %{buildroot}%{_mandir}/man8/virtomird.8.gz
 %{_datadir}/bash-completion/completions/virtomir
 %{_unitdir}/virtomird.service
 %config(noreplace) %{_sysconfdir}/pam.d/virtomir
-%config(noreplace) %{_sysconfdir}/sysconfig/virtomird
+%ghost %config(noreplace) %attr(0644,root,root) %{_sysconfdir}/sysconfig/virtomird
 %{_datadir}/virtomir/virtomir.cil
 %{_mandir}/man8/virtomird.8.gz
 
 %post
+@SETUP@
 for g in virtomir-operator virtomir-viewer; do getent group $g >/dev/null || groupadd -r $g; done
 # SELinux: libvirt's daemons must see virtomird's /proc entry, and QEMU relabels backups.
 if selinuxenabled >/dev/null 2>&1; then
@@ -89,24 +88,11 @@ if selinuxenabled >/dev/null 2>&1; then
 fi
 systemctl daemon-reload >/dev/null 2>&1 || :
 if [ $1 -eq 1 ]; then
-  # libvirt: Fedora and RHEL use the modular daemons; VirtoMir talks to virtqemud and friends directly.
-  if systemctl cat virtqemud.socket >/dev/null 2>&1; then
-    for u in virtqemud virtnetworkd virtstoraged virtnodedevd virtinterfaced virtsecretd virtnwfilterd virtproxyd; do
-      systemctl enable --now $u.socket >/dev/null 2>&1 || :
-    done
-  else
-    systemctl enable --now libvirtd.service >/dev/null 2>&1 || :
-  fi
-  # firewalld: open the web UI port in the default zone (kept and right now; no reload).
-  if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
-    firewall-cmd --permanent --add-port=8420/tcp >/dev/null 2>&1 || :
-    firewall-cmd --add-port=8420/tcp >/dev/null 2>&1 || :
-  fi
+  virtomir_config /etc/sysconfig/virtomird
+  virtomir_libvirt
   systemctl enable --now virtomird.service >/dev/null 2>&1 || :
+  virtomir_hello /etc/sysconfig/virtomird
 fi
-echo "VirtoMir: open https://<this-host>:8420/ and sign in as root or an administrator (groups wheel or libvirt)."
-echo "          It listens on every network interface. Local access only: set"
-echo "          -listen 127.0.0.1:8420 in /etc/sysconfig/virtomird, or limit port 8420 in the firewall."
 
 %preun
 if [ $1 -eq 0 ]; then systemctl disable --now virtomird.service >/dev/null 2>&1 || :; fi

@@ -621,6 +621,8 @@ export const tr: Record<string, string> = {
   "Addresses that guess are shut out (Fail2ban)": "Parola deneyen adresler engellenir (Fail2ban)",
   "Addresses, one per line": "Adresler, her satıra bir tane",
   "Adds a": "Şunu ekler:",
+  "Administrators of this host (groups sudo, wheel or libvirt) and directory users whose groups have a role can sign in. root cannot.": "Bu hostun yöneticileri (sudo, wheel ya da libvirt grupları) ve grupları bir role sahip dizin kullanıcıları giriş yapabilir. root giremez.",
+  "Administrators of this host (groups sudo, wheel or libvirt) can sign in. root cannot.": "Bu hostun yöneticileri (sudo, wheel ya da libvirt grupları) giriş yapabilir. root giremez.",
   "Administrators use a second factor": "Yöneticiler ikinci adım kullanıyor",
   "Admins": "Yöneticiler",
   "Admins are told at 50, 80 and 100 %. Machines that exist are never switched off by a budget.": "Yöneticilere %50, %80 ve %100'de haber verilir. Var olan makineler bütçe yüzünden asla kapatılmaz.",

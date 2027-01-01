@@ -1898,7 +1898,7 @@ export function handle(method: string, url: URL, body: any): Reply {
       session = { mode: 'pam' }
       return none()
     case 'GET /api/v1/auth/methods':
-      return json({ ldap: true, oidc: true, oidcLabel: 'Sign in with Keycloak' })
+      return json({ ldap: true, oidc: true, oidcLabel: 'Sign in with Keycloak', root: false })
     case 'GET /api/v1/account/2fa':
       return json({ available: true, enabled: true, since: ago(60 * 86400e3), recoveryLeft: 8 })
     case 'GET /api/v1/twofactor/users':

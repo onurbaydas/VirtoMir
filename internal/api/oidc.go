@@ -82,7 +82,7 @@ func (s *Server) external() *auth.External {
 }
 
 func (s *Server) authMethods(w http.ResponseWriter, _ *http.Request) {
-	out := map[string]any{"ldap": false, "oidc": false}
+	out := map[string]any{"ldap": false, "oidc": false, "root": s.auth == nil || s.auth.RootLogin()}
 	if e := s.external(); e != nil {
 		ldapOn, oidcOn, label := e.Methods()
 		out["ldap"], out["oidc"], out["oidcLabel"] = ldapOn, oidcOn, label
