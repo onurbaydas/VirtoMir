@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Containers elsewhere · VirtoMir</title>
+<meta name="description" content="Docker over TLS, Kubernetes, Cloud Run, ECS and registries.">
+<link rel="canonical" href="https://onurbaydas.github.io/VirtoMir/docs/containers-elsewhere.html">
+<link rel="icon" href="../img/logo.svg" type="image/svg+xml">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="This site as plain text">
+<meta property="og:type" content="website"><meta property="og:title" content="Containers elsewhere · VirtoMir"><meta property="og:description" content="Docker over TLS, Kubernetes, Cloud Run, ECS and registries.">
+<meta property="og:url" content="https://onurbaydas.github.io/VirtoMir/docs/containers-elsewhere.html"><meta property="og:image" content="https://onurbaydas.github.io/VirtoMir/img/social-preview.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css"></head>
+<body><a class="skip" href="#main">Skip to the text</a>
+<header><a class="brand" href="../index.html"><img src="../img/logo.svg" alt="" width="28" height="28">VirtoMir</a>
+<nav aria-label="Site"><a href="../docs/index.html">Docs</a><a href="../demo/">Demo</a><a href="https://github.com/onurbaydas/VirtoMir">GitHub</a></nav></header>
+<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html">All features</a></li><li><a href="../docs/try-in-a-vm.html">Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/approvals.html">Approvals</a></li><li><a href="../docs/connections.html">Connections</a></li><li><a href="../docs/storage-rules.html">Storage rules and encrypted disks</a></li><li><a href="../docs/moving.html">Move or copy a machine</a></li><li><a href="../docs/clouds.html">Public clouds</a></li><li><a href="../docs/diagnose.html">Why is it slow?</a></li><li><a href="../docs/standards.html">KVKK, ISO 27001, PCI DSS</a></li><li><a href="../docs/two-sites.html">Two sites</a></li><li><a href="../docs/cloud-standby.html">Cloud standby</a></li><li><a href="../docs/containers-elsewhere.html" aria-current=page>Containers elsewhere</a></li><li><a href="../docs/desktops.html">Desktops</a></li><li><a href="../docs/gpu-work.html">Models and GPU jobs</a></li><li><a href="../docs/energy.html">Electricity</a></li><li><a href="../docs/host-health.html">Host health</a></li><li><a href="../docs/go-back-in-time.html">Going back in time</a></li><li><a href="../docs/traffic.html">Traffic between machines</a></li><li><a href="../docs/instant.html">Machines from backups</a></li><li><a href="../docs/workflows.html">Workflows</a></li><li><a href="../docs/gitops.html">Machines from Git</a></li><li><a href="../docs/environments.html">Environments</a></li><li><a href="../docs/customers.html">Customers and invoices</a></li><li><a href="../docs/wifi-bridge.html">Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html">Image catalogue</a></li><li><a href="../docs/platforms.html">Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html">Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html">virt-manager</a></li></ul></nav></aside><article><h1 id="containers-elsewhere">Containers elsewhere</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#docker-or-podman-of-another-host">Docker or Podman of another host</a></li><li><a href="#kubernetes">Kubernetes</a></li><li><a href="#cloud-run-and-ecs">Cloud Run and ECS</a></li><li><a href="#registries">Registries</a></li><li><a href="#what-was-tried">What was tried</a></li></ul></nav>
+<p><strong>Datacenter → Containers elsewhere</strong> brings together containers that do not run on this host or on a server you signed in to over SSH. It is experimental and for administrators.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>What</th>
+<th>How it is added</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Docker or Podman of another host</td>
+<td>address and client certificates (TLS)</td>
+</tr>
+<tr>
+<td>A Kubernetes cluster</td>
+<td>its kubeconfig</td>
+</tr>
+<tr>
+<td>EKS, GKE and AKS clusters</td>
+<td>nothing to do: found in the cloud accounts under <em>Servers and platforms</em></td>
+</tr>
+<tr>
+<td>Cloud Run and ECS services</td>
+<td>nothing to do: found in the same accounts</td>
+</tr>
+<tr>
+<td>Registries with private images</td>
+<td>user name and access token</td>
+</tr>
+</tbody>
+</table></div>
+<p>Only the sign-ins are kept, encrypted, in VirtoMir's state folder. Everything else is asked for when you look.</p>
+<h2 id="docker-or-podman-of-another-host">Docker or Podman of another host</h2>
+<p>If you can sign in to the host over SSH, use <em>Operating systems</em> instead: nothing has to be set up there.</p>
+<p>Otherwise Docker has to listen on a TCP port with TLS and client certificates, as <a href="https://docs.docker.com/engine/security/protect-access/">Docker describes</a>. Enter <code>host:2376</code> and choose <code>ca.pem</code>, <code>cert.pem</code> and <code>key.pem</code>. VirtoMir connects once before it saves the host.</p>
+<p>An engine without client certificates, or on the unencrypted port 2375, is refused: whoever reaches such an engine is root on its host.</p>
+<p>After that the host has the same pages as the containers of this host: lists, logs, a shell, new containers, images, volumes and networks. The engine itself cannot be started from here.</p>
+<h2 id="kubernetes">Kubernetes</h2>
+<p>Paste a kubeconfig that has the certificates inside:</p>
+<pre><code class="language-sh">kubectl config view --raw --flatten --minify
+</code></pre>
+<p>One that signs in with a program (<code>exec</code>) does not work. Use a token or a certificate; clusters of EKS, GKE and AKS need no kubeconfig at all.</p>
+<p>A cluster page shows applications, pods, addresses, nodes and the cluster's warnings. You can start an application from an image, change its image or number of copies, restart or delete it, read logs, open a shell in a pod and apply YAML. <em>Only check</em> asks the cluster whether it would accept the YAML and changes nothing.</p>
+<p>Namespaces that belong to the cluster (<code>kube-…</code>, <code>gke-…</code>) are hidden at first, and their applications can only be restarted. What the sign-in may not see is named above the list.</p>
+<p><strong>EKS:</strong> the cluster has to know the user of the AWS account. If it answers 401, give that user an access entry in the EKS console (<em>Access</em> tab of the cluster).
+<strong>AKS:</strong> clusters without local accounts, which only let Entra ID sign in, cannot be opened.
+Private clusters can be opened only if this host reaches their address.</p>
+<h2 id="cloud-run-and-ecs">Cloud Run and ECS</h2>
+<p>The services of all regions are listed with their state and image. You can change the image and the number of copies, roll a service out again and delete it. A new image on ECS makes a new revision of the task definition; the old one stays.</p>
+<p>New services can be made on Cloud Run. On ECS they need roles, networks and a cluster first, so they are made in the AWS console and changed from here.</p>
+<h2 id="registries">Registries</h2>
+<p>A sign-in is tried before it is saved. It is used when an image is downloaded by</p>
+<ul>
+<li>Docker and Podman on this host, on servers under <em>Operating systems</em> and on hosts added here,</li>
+<li>containers VirtoMir makes from an image,</li>
+<li>Kubernetes, for applications started from here: the sign-in is stored in the cluster as a pull secret next to the application.</li>
+</ul>
+<p>ECR, Artifact Registry and Azure registries of a saved cloud account are signed in to by themselves. containerd (<code>nerdctl</code>) does not use saved sign-ins.</p>
+<h2 id="what-was-tried">What was tried</h2>
+<p>Docker 29 over TLS and a k3s 1.34 cluster were used for real. EKS, GKE, AKS, Cloud Run, ECS and the cloud registries were only tested against stand-ins that answer like the clouds.</p><p class="edit"><a href="https://github.com/onurbaydas/VirtoMir/edit/main/docs/containers-elsewhere.md">Improve this page on GitHub</a></p></article></div></main>
+<footer><p>VirtoMir is free software under the AGPL-3.0. <a href="https://github.com/onurbaydas/VirtoMir/issues">Report a problem</a> · <a href="https://github.com/onurbaydas/VirtoMir/security/policy">Security</a> · <a href="../llms.txt">Plain text</a></p></footer>
+</body></html>
