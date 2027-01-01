@@ -107,6 +107,11 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - **Busiest machines** right now, and "would N more machines fit?" from live numbers (with an N+1 check in a cluster)
 - **Reports**: capacity, machine inventory and backup compliance over the whole cluster — HTML (prints to PDF), CSV or JSON, on demand or on a schedule
 - **Insights**: capacity forecasts (when a host or pool runs full), right-sizing suggestions for machines that ask for more than they use, and alerts when a machine's metrics leave their usual range
+- **Hardware health** *(experimental, [how it works](host-health.md))*: disks, memory, fans, temperatures, power supplies, pools and links judged by their trend: what will probably fail, how soon, and a notice. In a cluster a failing host can be emptied, by hand or, if you switch that on, by itself
+- **Application checks** *(experimental)*: a port, a web address, a service or a heartbeat of a machine; when it stops answering the service is restarted, then the machine, then it moves to another host, with daily limits
+- **Why is it slow?** *(beta, [how it works](diagnose.md))*: one sentence with the likely cause, one remedy and the measurements behind it, for a machine or a host; a button applies it where that is one safe change
+- **Incidents** *(beta)*: alerts that belong together as one, with the likely root first and what was changed shortly before
+- **What happens if…** *(beta)*: what stops and what goes on when a host, storage pool or network is switched off, and whether the other hosts have room when any one dies
 - **Compliance**: security checks of every host (sVirt confinement, SSH root login, host firewall, kernel pointer hiding, core dumps, time sync) with the FIPS mode shown, and a tamper-evident activity log that can be verified
 - **Approvals** *(experimental)*: deleting machines, disks or backups, switching firewalls off, changing users and other powerful actions can wait for a [second administrator](approvals.md); each runs once, with the rights the requester has then, and running one without approval alerts everybody
 - **Rights for a limited time**: “operate this machine until 18:00”, given by an administrator or asked for with a reason; they end by themselves
@@ -807,6 +812,121 @@ disks cannot be copied there.
   should the machine you copy.
 - **UEFI and TPM** are taken over where the cloud has them; a TPM's contents never are. Have
   BitLocker's recovery key at hand.
+
+
+---
+
+Source: https://onurbaydas.github.io/VirtoMir/docs/diagnose.html
+
+# A panel that explains itself
+
+Experimental: tested with made-up measurements and hosts, not yet on a range of real ones. Nothing here changes a host by itself, and
+nothing is sent to an outside service: every answer comes from fixed rules.
+
+## Why is it slow?
+
+The card on a machine's page and on the overview looks when you press **Find out**. It names the most likely cause in one sentence,
+one remedy, and the measurements it concluded that from. How sure it is, is said too: very likely, likely or possible.
+
+It looks at processor limits and pinning, time spent waiting for a processor, memory, the balloon and the host's swap, disk limits, cache
+modes and controllers, long snapshot chains, full or slow storage pools, neighbours on the same storage, network limits and lost packets,
+copies that are running, and what was changed shortly before the machine left its usual range.
+
+- A button applies the remedy only where that is one safe change, such as removing the machine's own limit. Everything else opens the page
+  where it can be changed.
+- When it finds nothing it says so and lists what it measured. The cause may then be inside the operating system: it does not look there.
+- The waiting time of vCPUs and the swap of a machine are read from `/proc` of its host, and only for machines on that host.
+- "Usual" needs metric history; without it, that part is left out and the card says so.
+
+## Incidents
+
+Alerts that began close together and share a machine, host, pool or network are shown as one incident, with the likely root first and
+what was changed in the two hours before. Alerts that only came at the same time, without anything in common, stay apart.
+
+## What happens if…
+
+Pick a host, a storage pool or a network. The calculation shows what stops, what goes on elsewhere and why, whether the remaining hosts
+keep the majority, which published ports, DNS zones, backups and replications are affected, and what would help.
+**Is it enough when any one host dies?** places the running machines of each host on the others.
+
+It is a calculation from the current state. It counts memory, placement rules, networks and where the disks are; it does not count
+processor load, and a real failover can differ. Hosts that do not answer are named and left out.
+
+## API
+
+All are `GET`, for the viewer role; the first also for people who may see only that machine.
+
+| Path | Answer |
+|---|---|
+| `/api/v1/domains/{uuid}/diagnosis` | causes, hints, changes and measurements of a machine |
+| `/api/v1/host/diagnosis` | the same for the host |
+| `/api/v1/incidents` | incidents of all hosts |
+| `/api/v1/whatif?kind=host\|pool\|network&host=&name=&planned=true` | the calculation; `planned` moves machines away first |
+| `/api/v1/whatif/capacity` | whether the others have room when any one host dies |
+| `/api/v1/inventory` | what the calculation is made from |
+
+Sentences come as an English template with values: `{"t": "Give it {n} vCPUs", "v": {"n": "4"}}`.
+
+
+---
+
+Source: https://onurbaydas.github.io/VirtoMir/docs/host-health.html
+
+# Host health and application checks
+
+**Experimental.** The rules are tested with recorded and made-up readings, not with hardware that
+was really failing, and the application checks with stand-ins for the guest agent. Keep backups.
+
+## Health of the hardware
+
+Operations → Hardware health shows what this host's hardware says about itself. VirtoMir looks
+every 15 minutes, keeps hourly values for 3 days and daily ones for about 200 days, and judges
+the **growth** of error counters, not only their value.
+
+| Part | Read from |
+| --- | --- |
+| Disks (SATA, SAS, NVMe) | `smartctl` (package smartmontools): replaced and unreadable sectors, wear, spare blocks, temperature, the disk's own verdict. Disks that sleep are not woken |
+| Memory | the kernel's ECC counters |
+| Temperatures, fans | the kernel's sensors, and the server's controller through `ipmitool` |
+| Power supplies | `ipmitool` |
+| Pools | ZFS and Linux RAID: missing disks, repaired errors |
+| Network links | damaged packets and links that go up and down |
+
+Every finding is one sentence with an urgency: act now, within days, within weeks, or keep an eye
+on it. New findings of the first three kinds go to your alert channels. A source that cannot be
+read is named on the page with the package that is missing.
+
+## Moving the machines away
+
+In a cluster the page shows where every running machine would go and moves them without switching
+them off. It does not start when one of them has no room elsewhere; placement rules of the kind
+"must" are kept. Hosts that are failing themselves take no machines. Containers and machines with
+a passed-through device stay, and are named.
+
+Off unless switched on: do this by itself. It needs an "act now" finding that puts the whole host
+at risk, seen by two looks in a row, and happens at most once in 24 hours, never during a rolling
+upgrade. Nothing stops other machines from being placed on the host afterwards: repair it, or
+take it out of DRS.
+
+## Application checks
+
+On a machine's page, Advanced: what has to work, and what to do when it does not.
+
+- **A port is open**, **a web address answers**: asked from the host at the machine's own
+  addresses. Certificates are not verified.
+- **A service runs**: asked through the guest agent (systemd or OpenRC).
+- **Heartbeat**: the application touches `/run/virtomir/heartbeat/<name>` in the guest.
+
+After several failures in a row (3 by default) the steps are taken in order, each with time to
+take effect: restart the service (at most 6 times in 24 hours), restart the machine (3), move it
+to another host (1). Then a person is told and nothing more happens until the application works
+again. An answer that cannot be had (no guest agent, no known address) is "unknown" and never
+leads to a step.
+
+Nothing is done while the machine is off or paused, while a backup, restore, move or copy runs on
+the host, during a rolling upgrade, or while a machine it depends on is down. A dependency on
+another host is not seen. The checks are kept on every member of the cluster and go on where the
+machine moves to.
 
 
 ---

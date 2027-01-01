@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A panel that explains itself · VirtoMir</title>
+<meta name="description" content="Causes of slowness, incidents and what happens if something fails.">
+<link rel="canonical" href="https://onurbaydas.github.io/VirtoMir/docs/diagnose.html">
+<link rel="icon" href="../img/logo.svg" type="image/svg+xml">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="This site as plain text">
+<meta property="og:type" content="website"><meta property="og:title" content="A panel that explains itself · VirtoMir"><meta property="og:description" content="Causes of slowness, incidents and what happens if something fails.">
+<meta property="og:url" content="https://onurbaydas.github.io/VirtoMir/docs/diagnose.html"><meta property="og:image" content="https://onurbaydas.github.io/VirtoMir/img/social-preview.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css"></head>
+<body><a class="skip" href="#main">Skip to the text</a>
+<header><a class="brand" href="../index.html"><img src="../img/logo.svg" alt="" width="28" height="28">VirtoMir</a>
+<nav aria-label="Site"><a href="../docs/index.html">Docs</a><a href="../demo/">Demo</a><a href="https://github.com/onurbaydas/VirtoMir">GitHub</a></nav></header>
+<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html">All features</a></li><li><a href="../docs/try-in-a-vm.html">Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/approvals.html">Approvals</a></li><li><a href="../docs/clouds.html">Public clouds</a></li><li><a href="../docs/diagnose.html" aria-current=page>Why is it slow?</a></li><li><a href="../docs/host-health.html">Host health</a></li><li><a href="../docs/instant.html">Machines from backups</a></li><li><a href="../docs/customers.html">Customers and invoices</a></li><li><a href="../docs/wifi-bridge.html">Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html">Image catalogue</a></li><li><a href="../docs/platforms.html">Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html">Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html">virt-manager</a></li></ul></nav></aside><article><h1 id="a-panel-that-explains-itself">A panel that explains itself</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#why-is-it-slow">Why is it slow?</a></li><li><a href="#incidents">Incidents</a></li><li><a href="#what-happens-if">What happens if…</a></li><li><a href="#api">API</a></li></ul></nav>
+<p>Experimental: tested with made-up measurements and hosts, not yet on a range of real ones. Nothing here changes a host by itself, and
+nothing is sent to an outside service: every answer comes from fixed rules.</p>
+<h2 id="why-is-it-slow">Why is it slow?</h2>
+<p>The card on a machine's page and on the overview looks when you press <strong>Find out</strong>. It names the most likely cause in one sentence,
+one remedy, and the measurements it concluded that from. How sure it is, is said too: very likely, likely or possible.</p>
+<p>It looks at processor limits and pinning, time spent waiting for a processor, memory, the balloon and the host's swap, disk limits, cache
+modes and controllers, long snapshot chains, full or slow storage pools, neighbours on the same storage, network limits and lost packets,
+copies that are running, and what was changed shortly before the machine left its usual range.</p>
+<ul>
+<li>A button applies the remedy only where that is one safe change, such as removing the machine's own limit. Everything else opens the page
+  where it can be changed.</li>
+<li>When it finds nothing it says so and lists what it measured. The cause may then be inside the operating system: it does not look there.</li>
+<li>The waiting time of vCPUs and the swap of a machine are read from <code>/proc</code> of its host, and only for machines on that host.</li>
+<li>"Usual" needs metric history; without it, that part is left out and the card says so.</li>
+</ul>
+<h2 id="incidents">Incidents</h2>
+<p>Alerts that began close together and share a machine, host, pool or network are shown as one incident, with the likely root first and
+what was changed in the two hours before. Alerts that only came at the same time, without anything in common, stay apart.</p>
+<h2 id="what-happens-if">What happens if…</h2>
+<p>Pick a host, a storage pool or a network. The calculation shows what stops, what goes on elsewhere and why, whether the remaining hosts
+keep the majority, which published ports, DNS zones, backups and replications are affected, and what would help.
+<strong>Is it enough when any one host dies?</strong> places the running machines of each host on the others.</p>
+<p>It is a calculation from the current state. It counts memory, placement rules, networks and where the disks are; it does not count
+processor load, and a real failover can differ. Hosts that do not answer are named and left out.</p>
+<h2 id="api">API</h2>
+<p>All are <code>GET</code>, for the viewer role; the first also for people who may see only that machine.</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/api/v1/domains/{uuid}/diagnosis</code></td>
+<td>causes, hints, changes and measurements of a machine</td>
+</tr>
+<tr>
+<td><code>/api/v1/host/diagnosis</code></td>
+<td>the same for the host</td>
+</tr>
+<tr>
+<td><code>/api/v1/incidents</code></td>
+<td>incidents of all hosts</td>
+</tr>
+<tr>
+<td><code>/api/v1/whatif?kind=host\|pool\|network&amp;host=&amp;name=&amp;planned=true</code></td>
+<td>the calculation; <code>planned</code> moves machines away first</td>
+</tr>
+<tr>
+<td><code>/api/v1/whatif/capacity</code></td>
+<td>whether the others have room when any one host dies</td>
+</tr>
+<tr>
+<td><code>/api/v1/inventory</code></td>
+<td>what the calculation is made from</td>
+</tr>
+</tbody>
+</table></div>
+<p>Sentences come as an English template with values: <code>{"t": "Give it {n} vCPUs", "v": {"n": "4"}}</code>.</p><p class="edit"><a href="https://github.com/onurbaydas/VirtoMir/edit/main/docs/diagnose.md">Improve this page on GitHub</a></p></article></div></main>
+<footer><p>VirtoMir is free software under the AGPL-3.0. <a href="https://github.com/onurbaydas/VirtoMir/issues">Report a problem</a> · <a href="https://github.com/onurbaydas/VirtoMir/security/policy">Security</a> · <a href="../llms.txt">Plain text</a></p></footer>
+</body></html>
