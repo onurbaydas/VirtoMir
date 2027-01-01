@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storage rules and encrypted disks · VirtoMir</title>
+<meta name="description" content="Rules for disks, moves between tiers, and disks encrypted with your own keys.">
+<link rel="canonical" href="https://onurbaydas.github.io/VirtoMir/docs/storage-rules.html">
+<link rel="icon" href="../img/logo.svg" type="image/svg+xml">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="This site as plain text">
+<meta property="og:type" content="website"><meta property="og:title" content="Storage rules and encrypted disks · VirtoMir"><meta property="og:description" content="Rules for disks, moves between tiers, and disks encrypted with your own keys.">
+<meta property="og:url" content="https://onurbaydas.github.io/VirtoMir/docs/storage-rules.html"><meta property="og:image" content="https://onurbaydas.github.io/VirtoMir/img/social-preview.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css"></head>
+<body><a class="skip" href="#main">Skip to the text</a>
+<header><a class="brand" href="../index.html"><img src="../img/logo.svg" alt="" width="28" height="28">VirtoMir</a>
+<nav aria-label="Site"><a href="../docs/index.html">Docs</a><a href="../demo/">Demo</a><a href="https://github.com/onurbaydas/VirtoMir">GitHub</a></nav></header>
+<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html">All features</a></li><li><a href="../docs/try-in-a-vm.html">Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/approvals.html">Approvals</a></li><li><a href="../docs/connections.html">Connections</a></li><li><a href="../docs/storage-rules.html" aria-current=page>Storage rules and encrypted disks</a></li><li><a href="../docs/clouds.html">Public clouds</a></li><li><a href="../docs/diagnose.html">Why is it slow?</a></li><li><a href="../docs/host-health.html">Host health</a></li><li><a href="../docs/traffic.html">Traffic between machines</a></li><li><a href="../docs/instant.html">Machines from backups</a></li><li><a href="../docs/environments.html">Environments</a></li><li><a href="../docs/customers.html">Customers and invoices</a></li><li><a href="../docs/wifi-bridge.html">Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html">Image catalogue</a></li><li><a href="../docs/platforms.html">Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html">Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html">virt-manager</a></li></ul></nav></aside><article><h1 id="storage-rules-and-encrypted-disks">Storage rules and encrypted disks</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#rules">Rules</a></li><li><a href="#busy-and-idle-disks">Busy and idle disks</a></li><li><a href="#slowed-neighbours">Slowed neighbours</a></li><li><a href="#encrypted-disks">Encrypted disks</a></li><li><a href="#not-there-yet">Not there yet</a></li></ul></nav>
+<p><em>Experimental. Found under Operations → Storage rules; a machine's disks are encrypted on its Hardware tab.</em></p>
+<h2 id="rules">Rules</h2>
+<p>A rule says what the disks of a machine must be like: how many copies the storage keeps, the tier (nvme, ssd, hdd),
+which pools are allowed, whether they are encrypted, and limits on IOPS and MB/s. Pick the rule from the list next to a
+machine, or next to one of its disks. VirtoMir compares once a minute and shows each disk that does not fit, with the
+button that corrects it: move it to a pool that meets the whole rule, set the limit, or encrypt it.</p>
+<p>VirtoMir cannot see how many copies the storage below a pool keeps. Say it once under <strong>Copies each pool keeps</strong>;
+until then such a rule reports "not known" and never guesses.</p>
+<h2 id="busy-and-idle-disks">Busy and idle disks</h2>
+<p>With pools of at least two tiers (set on the Storage page), disks that were busy for days are proposed for a faster pool
+and idle ones for a cheaper pool. <strong>Only propose</strong> leaves the decision to you; <strong>By itself</strong> moves a few disks a day in
+the hours you allow, and leaves a moved disk where it is for some days. Running machines keep running.</p>
+<h2 id="slowed-neighbours">Slowed neighbours</h2>
+<p>When the disks of a pool wait much longer than usual and one disk does most of the work there, VirtoMir names it. In
+<strong>By itself</strong> mode it limits that disk for some minutes and then puts its own limits back. A restart of the machine
+lifts the limit too.</p>
+<h2 id="encrypted-disks">Encrypted disks</h2>
+<p>Shut the machine down, open Hardware → Disk encryption and press <strong>Encrypt</strong>. The disk is copied into a new LUKS
+encrypted image, compared with the old one, and the machine is switched to it. The old, readable image is kept until you
+delete it, which is possible once the machine has run from the new one. Until then <strong>Go back to it</strong> undoes the change.</p>
+<ul>
+<li>The key is fetched when the machine starts. If its key service does not answer, the machine does not start and says so; nothing is lost.</li>
+<li>Backups VirtoMir makes of an encrypted disk are encrypted with the same key and are always full backups. <strong>Backups made before the disk was encrypted are still readable</strong>: delete them if that matters.</li>
+<li>Machines on other members of the cluster get the keys with them when they move. Disks are not copied live between hosts.</li>
+<li>Not possible with encrypted disks, because it would write them out readable: clones, templates, exports, snapshots kept in files, moving a disk to another pool, starting a machine from its backup.</li>
+<li>Suspending to disk writes the machine's memory to the host unencrypted.</li>
+</ul>
+<h3 id="where-keys-are-kept">Where keys are kept</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>What the host has</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>This host</td>
+<td>An encrypted file in the state folder. Root on the host can read it</td>
+</tr>
+<tr>
+<td>Vault or OpenBao, transit</td>
+<td>Keys wrapped by a key that never leaves the service</td>
+</tr>
+<tr>
+<td>Vault or OpenBao, key/value</td>
+<td>Nothing; the keys are in the service</td>
+</tr>
+<tr>
+<td>KMIP key server</td>
+<td>Nothing; the keys are on the server, reached with a client certificate</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Lock</strong> a key and its machine no longer starts. <strong>Change key</strong> gives the disk a new one while the machine is off; older
+backups need the earlier keys until you forget them. <strong>Destroy</strong> makes the disk and its backups unreadable for good.</p>
+<p><strong>Write a recovery file</strong> after every change and keep it, and its password, apart from the backups. It is the only way
+back when the key service or this host is lost.</p>
+<h2 id="not-there-yet">Not there yet</h2>
+<p>Attestation of confidential machines before they get a key, hardware security modules over PKCS#11, encryption of disks
+on LVM, ZFS or Ceph pools, and NVMe over fabrics targets.</p><p class="edit"><a href="https://github.com/onurbaydas/VirtoMir/edit/main/docs/storage-rules.md">Improve this page on GitHub</a></p></article></div></main>
+<footer><p>VirtoMir is free software under the AGPL-3.0. <a href="https://github.com/onurbaydas/VirtoMir/issues">Report a problem</a> · <a href="https://github.com/onurbaydas/VirtoMir/security/policy">Security</a> · <a href="../llms.txt">Plain text</a></p></footer>
+</body></html>

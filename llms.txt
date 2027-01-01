@@ -17,6 +17,7 @@ Install on Debian or Ubuntu with the signed apt repository, on Fedora, RHEL or o
 - [Operating systems](https://onurbaydas.github.io/VirtoMir/docs/servers.html): Services, updates, disks, users and more inside hosts, machines and servers
 - [Approvals](https://onurbaydas.github.io/VirtoMir/docs/approvals.html): A second person for powerful actions, and rights that end by themselves
 - [Connections](https://onurbaydas.github.io/VirtoMir/docs/connections.html): Private networks between servers, phones, published sites and servers behind NAT
+- [Storage rules and encrypted disks](https://onurbaydas.github.io/VirtoMir/docs/storage-rules.html): Rules for disks, moves between tiers, and disks encrypted with your own keys
 - [Public clouds](https://onurbaydas.github.io/VirtoMir/docs/clouds.html): AWS, Azure, Google Cloud and Oracle Cloud
 - [Why is it slow?](https://onurbaydas.github.io/VirtoMir/docs/diagnose.html): Causes of slowness, incidents and what happens if something fails
 - [Host health](https://onurbaydas.github.io/VirtoMir/docs/host-health.html): Failing hardware, emptying a host, application checks
