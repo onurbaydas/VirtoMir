@@ -16,9 +16,11 @@ Install on Debian or Ubuntu with the signed apt repository, on Fedora, RHEL or o
 
 - [Operating systems](https://onurbaydas.github.io/VirtoMir/docs/servers.html): Services, updates, disks, users and more inside hosts, machines and servers
 - [Approvals](https://onurbaydas.github.io/VirtoMir/docs/approvals.html): A second person for powerful actions, and rights that end by themselves
+- [Connections](https://onurbaydas.github.io/VirtoMir/docs/connections.html): Private networks between servers, phones, published sites and servers behind NAT
 - [Public clouds](https://onurbaydas.github.io/VirtoMir/docs/clouds.html): AWS, Azure, Google Cloud and Oracle Cloud
 - [Why is it slow?](https://onurbaydas.github.io/VirtoMir/docs/diagnose.html): Causes of slowness, incidents and what happens if something fails
 - [Host health](https://onurbaydas.github.io/VirtoMir/docs/host-health.html): Failing hardware, emptying a host, application checks
+- [Traffic between machines](https://onurbaydas.github.io/VirtoMir/docs/traffic.html): Who talks to whom, proposed firewall rules, segments and why something does not get through
 - [Machines from backups](https://onurbaydas.github.io/VirtoMir/docs/instant.html): Start from a backup, prove backups and notice encrypted ones
 - [Customers and invoices](https://onurbaydas.github.io/VirtoMir/docs/customers.html): Metering, price lists, invoices, credit notes and budgets
 - [Bridge to Wi-Fi](https://onurbaydas.github.io/VirtoMir/docs/wifi-bridge.html): How machines get addresses of a wireless network

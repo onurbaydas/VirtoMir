@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traffic: who talks to whom · VirtoMir</title>
+<meta name="description" content="Who talks to whom, proposed firewall rules, segments and why something does not get through.">
+<link rel="canonical" href="https://onurbaydas.github.io/VirtoMir/docs/traffic.html">
+<link rel="icon" href="../img/logo.svg" type="image/svg+xml">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="This site as plain text">
+<meta property="og:type" content="website"><meta property="og:title" content="Traffic: who talks to whom · VirtoMir"><meta property="og:description" content="Who talks to whom, proposed firewall rules, segments and why something does not get through.">
+<meta property="og:url" content="https://onurbaydas.github.io/VirtoMir/docs/traffic.html"><meta property="og:image" content="https://onurbaydas.github.io/VirtoMir/img/social-preview.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css"></head>
+<body><a class="skip" href="#main">Skip to the text</a>
+<header><a class="brand" href="../index.html"><img src="../img/logo.svg" alt="" width="28" height="28">VirtoMir</a>
+<nav aria-label="Site"><a href="../docs/index.html">Docs</a><a href="../demo/">Demo</a><a href="https://github.com/onurbaydas/VirtoMir">GitHub</a></nav></header>
+<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html">All features</a></li><li><a href="../docs/try-in-a-vm.html">Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/approvals.html">Approvals</a></li><li><a href="../docs/connections.html">Connections</a></li><li><a href="../docs/clouds.html">Public clouds</a></li><li><a href="../docs/diagnose.html">Why is it slow?</a></li><li><a href="../docs/host-health.html">Host health</a></li><li><a href="../docs/traffic.html" aria-current=page>Traffic between machines</a></li><li><a href="../docs/instant.html">Machines from backups</a></li><li><a href="../docs/customers.html">Customers and invoices</a></li><li><a href="../docs/wifi-bridge.html">Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html">Image catalogue</a></li><li><a href="../docs/platforms.html">Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html">Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html">virt-manager</a></li></ul></nav></aside><article><h1 id="traffic-who-talks-to-whom">Traffic: who talks to whom</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#the-map">The map</a></li><li><a href="#proposed-rules">Proposed rules</a></li><li><a href="#every-change-is-a-trial">Every change is a trial</a></li><li><a href="#segments">Segments</a></li><li><a href="#why-does-it-not-get-through">Why does it not get through?</a></li></ul></nav>
+<p><strong>Traffic</strong> (Datacenter in the sidebar) shows which machines talk to each other, proposes firewall rules from
+it, keeps groups of machines apart, and answers why something does not get through. It is experimental: the
+logic is tested, but it has not been tried on many real networks yet.</p>
+<p>Operators can look. Only administrators change anything.</p>
+<h2 id="the-map">The map</h2>
+<p>VirtoMir reads the kernel's table of connections every 20 seconds and keeps who connected to whom, on which
+port, how often and how much. It keeps 28 days, at most 4,000 different connections a day. Choose a machine on
+the map to see only its connections.</p>
+<p>What it cannot see, the page says:</p>
+<ul>
+<li><strong>Machines on the same bridge</strong> talk to each other without the table noticing. <em>See them too</em> runs <code>tcpdump</code>,
+  which reads only the packets that open a TCP connection. Amounts stay unknown for these, and UDP is not seen.</li>
+<li><strong>Amounts</strong> are missing where the kernel does not count bytes. <em>Count bytes</em> turns that on
+  (<code>net.netfilter.nf_conntrack_acct</code>), also after a restart, for connections that begin afterwards.</li>
+<li><strong>Very short connections</strong> can fall between two looks.</li>
+</ul>
+<h2 id="proposed-rules">Proposed rules</h2>
+<p>Choose a machine. VirtoMir turns what was seen into the smallest set of rules that keeps it working, and lists
+what it left out and why. Take out what does not belong and try the rules. Everything else that wants in is
+blocked.</p>
+<p>A rare job, such as a yearly report, is missing if it did not run in the chosen period. Look at the list first.</p>
+<h2 id="every-change-is-a-trial">Every change is a trial</h2>
+<p>New rules are in force for two minutes. If nobody chooses <em>Keep it</em>, the old ones come back, also when you have
+locked yourself out. The daemon itself does this. If it is restarted meanwhile, it undoes an overdue trial when
+it starts; while it is stopped, nothing is undone. One trial runs at a time.</p>
+<h2 id="segments">Segments</h2>
+<ol>
+<li><strong>Make a tag</strong>, such as <em>Database</em>. Choose its machines, or let machines get it through a profile, a project
+   or the beginning of their name.</li>
+<li><strong>Protect it.</strong> The form is filled in from what was seen: for example, tag <em>Web</em> may connect on tcp 5432.</li>
+<li><strong>Watch.</strong> A new segment blocks nothing. It shows which connections of the last 14 days it would have blocked.</li>
+<li><strong>Put it in force</strong>, as a trial. If it would block something that was seen, you see the list first.</li>
+</ol>
+<p>Segments become shared rule sets of the machines' firewall (named <code>seg-…</code>) and follow addresses that change.
+They decide what gets <strong>in</strong>; what machines send out is not restricted. A machine whose address is not known yet
+is not let in, and the page names it. A rule set holds at most 250 rules.</p>
+<p>Tags and segments belong to one host. Machines on other hosts of the cluster count as sources, but a segment
+protects only the machines of its own host.</p>
+<h2 id="why-does-it-not-get-through">Why does it not get through?</h2>
+<p>Choose from, to and a port. VirtoMir reads the machine's state, networks, firewall rules, segments and
+security groups, and names the first thing in the way and what to do. Nothing is sent, so a service that does
+not listen shows only where VirtoMir can look inside the machine. What it could not check is marked <em>not known</em>.
+Firewalls in Windows and hand-written nftables rules inside machines are not analysed.</p><p class="edit"><a href="https://github.com/onurbaydas/VirtoMir/edit/main/docs/traffic.md">Improve this page on GitHub</a></p></article></div></main>
+<footer><p>VirtoMir is free software under the AGPL-3.0. <a href="https://github.com/onurbaydas/VirtoMir/issues">Report a problem</a> · <a href="https://github.com/onurbaydas/VirtoMir/security/policy">Security</a> · <a href="../llms.txt">Plain text</a></p></footer>
+</body></html>

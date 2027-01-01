@@ -126,6 +126,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - Storage pools and volumes, **ISO / cloud image upload** with progress, grow volumes
 - **Bridged networks on any host interface** (wired, Wi-Fi, bonds, VLANs, internal bridges): a wired port gets a bridge made for it; on **Wi-Fi** machines are bridged the way VirtualBox and VMware Workstation do it: they get their address from the LAN's own DHCP server and are seen on the LAN by it, while their frames go out with the host's MAC address (IPv4 only; the host watches its gateway and removes the bridge if it ever loses it)
 - Virtual networks (NAT, isolated, routed, bridged) with **IPv4 and IPv6** (SLAAC, DHCPv6, NAT66), DHCP leases with machine names, **reserved addresses**
+- **Traffic** (experimental, [guide](traffic.md)): a map of who talks to whom, firewall rules proposed from it, segments by tag that watch before they block, and an answer to "why does it not get through?"; every change undoes itself unless it is kept
 - **Port forwards**: a port of the host leads to a machine, and follows it when its address changes
 - **DNS for the machines' names**: `web1.vms.example.com` for every machine of the cluster, answered by VirtoMir; your DNS server delegates or copies the zone
 - **Shared firewall rule sets**: written once, given to many machines, in effect on all of them at once
@@ -154,6 +155,10 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - **Dynamic DNS**: machines with a pool address get A/AAAA and PTR records (RFC 2136 updates signed with TSIG — BIND, Knot, PowerDNS, Windows DNS), removed when the machine is deleted
 - **BGP and EVPN through FRR** *(experimental)*: announce a host's networks to your routers, and its VXLAN overlays with EVPN; VirtoMir writes only its own section of FRR's configuration and shows the sessions. It fills in what it can see (neighbours, networks), lets FRR check the change first, and puts the old settings back if FRR does not take them
 - **SR-IOV** *(experimental)*: set the virtual functions of a network card (kept across reboots) and make a network of it, where every machine gets its own virtual function
+
+### Connections
+
+*Experimental: not yet tried with real servers.* [Connections](connections.md) between the servers VirtoMir manages: private WireGuard networks, all with all or through one server, also for servers behind NAT; phones and laptops with a QR code and an end date; sites published under a domain with nginx or Caddy, Let's Encrypt, sign-in and limits; tunnels from servers nobody can call; servers reached through another server. Changes that would cut a server off undo themselves.
 
 ### Operating systems
 
@@ -628,7 +633,7 @@ Source: https://onurbaydas.github.io/VirtoMir/docs/approvals.html
 
 ## A second person for powerful actions
 
-An administrator chooses under **Approvals → Rules** what needs a second person: deleting machines, disks or backups, going back over a machine, switching firewalls off or changing them, users and permissions, raw definitions and commands, and where logs and alerts go. Changing these rules then always needs one, too.
+An administrator chooses under **Approvals → Rules** what needs a second person: deleting machines, disks or backups, going back over a machine, switching firewalls off or changing them, ways into servers (private networks, published sites), users and permissions, raw definitions and commands, and where logs and alerts go. Changing these rules then always needs one, too.
 
 - The request is kept exactly as it was sent, encrypted on the host. Whoever approves sees the method, the path and the body with secrets blanked out, and a fingerprint of all of it. Only the request with that fingerprint runs.
 - It runs **once**, as the person who asked, with the rights they have **at that moment**. If they lost a role, or their API token was revoked, it fails. If VirtoMir stops while it runs, it is not run again; its state is then "unknown" and you look for yourself.
@@ -642,6 +647,7 @@ A held request is answered with HTTP status `428` and `{"code": "approval", "app
 ### What it does not do
 
 - The rules belong to one host. In a cluster, set them on each. What needs approval on another member has to be asked for while signed in there.
+- Letting a device into a private network and making a tunnel are not held: the answer shows a key once, and a held request has no answer to show it in.
 - Shells and consoles are not held, and neither are file uploads to servers. Somebody with root on the host can get around everything here.
 - Requests of more than 256 KiB that would need approval are refused.
 
@@ -650,6 +656,58 @@ A held request is answered with HTTP status `428` and `{"code": "approval", "app
 Under **Approvals → Limited rights** an administrator gives somebody rights on one machine until a time at most 30 days away. Others ask for a right on a machine they can see, for at most 7 days, with a reason; an administrator gives or refuses it, but not to themselves.
 
 A right that has ended no longer counts from that second, and VirtoMir removes it and writes that to the activity log. The holder can end it earlier. A console that is already open stays open until it is closed. Through the API the same works for a server, project, pool or network, never for the whole cluster.
+
+
+---
+
+Source: https://onurbaydas.github.io/VirtoMir/docs/connections.html
+
+# Connections
+
+*Experimental: not yet tried with real servers, name servers or certificate authorities.*
+**Operations → Connections** joins [the servers VirtoMir manages](servers.md), lets phones and laptops in and publishes sites.
+It is for administrators.
+
+## Private networks
+
+A private network is a WireGuard network between servers. Choose two or more, and say under which address the others reach
+each one; leave that empty for a server behind NAT, which then calls the others.
+
+- **Everyone with everyone**, or **through one server** (a hub). Two servers that are both behind NAT talk through a third.
+- A server can **share the networks behind it** with the others. It then forwards packets, and keeps that setting.
+- Each private key is made on its server and never leaves it. **New key** replaces one.
+- Every link shows when it was last heard of and how much went through.
+- **A phone or laptop** gets a profile as a QR code and a file, shown once; VirtoMir keeps only its public key. Choose whether all
+  its traffic goes through the network, and when it expires. VirtoMir's service has to run for a device to expire.
+
+Linux with systemd or OpenRC and WireGuard in the kernel is needed. IPv6 is not used inside the networks.
+
+## Published sites
+
+A site is served by nginx or Caddy on a server you choose, which VirtoMir installs where it is missing. It gets one file of its
+own; your other sites stay as they are.
+
+- Several back ends, shared by turns, by the fewest connections or by visitor. A machine can be a back end: VirtoMir follows its address.
+- HTTPS with Let's Encrypt (Caddy by itself, nginx through certbot), with certificates that are on the server, or none.
+- Own headers, a sign-in with a password, an outside sign-in service, allowed addresses, size and time limits;
+  requests per second with nginx only.
+- **Preview** shows the file before anything changes. **Test** asks the site on its server and shows what it answers.
+
+## Servers behind NAT
+
+A server nobody can call can call one that is reachable. VirtoMir makes a script that is run there once, as root; it is shown
+once because it holds the key. That key can open one port on the reachable server and do nothing else.
+Deleting the tunnel takes the key away; the service on the far server stays until you remove it there.
+
+## Servers behind another server
+
+**Add a server over SSH → Reached through** signs in through a server that is already in the list, as `ssh -J` does. That server only
+passes the connection on. Two servers with the same address behind different servers cannot both be added.
+
+## If something goes wrong
+
+Changes to a server's network, firewall or web server are made on trial: the server checks that it can still be reached and puts everything
+back by itself if not. A configuration its own program refuses is never loaded.
 
 
 ---
@@ -927,6 +985,69 @@ Nothing is done while the machine is off or paused, while a backup, restore, mov
 the host, during a rolling upgrade, or while a machine it depends on is down. A dependency on
 another host is not seen. The checks are kept on every member of the cluster and go on where the
 machine moves to.
+
+
+---
+
+Source: https://onurbaydas.github.io/VirtoMir/docs/traffic.html
+
+# Traffic: who talks to whom
+
+**Traffic** (Datacenter in the sidebar) shows which machines talk to each other, proposes firewall rules from
+it, keeps groups of machines apart, and answers why something does not get through. It is experimental: the
+logic is tested, but it has not been tried on many real networks yet.
+
+Operators can look. Only administrators change anything.
+
+## The map
+
+VirtoMir reads the kernel's table of connections every 20 seconds and keeps who connected to whom, on which
+port, how often and how much. It keeps 28 days, at most 4,000 different connections a day. Choose a machine on
+the map to see only its connections.
+
+What it cannot see, the page says:
+
+- **Machines on the same bridge** talk to each other without the table noticing. *See them too* runs `tcpdump`,
+  which reads only the packets that open a TCP connection. Amounts stay unknown for these, and UDP is not seen.
+- **Amounts** are missing where the kernel does not count bytes. *Count bytes* turns that on
+  (`net.netfilter.nf_conntrack_acct`), also after a restart, for connections that begin afterwards.
+- **Very short connections** can fall between two looks.
+
+## Proposed rules
+
+Choose a machine. VirtoMir turns what was seen into the smallest set of rules that keeps it working, and lists
+what it left out and why. Take out what does not belong and try the rules. Everything else that wants in is
+blocked.
+
+A rare job, such as a yearly report, is missing if it did not run in the chosen period. Look at the list first.
+
+## Every change is a trial
+
+New rules are in force for two minutes. If nobody chooses *Keep it*, the old ones come back, also when you have
+locked yourself out. The daemon itself does this. If it is restarted meanwhile, it undoes an overdue trial when
+it starts; while it is stopped, nothing is undone. One trial runs at a time.
+
+## Segments
+
+1. **Make a tag**, such as *Database*. Choose its machines, or let machines get it through a profile, a project
+   or the beginning of their name.
+2. **Protect it.** The form is filled in from what was seen: for example, tag *Web* may connect on tcp 5432.
+3. **Watch.** A new segment blocks nothing. It shows which connections of the last 14 days it would have blocked.
+4. **Put it in force**, as a trial. If it would block something that was seen, you see the list first.
+
+Segments become shared rule sets of the machines' firewall (named `seg-…`) and follow addresses that change.
+They decide what gets **in**; what machines send out is not restricted. A machine whose address is not known yet
+is not let in, and the page names it. A rule set holds at most 250 rules.
+
+Tags and segments belong to one host. Machines on other hosts of the cluster count as sources, but a segment
+protects only the machines of its own host.
+
+## Why does it not get through?
+
+Choose from, to and a port. VirtoMir reads the machine's state, networks, firewall rules, segments and
+security groups, and names the first thing in the way and what to do. Nothing is sent, so a service that does
+not listen shows only where VirtoMir can look inside the machine. What it could not check is marked *not known*.
+Firewalls in Windows and hand-written nftables rules inside machines are not analysed.
 
 
 ---
