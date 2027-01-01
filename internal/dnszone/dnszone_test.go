@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"net"
 	"net/netip"
 	"os/exec"
@@ -50,18 +51,32 @@ func TestNames(t *testing.T) {
 	}
 }
 
-func server(t *testing.T) (*Server, string) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+// freePort is free for TCP and for UDP, and outside the range other programs are given ports
+// from: one of those could take it before the server does.
+func freePort(t *testing.T) int {
+	for range 50 {
+		port := 20000 + rand.IntN(10000)
+		at := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+		l, err := net.Listen("tcp", at)
+		if err != nil {
+			continue
+		}
+		l.Close()
+		if u, err := net.ListenPacket("udp", at); err == nil {
+			u.Close()
+			return port
+		}
 	}
-	port := l.Addr().(*net.TCPAddr).Port
-	l.Close()
+	t.Fatal("no free port")
+	return 0
+}
+
+func server(t *testing.T) (*Server, string) {
 	hosts := []Host{{Name: "Web 01", Addresses: []netip.Addr{netip.MustParseAddr("10.0.0.7"), netip.MustParseAddr("fd00::7")}}, {Name: "ns", Addresses: []netip.Addr{netip.MustParseAddr("10.6.6.6")}}}
 	for i := range 40 { // one name with too many addresses for UDP
 		hosts = append(hosts, Host{Name: "many", Addresses: []netip.Addr{netip.AddrFrom4([4]byte{10, 1, 0, byte(i)})}})
 	}
-	s := &Server{Path: filepath.Join(t.TempDir(), "dns.json"), Log: slog.New(slog.DiscardHandler), Port: port,
+	s := &Server{Path: filepath.Join(t.TempDir(), "dns.json"), Log: slog.New(slog.DiscardHandler), Port: freePort(t),
 		Hosts: func(context.Context, Config) ([]Host, error) { return hosts, nil }}
 	if err := s.Load(); err != nil {
 		t.Fatal(err)
@@ -73,7 +88,7 @@ func server(t *testing.T) (*Server, string) {
 	if st := s.Status(); len(st.Errors) > 0 || len(st.Running) != 1 || st.Names != 2 {
 		t.Fatalf("%+v", st)
 	}
-	return s, net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	return s, net.JoinHostPort("127.0.0.1", strconv.Itoa(s.Port))
 }
 
 func ask(t *testing.T, network, at, name string, kind dnsmessage.Type) dnsmessage.Message {
