@@ -71,10 +71,14 @@ func (c *Client) Screenshot(uuid string) ([]byte, error) {
 		return nil, err
 	}
 	buf := &cappedBuffer{max: maxScreen}
-	if _, err := l.DomainScreenshot(d, buf, 0, 0); err != nil {
+	// go-libvirt reads the picture to its end and then fails on the reply's media type, which is
+	// no longer there: what counts is whether a picture came.
+	_, err = l.DomainScreenshot(d, buf, 0, 0)
+	png, perr := toPNG(buf.Bytes())
+	if perr != nil && err != nil {
 		return nil, classify(err)
 	}
-	return toPNG(buf.Bytes())
+	return png, perr
 }
 
 type cappedBuffer struct {
