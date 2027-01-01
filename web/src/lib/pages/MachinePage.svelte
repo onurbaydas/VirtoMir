@@ -17,6 +17,7 @@
   import { router } from '../router.svelte'
   import StatePill from '../components/StatePill.svelte'
   import SlowCard from '../components/SlowCard.svelte'
+  import AppChecksCard from '../components/AppChecksCard.svelte'
   import StatCard from '../components/StatCard.svelte'
   import Sparkline from '../components/Sparkline.svelte'
   import MachineActions from '../components/MachineActions.svelte'
@@ -123,9 +124,9 @@
   // Six everyday tabs; firewall, change history and raw XML live one level deeper under
   // "Advanced". Their old links (#firewall, #changes, #xml) still open them there.
   type Tab = 'overview' | 'console' | 'settings' | 'hardware' | 'snapshots' | 'backups' | 'advanced'
-  type Sub = 'permissions' | 'firewall' | 'changes' | 'timeline' | 'profiles' | 'xml'
+  type Sub = 'apps' | 'permissions' | 'firewall' | 'changes' | 'timeline' | 'profiles' | 'xml'
   const TABS: Tab[] = ['overview', 'console', 'settings', 'hardware', 'snapshots', 'backups', 'advanced']
-  const SUBS: Sub[] = ['changes', 'timeline', 'firewall', 'profiles', 'permissions', 'xml']
+  const SUBS: Sub[] = ['changes', 'timeline', 'apps', 'firewall', 'profiles', 'permissions', 'xml']
   let container = $derived(detail?.kind === 'container')
   let hash = $derived(router.route.name === 'machine' ? router.route.tab : '')
   let tab = $derived.by<Tab>(() => {
@@ -672,6 +673,7 @@
       <div class="subtabs" role="tablist" aria-label={t('Advanced sections')}>
         <button role="tab" aria-selected={sub === 'changes'} class:on={sub === 'changes'} onclick={() => setSub('changes')}>{t('Change history')}</button>
         <button role="tab" aria-selected={sub === 'timeline'} class:on={sub === 'timeline'} onclick={() => setSub('timeline')}>{t('Timeline')}</button>
+        <button role="tab" aria-selected={sub === 'apps'} class:on={sub === 'apps'} onclick={() => setSub('apps')}>{t('Application checks')}</button>
         {#if !container}
           <button role="tab" aria-selected={sub === 'firewall'} class:on={sub === 'firewall'} onclick={() => setSub('firewall')}>{t('Firewall')}</button>
         {/if}
@@ -683,7 +685,9 @@
         {/if}
         <button role="tab" aria-selected={sub === 'xml'} class:on={sub === 'xml'} onclick={() => setSub('xml')}>{t('XML')}</button>
       </div>
-      {#if sub === 'firewall'}
+      {#if sub === 'apps'}
+        <AppChecksCard {uuid} machines={live.snapshot?.domains ?? []} />
+      {:else if sub === 'firewall'}
         <FirewallPanel {uuid} name={dom.name} {active} />
       {:else if sub === 'profiles'}
         <MachineProfiles {uuid} current={detail.profiles ?? []} onchange={load} />

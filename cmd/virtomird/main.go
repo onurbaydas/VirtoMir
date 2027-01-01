@@ -582,6 +582,7 @@ func run(c config, log *slog.Logger) error {
 	safeGo(ctx, log, "report schedules", apiServer.RunReportSchedules)
 	safeGo(ctx, log, "DRS", apiServer.RunDRS)
 	safeGo(ctx, log, "metering", apiServer.RunBusiness)
+	safeGo(ctx, log, "host health", apiServer.RunResilience)
 	if inst != nil {
 		safeGo(ctx, log, "machines from backups", inst.Run)
 	}

@@ -340,7 +340,8 @@ type Server struct {
 	instant         *instant.Service
 	business        *businessAPI
 	diagnose        *diagnoseAPI
-	importSlots     chan struct{} // one for each machine copied at the same time
+	resilience      *resilienceAPI // health of this host, application checks
+	importSlots     chan struct{}  // one for each machine copied at the same time
 	vmwareStore     ConnectionStorer
 	vmwareWaves     WaveRunner
 	vmwareLister    InventoryLister
@@ -499,6 +500,7 @@ func NewServer(o Options) *Server {
 		s.contentSync.SetPeers(s)
 	}
 	s.business = newBusinessAPI(s)
+	s.resilience = newResilienceAPI(s, o.StateDir)
 	s.diagnose = newDiagnoseAPI(s)
 	return s
 }
@@ -598,6 +600,7 @@ func (s *Server) Handler() http.Handler {
 	s.containerRoutes(mux)
 	s.serverRoutes(mux)
 	s.hypervisorRoutes(mux)
+	s.resilience.routes(mux)
 	s.diagnose.routes(mux)
 
 	s.inner = mux

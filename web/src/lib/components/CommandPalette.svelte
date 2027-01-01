@@ -80,6 +80,7 @@
       { path: '/backups', title: t('Backups'), detail: t('All backups, where they go and how long they are kept') },
       { path: '/alerts', title: t('Alerts'), detail: t('Open alerts, rules and notification channels') },
       { path: '/hardware', title: t('Hardware'), detail: t('PCI and USB devices, GPUs and passthrough') },
+      { path: '/health', title: t('Hardware health'), detail: t('What will probably fail on this host, and moving its machines away first') },
       { path: '/insights', title: t('Insights'), detail: t('When the host and its pools fill up, and machines sized too big or too small') },
       { path: '/reports', title: t('Reports'), detail: t('Capacity, inventory and backup reports') },
       { path: '/compliance', title: t('Compliance'), detail: t('Host security checks and the audit log') },

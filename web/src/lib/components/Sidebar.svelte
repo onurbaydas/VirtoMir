@@ -30,6 +30,7 @@
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal'
   import Layers from '@lucide/svelte/icons/layers'
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
+  import HeartPulse from '@lucide/svelte/icons/heart-pulse'
   import Stamp from '@lucide/svelte/icons/stamp'
   import SquareTerminal from '@lucide/svelte/icons/square-terminal'
   import Settings from '@lucide/svelte/icons/settings'
@@ -93,6 +94,7 @@
         label: t('Operations'),
         items: [
           { name: 'servers', href: '/servers', label: t('Operating systems'), icon: SquareTerminal, role: 'admin', beta: true },
+          { name: 'health', href: '/health', label: t('Hardware health'), icon: HeartPulse, role: 'viewer', beta: true },
           { name: 'insights', href: '/insights', label: t('Insights'), icon: TrendingUp, role: 'viewer' },
           { name: 'reports', href: '/reports', label: t('Reports'), icon: FileText, role: 'viewer' },
           { name: 'compliance', href: '/compliance', label: t('Compliance'), icon: ShieldCheck, role: 'viewer' },

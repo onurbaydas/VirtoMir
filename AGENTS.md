@@ -108,6 +108,8 @@ internal/confighist/ ← every version of each machine's definition, diff + reve
 internal/timeline/   ← what happened to a machine, one list: libvirt's lifecycle reports kept per machine (Store), and
                        the activity log, configuration history, snapshots, backups and alerts folded into one story (Fold)
 internal/quota/      ← per-user/group quotas, machine ownership, operator self-service (ADR-0022)
+internal/resilience/  ← health/: hardware judged by its trend; apps/: application checks and what they set off; shared/: a small file all members copy.
+                       API: internal/api/resilience*.go; docs/host-health.md
 internal/diagnose/    ← why a machine or host is slow (slow.go, load.go), alerts folded into incidents, what stops when something dies; reads only.
                        API: internal/api/diagnose.go; docs/diagnose.md
 internal/approval/    ← actions a second admin has to approve (ADR-0092): kinds.go names the routes, add new ones that destroy something there;

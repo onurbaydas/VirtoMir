@@ -40,6 +40,7 @@
   import ProjectsPage from './lib/pages/ProjectsPage.svelte'
   import CatalogPage from './lib/pages/CatalogPage.svelte'
   import CustomersPage from './lib/pages/CustomersPage.svelte'
+  import HealthPage from './lib/pages/HealthPage.svelte'
   import InvoicesPage from './lib/pages/InvoicesPage.svelte'
   import NotFound from './lib/pages/NotFound.svelte'
   import ActivityPage from './lib/pages/ActivityPage.svelte'
@@ -221,6 +222,8 @@
           <ClusterPage />
         {:else if route.name === 'projects'}
           <ProjectsPage />
+        {:else if route.name === 'health'}
+          <HealthPage />
         {:else if route.name === 'customers'}
           <CustomersPage />
         {:else if route.name === 'invoices'}
