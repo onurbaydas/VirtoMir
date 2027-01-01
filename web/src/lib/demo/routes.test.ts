@@ -499,6 +499,10 @@ describe('demo API', () => {
     expect(lines.length).toBeGreaterThan(1)
     for (const l of lines) expect(() => JSON.parse(l)).not.toThrow()
 
+    const kvkk = handle('GET', new URL('http://demo/api/v1/compliance/frameworks?format=csv&framework=kvkk'), null)
+    expect(kvkk.body).toContain('Yedekleme')
+    const view = JSON.parse(handle('GET', new URL('http://demo/api/v1/compliance/frameworks'), null).body as string)
+    expect(view.frameworks.flatMap((f: { controls: { status: string }[] }) => f.controls).some((c: { status: string }) => c.status === 'error')).toBe(false)
     const csv = handle('GET', new URL('http://demo/api/v1/activity/export?format=csv'), null)
     expect(csv.type).toContain('text/csv')
     const rows = (csv.body as string).split('\n')

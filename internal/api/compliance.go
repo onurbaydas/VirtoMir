@@ -19,6 +19,7 @@ func (s *Server) complianceRoutes(mux *routeMux) {
 	mux.HandleFunc("POST /api/v1/compliance/checks/run", s.runComplianceChecks)
 	mux.HandleFunc("GET /api/v1/compliance/fips", s.getFIPS)
 	mux.HandleFunc("GET /api/v1/compliance/summary", s.getComplianceSummary)
+	mux.HandleFunc("GET /api/v1/compliance/frameworks", s.getFrameworks)
 	mux.HandleFunc("GET /api/v1/cluster/compliance", s.getClusterCompliance)
 	mux.HandleFunc("GET /api/v1/cluster/peer/compliance", s.peerCompliance)
 	mux.HandleFunc("POST /api/v1/activity/verify", s.verifyAuditLog)

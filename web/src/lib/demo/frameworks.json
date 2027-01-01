@@ -1,0 +1,429 @@
+[
+ {
+  "id": "kvkk",
+  "name": "KVKK",
+  "scope": "Kişisel Veri Güvenliği Rehberi, Tablo 4.1: teknik tedbirler",
+  "controls": [
+   {
+    "title": "Yetki Matrisi",
+    "english": "Authorisation matrix",
+    "evidence": [
+     "sign-in"
+    ],
+    "yours": "Who may do what has to be written down, and reviewed from time to time."
+   },
+   {
+    "title": "Yetki Kontrol",
+    "english": "Authorisation control",
+    "evidence": [
+     "sign-in",
+     "second-factor",
+     "second-person"
+    ],
+    "yours": "Who may do what has to be written down, and reviewed from time to time."
+   },
+   {
+    "title": "Erişim Logları",
+    "english": "Access logs",
+    "evidence": [
+     "activity-log"
+    ],
+    "yours": "Somebody has to read the logs, and they have to be kept as long as the rule asks."
+   },
+   {
+    "title": "Kullanıcı Hesap Yönetimi",
+    "english": "User account management",
+    "evidence": [
+     "sign-in",
+     "second-factor",
+     "cis-5.2.11-ssh-empty-passwords"
+    ],
+    "yours": "Accounts of people who left have to be closed in Linux, LDAP or your sign-in provider."
+   },
+   {
+    "title": "Ağ Güvenliği",
+    "english": "Network security",
+    "evidence": [
+     "encrypted-access",
+     "cis-3.5.1-host-firewall",
+     "cis-3.2.1-kernel-rp-filter",
+     "cis-2.1-unneeded-services"
+    ],
+    "yours": "The firewall at the edge of your network and a drawing of it."
+   },
+   {
+    "title": "Uygulama Güvenliği",
+    "english": "Application security",
+    "evidence": [
+     "cis-1.8-unattended-updates"
+    ],
+    "yours": "The systems inside the machines need the same; VirtoMir looks at the host."
+   },
+   {
+    "title": "Şifreleme",
+    "english": "Encryption",
+    "evidence": [
+     "disk-encryption",
+     "encrypted-access"
+    ],
+    "yours": "The systems inside the machines need the same; VirtoMir looks at the host."
+   },
+   {
+    "title": "Sızma Testi",
+    "english": "Penetration test",
+    "evidence": [],
+    "yours": "A penetration test by somebody independent."
+   },
+   {
+    "title": "Saldırı Tespit ve Önleme Sistemleri",
+    "english": "Intrusion detection and prevention",
+    "evidence": [],
+    "yours": "An intrusion detection system; VirtoMir does not inspect traffic for attacks."
+   },
+   {
+    "title": "Log Kayıtları",
+    "english": "Log records",
+    "evidence": [
+     "activity-log",
+     "cis-2.2.1-time-synchronization"
+    ],
+    "yours": "Somebody has to read the logs, and they have to be kept as long as the rule asks."
+   },
+   {
+    "title": "Veri Maskeleme",
+    "english": "Data masking",
+    "evidence": [],
+    "yours": "This is about the data in your applications, which VirtoMir does not see."
+   },
+   {
+    "title": "Veri Kaybı Önleme Yazılımları",
+    "english": "Data loss prevention software",
+    "evidence": [],
+    "yours": "This is about the data in your applications, which VirtoMir does not see."
+   },
+   {
+    "title": "Yedekleme",
+    "english": "Backup",
+    "evidence": [
+     "machine-backups",
+     "restore-tests"
+    ],
+    "yours": "Decide how long backups are kept, and keep a copy at another place."
+   },
+   {
+    "title": "Güvenlik Duvarları",
+    "english": "Firewalls",
+    "evidence": [
+     "cis-3.5.1-host-firewall",
+     "machine-firewalls"
+    ],
+    "yours": "The firewall at the edge of your network and a drawing of it."
+   },
+   {
+    "title": "Güncel Anti-Virüs Sistemleri",
+    "english": "Up-to-date antivirus",
+    "evidence": [],
+    "yours": "Protection against malware inside the machines."
+   },
+   {
+    "title": "Silme, Yok Etme veya Anonim Hale Getirme",
+    "english": "Deletion, destruction or anonymisation",
+    "evidence": [],
+    "yours": "This is about the data in your applications, which VirtoMir does not see."
+   },
+   {
+    "title": "Anahtar Yönetimi",
+    "english": "Key management",
+    "evidence": [
+     "disk-encryption"
+    ],
+    "yours": "Decide who holds the recovery key and where it is kept."
+   }
+  ]
+ },
+ {
+  "id": "iso27001",
+  "name": "ISO/IEC 27001:2022",
+  "scope": "Annex A, the controls a virtualization host has a part in",
+  "controls": [
+   {
+    "ref": "A.5.3",
+    "title": "Segregation of duties",
+    "evidence": [
+     "second-person"
+    ],
+    "yours": "Who may do what has to be written down, and reviewed from time to time."
+   },
+   {
+    "ref": "A.5.18",
+    "title": "Access rights",
+    "evidence": [
+     "sign-in"
+    ],
+    "yours": "Who may do what has to be written down, and reviewed from time to time."
+   },
+   {
+    "ref": "A.5.30",
+    "title": "ICT readiness for business continuity",
+    "evidence": [
+     "restore-tests",
+     "restart-elsewhere"
+    ],
+    "yours": "A written plan for an outage, and a practice run."
+   },
+   {
+    "ref": "A.8.2",
+    "title": "Privileged access rights",
+    "evidence": [
+     "second-factor",
+     "cis-5.2.5-ssh-root-login"
+    ],
+    "yours": "Who may do what has to be written down, and reviewed from time to time."
+   },
+   {
+    "ref": "A.8.5",
+    "title": "Secure authentication",
+    "evidence": [
+     "sign-in",
+     "second-factor",
+     "encrypted-access",
+     "cis-5.2.11-ssh-empty-passwords"
+    ],
+    "yours": "The systems inside the machines need the same; VirtoMir looks at the host."
+   },
+   {
+    "ref": "A.8.7",
+    "title": "Protection against malware",
+    "evidence": [],
+    "yours": "Protection against malware inside the machines."
+   },
+   {
+    "ref": "A.8.8",
+    "title": "Management of technical vulnerabilities",
+    "evidence": [
+     "cis-1.8-unattended-updates"
+    ],
+    "yours": "The systems inside the machines need the same; VirtoMir looks at the host."
+   },
+   {
+    "ref": "A.8.9",
+    "title": "Configuration management",
+    "evidence": [
+     "cis-2.1-unneeded-services",
+     "stig-svirt-mac-isolation",
+     "cis-1.5.1-kernel-kptr-restrict",
+     "cis-1.5.2-kernel-dmesg-restrict",
+     "cis-1.5.4-core-dumps-restricted"
+    ],
+    "yours": "Changes outside VirtoMir, and a note of why each change was made."
+   },
+   {
+    "ref": "A.8.13",
+    "title": "Information backup",
+    "evidence": [
+     "machine-backups",
+     "restore-tests"
+    ],
+    "yours": "Decide how long backups are kept, and keep a copy at another place."
+   },
+   {
+    "ref": "A.8.14",
+    "title": "Redundancy of information processing facilities",
+    "evidence": [
+     "restart-elsewhere"
+    ],
+    "yours": "A written plan for an outage, and a practice run."
+   },
+   {
+    "ref": "A.8.15",
+    "title": "Logging",
+    "evidence": [
+     "activity-log"
+    ],
+    "yours": "Somebody has to read the logs, and they have to be kept as long as the rule asks."
+   },
+   {
+    "ref": "A.8.16",
+    "title": "Monitoring activities",
+    "evidence": [
+     "alerts"
+    ],
+    "yours": "An intrusion detection system; VirtoMir does not inspect traffic for attacks."
+   },
+   {
+    "ref": "A.8.17",
+    "title": "Clock synchronization",
+    "evidence": [
+     "cis-2.2.1-time-synchronization"
+    ]
+   },
+   {
+    "ref": "A.8.20",
+    "title": "Networks security",
+    "evidence": [
+     "cis-3.5.1-host-firewall",
+     "cis-3.2.1-kernel-rp-filter"
+    ],
+    "yours": "The firewall at the edge of your network and a drawing of it."
+   },
+   {
+    "ref": "A.8.22",
+    "title": "Segregation of networks",
+    "evidence": [
+     "machine-firewalls"
+    ],
+    "yours": "The firewall at the edge of your network and a drawing of it."
+   },
+   {
+    "ref": "A.8.24",
+    "title": "Use of cryptography",
+    "evidence": [
+     "disk-encryption",
+     "encrypted-access"
+    ],
+    "yours": "Decide who holds the recovery key and where it is kept."
+   },
+   {
+    "ref": "A.8.32",
+    "title": "Change management",
+    "evidence": [
+     "activity-log",
+     "second-person"
+    ],
+    "yours": "Changes outside VirtoMir, and a note of why each change was made."
+   }
+  ]
+ },
+ {
+  "id": "pci",
+  "name": "PCI DSS v4.0.1",
+  "scope": "The requirements a virtualization host has a part in",
+  "controls": [
+   {
+    "ref": "1.3.1",
+    "title": "Inbound traffic to the cardholder data environment is restricted",
+    "evidence": [
+     "cis-3.5.1-host-firewall",
+     "machine-firewalls"
+    ],
+    "yours": "The firewall at the edge of your network and a drawing of it."
+   },
+   {
+    "ref": "2.2.4",
+    "title": "Only necessary services are enabled",
+    "evidence": [
+     "cis-2.1-unneeded-services"
+    ],
+    "yours": "The systems inside the machines need the same; VirtoMir looks at the host."
+   },
+   {
+    "ref": "2.2.6",
+    "title": "System security parameters prevent misuse",
+    "evidence": [
+     "stig-svirt-mac-isolation",
+     "cis-1.5.1-kernel-kptr-restrict",
+     "cis-1.5.2-kernel-dmesg-restrict",
+     "cis-1.5.4-core-dumps-restricted"
+    ],
+    "yours": "The systems inside the machines need the same; VirtoMir looks at the host."
+   },
+   {
+    "ref": "2.2.7",
+    "title": "Non-console administrative access is encrypted",
+    "evidence": [
+     "encrypted-access"
+    ],
+    "yours": "The systems inside the machines need the same; VirtoMir looks at the host."
+   },
+   {
+    "ref": "3.5.1",
+    "title": "Card numbers are unreadable wherever they are stored",
+    "evidence": [],
+    "yours": "How card numbers are stored is decided in your application and database."
+   },
+   {
+    "ref": "5.2.1",
+    "title": "An anti-malware solution is deployed",
+    "evidence": [],
+    "yours": "Protection against malware inside the machines."
+   },
+   {
+    "ref": "6.3.3",
+    "title": "Security patches are installed",
+    "evidence": [
+     "cis-1.8-unattended-updates"
+    ],
+    "yours": "The systems inside the machines need the same; VirtoMir looks at the host."
+   },
+   {
+    "ref": "6.5.1",
+    "title": "Changes follow a procedure",
+    "evidence": [
+     "activity-log",
+     "second-person"
+    ],
+    "yours": "Changes outside VirtoMir, and a note of why each change was made."
+   },
+   {
+    "ref": "7.2.2",
+    "title": "Access is assigned by job and with the least privilege",
+    "evidence": [
+     "sign-in"
+    ],
+    "yours": "Who may do what has to be written down, and reviewed from time to time."
+   },
+   {
+    "ref": "8.2.1",
+    "title": "Every user has a unique ID",
+    "evidence": [
+     "sign-in"
+    ],
+    "yours": "Accounts of people who left have to be closed in Linux, LDAP or your sign-in provider."
+   },
+   {
+    "ref": "8.4.1",
+    "title": "Administrators sign in with a second factor",
+    "evidence": [
+     "second-factor"
+    ],
+    "yours": "The systems inside the machines need the same; VirtoMir looks at the host."
+   },
+   {
+    "ref": "10.2.1",
+    "title": "Audit logs are enabled",
+    "evidence": [
+     "activity-log"
+    ],
+    "yours": "The systems inside the machines need the same; VirtoMir looks at the host."
+   },
+   {
+    "ref": "10.3.4",
+    "title": "Changes to audit logs are noticed",
+    "evidence": [
+     "activity-log"
+    ],
+    "yours": "The systems inside the machines need the same; VirtoMir looks at the host."
+   },
+   {
+    "ref": "10.4.1",
+    "title": "Audit logs are reviewed daily",
+    "evidence": [],
+    "yours": "Somebody has to read the logs, and they have to be kept as long as the rule asks."
+   },
+   {
+    "ref": "10.6.1",
+    "title": "Clocks are synchronized",
+    "evidence": [
+     "cis-2.2.1-time-synchronization"
+    ],
+    "yours": "The systems inside the machines need the same; VirtoMir looks at the host."
+   },
+   {
+    "ref": "11.5.1",
+    "title": "Intrusions into the network are detected",
+    "evidence": [],
+    "yours": "An intrusion detection system; VirtoMir does not inspect traffic for attacks."
+   }
+  ]
+ }
+]

@@ -22,8 +22,9 @@
   import { cluster } from '../cluster.svelte'
   import { copy } from '../machine'
   import Dialog from '../components/Dialog.svelte'
+  import FrameworksPanel from '../components/FrameworksPanel.svelte'
 
-  type Tab = 'checks' | 'audit' | 'fips'
+  type Tab = 'checks' | 'standards' | 'audit' | 'fips'
   type Pill = 'all' | 'fail' | 'warn' | 'pass'
 
   let tab = $state<Tab>('checks')
@@ -199,6 +200,11 @@
   <button class="c-tab" class:active={tab === 'checks'} role="radio" aria-checked={tab === 'checks'} onclick={() => (tab = 'checks')}>
     {t('Hardening Checks')}
   </button>
+  {#if session.can('admin')}
+    <button class="c-tab" class:active={tab === 'standards'} role="radio" aria-checked={tab === 'standards'} onclick={() => (tab = 'standards')}>
+      KVKK · ISO 27001 · PCI DSS
+    </button>
+  {/if}
   <button class="c-tab" class:active={tab === 'audit'} role="radio" aria-checked={tab === 'audit'} onclick={() => (tab = 'audit')}>
     {t('Audit Log Integrity')}
   </button>
@@ -375,6 +381,8 @@
     </section>
   {/if}
 {/if}
+
+{#if tab === 'standards'}<FrameworksPanel />{/if}
 
 <!-- ===== 3 · FIPS ===================================================================== -->
 {#if tab === 'fips'}

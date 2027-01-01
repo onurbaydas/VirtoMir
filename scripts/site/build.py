@@ -39,6 +39,7 @@ PAGES = [
         ("storage-rules.md", "Storage rules and encrypted disks", "Rules for disks, moves between tiers, and disks encrypted with your own keys"),
         ("clouds.md", "Public clouds", "AWS, Azure, Google Cloud and Oracle Cloud"),
         ("diagnose.md", "Why is it slow?", "Causes of slowness, incidents and what happens if something fails"),
+        ("standards.md", "KVKK, ISO 27001, PCI DSS", "What a host can show an auditor, and what is left to you"),
         ("host-health.md", "Host health", "Failing hardware, emptying a host, application checks"),
         ("go-back-in-time.md", "Going back in time", "Keep what a machine writes and get its disks as they were at any moment"),
         ("traffic.md", "Traffic between machines", "Who talks to whom, proposed firewall rules, segments and why something does not get through"),

@@ -1298,52 +1298,52 @@ const baseChecks: CheckInput[] = [
     remediation: 'Set PermitRootLogin prohibit-password in /etc/ssh/sshd_config and reload sshd via systemctl reload ssh.',
   },
   {
-    id: 'cis-5.2.6-ssh-empty-passwords', title: 'SSH Empty Passwords', category: 'SSH', severity: 'high', status: 'pass',
+    id: 'cis-5.2.11-ssh-empty-passwords', title: 'SSH Empty Passwords', category: 'SSH', severity: 'high', status: 'pass',
     detail: "PermitEmptyPasswords is set to 'no'",
     remediation: "Set PermitEmptyPasswords no in /etc/ssh/sshd_config and reload sshd via systemctl reload ssh.",
   },
   {
-    id: 'cis-5.1.1-svirt-isolation', title: 'sVirt MAC Isolation (AppArmor / SELinux)', category: 'Virtualization', severity: 'high', status: 'pass',
+    id: 'stig-svirt-mac-isolation', title: 'sVirt MAC Isolation (AppArmor / SELinux)', category: 'Virtualization', severity: 'high', status: 'pass',
     detail: 'sVirt MAC isolation active: AppArmor configured in qemu.conf and enabled in kernel',
     remediation: "Set security_driver apparmor in /etc/libvirt/qemu.conf and restart libvirtd via systemctl restart libvirtd.",
   },
   {
-    id: 'cis-3.4.1-host-firewall', title: 'Host Firewall', category: 'Firewall', severity: 'medium', status: 'pass',
+    id: 'cis-3.5.1-host-firewall', title: 'Host Firewall', category: 'Firewall', severity: 'medium', status: 'pass',
     detail: 'Firewall daemon firewalld is active',
     remediation: 'Enable a host firewall: `systemctl enable --now nftables`, firewalld or ufw, and allow SSH and libvirt traffic.',
   },
   {
-    id: 'cis-9.1.1-unattended-updates', title: 'Unattended Security Updates', category: 'System', severity: 'medium', status: 'pass',
+    id: 'cis-1.8-unattended-updates', title: 'Unattended Security Updates', category: 'System', severity: 'medium', status: 'pass',
     detail: 'Automatic security updates enabled via unattended-upgrades',
     remediation: 'Install unattended-upgrades and enable security updates: `apt install unattended-upgrades`.',
   },
   {
-    id: 'cis-2.1.1-time-sync', title: 'Network Time Synchronization', category: 'System', severity: 'medium', status: 'pass',
+    id: 'cis-2.2.1-time-synchronization', title: 'Network Time Synchronization', category: 'System', severity: 'medium', status: 'pass',
     detail: 'Time synchronization service unit enabled: systemd-timesyncd',
     remediation: 'Enable a time synchronization service: `systemctl enable --now systemd-timesyncd` (or chrony/ntp).',
   },
   {
-    id: 'cis-1.2.1-kptr-restrict', title: 'Kernel Pointer Restriction (kptr_restrict)', category: 'Kernel', severity: 'low', status: 'pass',
+    id: 'cis-1.5.1-kernel-kptr-restrict', title: 'Kernel Pointer Restriction (kptr_restrict)', category: 'Kernel', severity: 'low', status: 'pass',
     detail: 'kernel.kptr_restrict is 2 (>= 1)',
     remediation: 'Add kernel.kptr_restrict=2 to /etc/sysctl.d/99-hardening.conf and run sysctl --system.',
   },
   {
-    id: 'cis-1.2.2-dmesg-restrict', title: 'Kernel dmesg Restriction (dmesg_restrict)', category: 'Kernel', severity: 'low', status: 'pass',
+    id: 'cis-1.5.2-kernel-dmesg-restrict', title: 'Kernel dmesg Restriction (dmesg_restrict)', category: 'Kernel', severity: 'low', status: 'pass',
     detail: 'kernel.dmesg_restrict is 1',
     remediation: 'Add kernel.dmesg_restrict=1 to /etc/sysctl.d/99-hardening.conf and run sysctl --system.',
   },
   {
-    id: 'cis-1.2.3-rp-filter', title: 'Reverse Path Filtering (rp_filter)', category: 'Kernel', severity: 'low', status: 'pass',
+    id: 'cis-3.2.1-kernel-rp-filter', title: 'Reverse Path Filtering (rp_filter)', category: 'Kernel', severity: 'low', status: 'pass',
     detail: 'net.ipv4.conf.all.rp_filter is 1',
     remediation: 'Add net.ipv4.conf.all.rp_filter=1 and net.ipv4.conf.default.rp_filter=1 to /etc/sysctl.d/99-hardening.conf and run sysctl --system.',
   },
   {
-    id: 'cis-9.2.1-legacy-services', title: 'Legacy Insecure Services', category: 'System', severity: 'high', status: 'pass',
+    id: 'cis-2.1-unneeded-services', title: 'Legacy Insecure Services', category: 'System', severity: 'high', status: 'pass',
     detail: 'No legacy insecure services (telnet, rsh, rlogin, tftp, vsftpd) detected',
     remediation: 'Remove legacy services: `apt purge telnetd rsh-server rsh-client tftpd vsftpd` (or the DNF equivalents).',
   },
   {
-    id: 'cis-5.1.2-core-dumps', title: 'Core Dumps Restricted', category: 'System', severity: 'medium', status: 'pass',
+    id: 'cis-1.5.4-core-dumps-restricted', title: 'Core Dumps Restricted', category: 'System', severity: 'medium', status: 'pass',
     detail: "Core dumps restricted: fs.suid_dumpable=0 and '* hard core 0' configured in limits",
     remediation: "Add fs.suid_dumpable=0 to /etc/sysctl.d/99-hardening.conf (sysctl --system) and '* hard core 0' to /etc/security/limits.conf.",
   },
@@ -1357,15 +1357,15 @@ export function compliance(hostID: string, refresh = false): HostCompliance {
   let cs = baseChecks
   if (hostID === HOSTS[1].id)
     cs = baseChecks
-      .map(withStatus('cis-3.4.1-host-firewall', 'fail', 'No active firewall rules or active firewall daemon (nftables, firewalld, ufw) detected', 'Enable a host firewall: `systemctl enable --now firewalld` and allow SSH and libvirt traffic.'))
-      .map(withStatus('cis-1.2.3-rp-filter', 'fail', 'net.ipv4.conf.all.rp_filter is 0 (expected 1)', 'Add net.ipv4.conf.all.rp_filter=1 to /etc/sysctl.d/99-hardening.conf and run sysctl --system.'))
-      .map(withStatus('cis-9.1.1-unattended-updates', 'warn', 'Automatic updates enabled in /etc/apt/apt.conf.d/50unattended-upgrades but security-only: apply_updates is off'))
+      .map(withStatus('cis-3.5.1-host-firewall', 'fail', 'No active firewall rules or active firewall daemon (nftables, firewalld, ufw) detected', 'Enable a host firewall: `systemctl enable --now firewalld` and allow SSH and libvirt traffic.'))
+      .map(withStatus('cis-3.2.1-kernel-rp-filter', 'fail', 'net.ipv4.conf.all.rp_filter is 0 (expected 1)', 'Add net.ipv4.conf.all.rp_filter=1 to /etc/sysctl.d/99-hardening.conf and run sysctl --system.'))
+      .map(withStatus('cis-1.8-unattended-updates', 'warn', 'Automatic updates enabled in /etc/apt/apt.conf.d/50unattended-upgrades but security-only: apply_updates is off'))
   if (hostID === HOSTS[2].id)
     cs = baseChecks
       .map(withStatus('cis-5.2.5-ssh-root-login', 'fail', 'PermitRootLogin directive is missing in sshd configuration'))
-      .map(withStatus('cis-3.4.1-host-firewall', 'fail', 'No active firewall rules or active firewall daemon (nftables, firewalld, ufw) detected', 'Enable a host firewall: `systemctl enable --now nftables`, firewalld or ufw, and allow SSH and libvirt traffic.'))
-      .map(withStatus('cis-9.1.1-unattended-updates', 'fail', 'Automatic security updates are not configured in APT or DNF', 'Install unattended-upgrades and enable security updates: `apt install unattended-upgrades`.'))
-      .map(withStatus('cis-5.1.2-core-dumps', 'fail', 'Core dumps are allowed: fs.suid_dumpable=2 and no \'* hard core 0\' limit'))
+      .map(withStatus('cis-3.5.1-host-firewall', 'fail', 'No active firewall rules or active firewall daemon (nftables, firewalld, ufw) detected', 'Enable a host firewall: `systemctl enable --now nftables`, firewalld or ufw, and allow SSH and libvirt traffic.'))
+      .map(withStatus('cis-1.8-unattended-updates', 'fail', 'Automatic security updates are not configured in APT or DNF', 'Install unattended-upgrades and enable security updates: `apt install unattended-upgrades`.'))
+      .map(withStatus('cis-1.5.4-core-dumps-restricted', 'fail', 'Core dumps are allowed: fs.suid_dumpable=2 and no \'* hard core 0\' limit'))
   const passed = cs.filter((c) => c.status === 'pass').length
   const failed = cs.filter((c) => c.status === 'fail').length
   const warned = cs.filter((c) => c.status === 'warn').length

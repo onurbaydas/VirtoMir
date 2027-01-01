@@ -121,6 +121,8 @@ internal/journal/     ← continuous protection: an NBD server QEMU mirrors ever
                        API: internal/api/journal.go; docs/go-back-in-time.md
 internal/diagnose/    ← why a machine or host is slow (slow.go, load.go), alerts folded into incidents, what stops when something dies; reads only.
                        API: internal/api/diagnose.go; docs/diagnose.md
+internal/compliance/  ← host checks (checks.go) and frameworks.go: KVKK, ISO 27001 and PCI DSS controls matched with evidence; the demo keeps a copy
+                       of the catalogue (web/src/lib/demo/frameworks.json, a test compares them). Evidence: internal/api/frameworks.go; docs/standards.md
 internal/workflows/   ← steps in order, by hand, time, alert or call: workflow.go checks them, engine.go runs them through the API; nothing runs on the host
                        (docs/workflows.md, ADR-0100). API: internal/api/workflows.go
 internal/gitops/      ← machines from YAML files: parse.go, plan.go compares (pure), engine.go watches repositories and applies through the API, git.go reads

@@ -51,6 +51,7 @@ export interface Reply {
 }
 
 import { machineProfiles, profilesDemo } from './profiles'
+import { frameworksDemo } from './frameworks'
 import { accessDemo, approvalsDemo } from './approvals'
 import { permissionsDemo } from './permissions'
 import { rulesDemo } from './storagepolicy'
@@ -2315,6 +2316,8 @@ export function handle(method: string, url: URL, body: any): Reply {
       return json(w.compliance(host.id))
     case 'POST /api/v1/compliance/checks/run':
       return json(w.compliance(host.id, true))
+    case 'GET /api/v1/compliance/frameworks':
+      return frameworksDemo(host, w.compliance(host.id).results, q)
     case 'GET /api/v1/compliance/fips':
       return json(w.demoFIPS)
     case 'GET /api/v1/cluster/compliance':
