@@ -1,0 +1,60 @@
+name: Client image
+
+# Publishes the image virtomir-cli of a release again, and its entry in the MCP registry, when that part
+# of packages.yml failed: the release's own source, with the Dockerfile as it is on main.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to publish, e.g. v1.7.0 (the newest one: it also becomes latest)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      TAG: ${{ inputs.tag }}
+      PUBLISHER: v1.8.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+          path: source
+      - name: Check the tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a release tag: $TAG"; exit 1; }
+          echo "VERSION=${TAG#v}" >>"$GITHUB_ENV"
+      - name: Build and push
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use --name multi
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/virtomir-cli"
+          docker buildx build source -f packaging/cli/Dockerfile --platform linux/amd64,linux/arm64 \
+            --build-arg "VERSION=$VERSION" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.revision=$(git -C source rev-parse HEAD)" \
+            -t "$image:$VERSION" -t "$image:latest" --push
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: MCP registry
+        run: |
+          base="https://github.com/modelcontextprotocol/registry/releases/download/$PUBLISHER"
+          f=mcp-publisher_linux_amd64.tar.gz
+          curl -fsSLO "$base/$f"
+          curl -fsSLO "$base/$f.sigstore.json"
+          cosign verify-blob --bundle "$f.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$PUBLISHER" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$f"
+          tar xzf "$f" mcp-publisher
+          jq --arg v "$VERSION" '.version = $v | .packages[0].identifier |= sub(":[^:]*$"; ":" + $v)' packaging/mcp/server.json >server.json
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

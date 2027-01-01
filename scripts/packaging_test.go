@@ -129,3 +129,20 @@ func TestLibvirtIsSetUpFirst(t *testing.T) {
 		}
 	}
 }
+
+// The client's image copies only the packages the client needs; a new import has to be added there.
+func TestClientImageHasItsPackages(t *testing.T) {
+	docker := read(t, "../packaging/cli/Dockerfile")
+	cmd := exec.Command("go", "list", "-deps", "./cmd/virtomir")
+	cmd.Dir = ".."
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=linux")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range strings.Fields(string(out)) {
+		if dir, ok := strings.CutPrefix(p, "github.com/onurbaydas/virtomir/"); ok && !strings.Contains(docker, "COPY "+dir+" "+dir+"\n") {
+			t.Errorf("packaging/cli/Dockerfile does not copy %s", dir)
+		}
+	}
+}

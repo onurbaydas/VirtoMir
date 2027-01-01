@@ -7,6 +7,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd/virtomir cmd/virtomir
+COPY internal/attest internal/attest
 COPY internal/ctinit internal/ctinit
 ARG VERSION=dev
 ARG TARGETOS=linux
