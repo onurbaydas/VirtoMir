@@ -2,8 +2,8 @@
 // project VPCs with distributed routing, OVN-native DHCP, SNAT and floating IPs, security
 // groups as port groups with stateful ACLs, load balancers, and IPsec for the tunnels.
 // It drives the stock tools (ovs-vsctl, ovn-nbctl, ovn-sbctl) through a Runner, so every
-// command it would run is tested without OVN installed. Experimental: not tested on a
-// real OVN cluster yet.
+// command it would run is tested without OVN installed. Experimental; tried with a real OVN on
+// two hosts.
 package sdn
 
 import (

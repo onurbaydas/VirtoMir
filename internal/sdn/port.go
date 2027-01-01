@@ -2,19 +2,22 @@ package sdn
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
 )
 
-// PortID names a machine's port: it is also the iface-id OVS hands to ovn-controller.
+// portPrefix begins the ID of every port VirtoMir makes: "VtMr".
+const portPrefix = "56744d72-"
+
+// PortID names a machine's port: it is also the iface-id OVS hands to ovn-controller, which
+// libvirt takes only as a UUID.
 func PortID(vmUUID, mac string) string {
-	u := strings.ReplaceAll(strings.ToLower(vmUUID), "-", "")
-	if len(u) > 8 {
-		u = u[:8]
-	}
-	return "vm-port-" + u + "-" + strings.ReplaceAll(strings.ToLower(mac), ":", "")
+	h := sha256.Sum256([]byte(strings.ToLower(vmUUID + " " + mac)))
+	h[2], h[4] = h[2]&0x0f|0x80, h[4]&0x3f|0x80 // version 8 (our own scheme) and the variant
+	return fmt.Sprintf("%s%x-%x-%x-%x", portPrefix, h[0:2], h[2:4], h[4:6], h[6:12])
 }
 
 // PortsOf lists a machine's ports.

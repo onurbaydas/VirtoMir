@@ -23,6 +23,11 @@ func DeleteVPCResources(ctx context.Context, nb NB, vpcID string) error {
 	return err
 }
 
+// guestMTU is what machines are told to send at most: between hosts their packets travel inside
+// Geneve (58 bytes) and, when that is on, IPsec, over networks of 1500. Larger ones would be cut
+// in two on the way, and lost where a firewall drops fragments.
+const guestMTU = "1390"
+
 // dhcpOptions is the OVN DHCP options of a subnet (server_id and router are the gateway).
 func dhcpOptions(sub Subnet) []string {
 	opts := []string{
@@ -30,6 +35,7 @@ func dhcpOptions(sub Subnet) []string {
 		"options:server_mac=" + routerMAC(sub.ID),
 		"options:router=" + sub.GatewayIP,
 		"options:lease_time=3600",
+		"options:mtu=" + guestMTU,
 	}
 	if dns := dnsOf(sub.DNSServers, false); len(dns) > 0 {
 		opts = append(opts, "options:dns_server={"+strings.Join(dns, ",")+"}")

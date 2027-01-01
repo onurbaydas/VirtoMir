@@ -37,7 +37,7 @@ func TestReconcileSubnet(t *testing.T) {
 		"ovn-nbctl lsp-set-type lsp-prod-web-router router",
 		"ovn-nbctl lsp-set-addresses lsp-prod-web-router router",
 		"ovn-nbctl lsp-set-options lsp-prod-web-router router-port=lrp-prod-web",
-		"ovn-nbctl create DHCP_Options cidr=10.0.1.0/24 external_ids:virtomir-subnet=prod-web options:server_id=10.0.1.1 options:server_mac=" + mac + " options:router=10.0.1.1 options:lease_time=3600 options:dns_server={1.1.1.1,9.9.9.9}",
+		"ovn-nbctl create DHCP_Options cidr=10.0.1.0/24 external_ids:virtomir-subnet=prod-web options:server_id=10.0.1.1 options:server_mac=" + mac + " options:router=10.0.1.1 options:lease_time=3600 options:mtu=1390 options:dns_server={1.1.1.1,9.9.9.9}",
 	} {
 		if !f.called(want) {
 			t.Errorf("missing %q in\n%s", want, strings.Join(f.Calls, "\n"))

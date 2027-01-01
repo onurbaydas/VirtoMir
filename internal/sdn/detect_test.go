@@ -51,7 +51,7 @@ func TestListChassis(t *testing.T) {
 		"ovn-sbctl --format=json --columns=name,hostname list Chassis":      sbChassis,
 		"ovn-sbctl --format=json --columns=chassis_name,ip,type list Encap": sbEncap,
 	}}
-	got, err := ListChassis(t.Context(), f)
+	got, err := ListChassis(t.Context(), f, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestListChassis(t *testing.T) {
 	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Errorf("chassis %+v", got)
 	}
-	if _, err := ListChassis(t.Context(), &FakeRunner{Answers: map[string]string{"ovn-sbctl": "not json"}}); err == nil {
+	if _, err := ListChassis(t.Context(), &FakeRunner{Answers: map[string]string{"ovn-sbctl": "not json"}}, ""); err == nil {
 		t.Error("garbage accepted")
 	}
 }
@@ -76,5 +76,21 @@ func TestEnsureIntegrationBridge(t *testing.T) {
 	f := &FakeRunner{}
 	if err := EnsureIntegrationBridge(t.Context(), f, "br-int"); err != nil || !f.called("ovs-vsctl --may-exist add-br br-int") {
 		t.Errorf("%v %v", err, f.Calls)
+	}
+}
+
+// A floating IP is answered for on the machine's own host only when every host reaches the network.
+func TestOnEveryChassis(t *testing.T) {
+	const list = "ovn-sbctl --db=tcp:10.0.0.1:6642 --bare --columns=other_config list Chassis"
+	for out, want := range map[string]bool{
+		"a=1 ovn-bridge-mappings=physnet1:br-ex b=2\n\na=1 ovn-bridge-mappings=dmz:br-d,physnet1:br-ex\n": true,
+		"a=1 ovn-bridge-mappings=physnet1:br-ex\n\na=1 ovn-bridge-mappings= b=2\n":                        false,
+		"ovn-bridge-mappings=physnet10:br-ex\n":                                                           false,
+		"":                                                                                                false,
+	} {
+		f := &FakeRunner{Answers: map[string]string{"ovs-vsctl --if-exists get Open_vSwitch . external_ids:ovn-remote": "\"tcp:10.0.0.1:6642\"\n", list: out}}
+		if got := OnEveryChassis(t.Context(), f, "physnet1"); got != want || !f.called(list) {
+			t.Errorf("%q: %v (%v)", out, got, f.Calls)
+		}
 	}
 }

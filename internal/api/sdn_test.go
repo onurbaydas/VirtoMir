@@ -3,9 +3,11 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -33,6 +35,8 @@ func (o *ovnRecorder) Run(_ context.Context, name string, args ...string) ([]byt
 		return nil, fmt.Errorf("%s: refused", name)
 	case strings.Contains(line, "create DHCP_Options"):
 		return []byte("8a7b6c5d-0000-4000-8000-000000000001\n"), nil
+	case strings.Contains(line, "--columns=other_config list Chassis"):
+		return []byte("a=1 ovn-bridge-mappings=physnet1:br-ex\n\nb=1 ovn-bridge-mappings=physnet1:br-ex,dmz:br-d\n"), nil
 	case strings.Contains(line, "dynamic_addresses"):
 		return []byte(`"52:54:00:aa:bb:cc 10.0.1.5"` + "\n"), nil
 	}
@@ -258,5 +262,87 @@ func TestSDNAnswersFollowOpenAPI(t *testing.T) {
 		rec.HeaderMap = resp.Header
 		rec.Body.WriteString(body)
 		c.checkAnswer(t, "GET "+path, doc.Paths[strings.Replace(path, "/prod", "/{id}", 1)]["get"], rec, false)
+	}
+}
+
+// An adapter that could not be attached changes the state twice. The other members have to hear of
+// it: this copy would look newer than what they change next, and undo it.
+func TestFailedAdapterLeavesTheCopiesEqual(t *testing.T) {
+	a, b, _ := sdnNodes(t)
+	a.backend.domains = []virt.Domain{{UUID: "u-a", Name: "web1", Project: "web"}}
+	b.backend.domains = []virt.Domain{{UUID: "u-b", Name: "web2", Project: "web"}}
+	onA, onB := a.signIn(t, "onur"), b.signIn(t, "onur")
+	onA.req("POST", "/api/v1/sdn/vpcs", `{"id":"prod","name":"Prod","projectId":"web","ipv4Cidr":"10.0.0.0/16"}`)
+	onA.req("POST", "/api/v1/sdn/subnets", `{"id":"prod-web","vpcId":"prod","name":"web","cidr":"10.0.1.0/24","dhcpEnabled":true}`)
+	nic := func(ip string) string { return `{"ovnSubnet":"prod-web","ipAddress":"` + ip + `"}` }
+	b.backend.err = errors.New("no more PCI slots")
+	for range 2 {
+		if resp, _ := onB.req("POST", "/api/v1/domains/u-b/interfaces", nic("10.0.1.21")); resp.StatusCode < 400 {
+			t.Fatal("attached")
+		}
+	}
+	b.backend.err = nil
+	if resp, out := onA.req("POST", "/api/v1/domains/u-a/interfaces", nic("10.0.1.20")); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("%d %s", resp.StatusCode, out)
+	}
+	if resp, out := onB.req("POST", "/api/v1/domains/u-b/interfaces", nic("10.0.1.21")); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("%d %s", resp.StatusCode, out)
+	}
+	for _, n := range []*testNode{a, b} {
+		if p := n.api.sdn.ListPorts(""); len(p) != 2 {
+			t.Errorf("ports %+v", p)
+		}
+	}
+}
+
+// Who answers for a floating IP: the machine's own host, or the gateway's where OVN needs that.
+func TestWhoAnswersForAFloatingIP(t *testing.T) {
+	a, _, ovn := sdnNodes(t)
+	a.backend.domains = []virt.Domain{{UUID: "u-a", Name: "web1", Project: "web"}}
+	admin := a.signIn(t, "onur")
+	do := func(method, path, body string) string {
+		t.Helper()
+		resp, out := admin.req(method, path, body)
+		if resp.StatusCode >= 300 {
+			t.Fatalf("%s %s: %d %s", method, path, resp.StatusCode, out)
+		}
+		var x struct{ ID string }
+		_ = json.Unmarshal([]byte(out), &x)
+		return x.ID
+	}
+	last := func() string {
+		ovn.mu.Lock()
+		defer ovn.mu.Unlock()
+		for _, c := range slices.Backward(ovn.calls) {
+			if _, rest, ok := strings.Cut(c, "dnat_and_snat 203.0.113.20 "); ok {
+				return rest
+			}
+		}
+		return ""
+	}
+	gateway := func(network string) {
+		do("PUT", "/api/v1/sdn/vpcs/prod/gateway", `{"externalNetwork":"`+network+`","gatewayIp":"203.0.113.1","externalIp":"203.0.113.10/24","enabled":true,"gatewayChassis":"h1"}`)
+	}
+	do("POST", "/api/v1/sdn/vpcs", `{"id":"prod","name":"Prod","projectId":"web","ipv4Cidr":"10.0.0.0/16"}`)
+	do("POST", "/api/v1/sdn/subnets", `{"id":"prod-web","vpcId":"prod","name":"web","cidr":"10.0.1.0/24","dhcpEnabled":true}`)
+	gateway("physnet1")
+	do("POST", "/api/v1/domains/u-a/interfaces", `{"ovnSubnet":"prod-web","mac":"52:54:00:aa:bb:cc","ipAddress":"10.0.1.20"}`)
+	fip := do("POST", "/api/v1/sdn/floating-ips", `{"vpcId":"prod","externalIp":"203.0.113.20"}`)
+	do("POST", "/api/v1/sdn/floating-ips/"+fip+"/assign", `{"internalIp":"10.0.1.20"}`)
+	own := "10.0.1.20 " + sdn.PortID("u-a", "52:54:00:aa:bb:cc") + " 52:54:00:aa:bb:cc"
+	if last() != own {
+		t.Errorf("every host has the network: %q", last())
+	}
+	lb := do("POST", "/api/v1/sdn/load-balancers", `{"vpcId":"prod","name":"web","protocol":"tcp","vip":"10.0.9.9","port":80,"members":["10.0.1.20:80"]}`)
+	if last() != "10.0.1.20" {
+		t.Errorf("a member of a load balancer: %q", last())
+	}
+	do("DELETE", "/api/v1/sdn/load-balancers/"+lb, "")
+	if last() != own {
+		t.Errorf("no member any more: %q", last())
+	}
+	gateway("dmz")
+	if last() != "10.0.1.20" {
+		t.Errorf("one host lacks the network: %q", last())
 	}
 }

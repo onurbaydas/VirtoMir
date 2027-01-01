@@ -72,7 +72,8 @@ func (s *Store) orphanKinds() []struct {
 	}{
 		{"Logical_Router", "lr-", func(n string) bool { return vpcs[strings.TrimPrefix(n, "lr-")] }},
 		{"Logical_Switch", "ls-", func(n string) bool { return subnets[strings.TrimPrefix(n, "ls-")] }},
-		{"Logical_Switch_Port", "vm-port-", func(n string) bool { return ports[n] }},
+		{"Logical_Switch_Port", portPrefix, func(n string) bool { return ports[n] }},
+		{"Logical_Switch_Port", "vm-port-", func(n string) bool { return ports[n] }}, // up to 1.6.0
 		{"Port_Group", "pg_", func(n string) bool { return groups[n] }},
 		{"Load_Balancer", "lb_", func(n string) bool { return lbs[n] }},
 	}

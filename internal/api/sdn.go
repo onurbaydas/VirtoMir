@@ -5,8 +5,10 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -232,7 +234,7 @@ func (s *Server) sdnStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	st := SDNStatus{Host: host, Chassis: []sdn.ChassisInfo{}}
 	if host.Installed {
-		if ch, err := sdn.ListChassis(ctx, s.sdnRunner); err != nil {
+		if ch, err := sdn.ListChassis(ctx, s.sdnRunner, host.Southbound()); err != nil {
 			st.ChassisError = ovnError(err)
 		} else if ch != nil {
 			st.Chassis = ch
@@ -291,7 +293,7 @@ func (s *Server) reconcileAll(ctx context.Context) ReconcileResult {
 		note("port "+p.ID, sdn.ReconcilePort(ctx, nb, p, sub))
 	}
 	for _, f := range s.sdn.ListFloatingIPs("", "") {
-		note("floating IP "+f.ExternalIP, sdn.ReconcileFloatingIP(ctx, nb, f, s.portMAC(f.PortID)))
+		note("floating IP "+f.ExternalIP, sdn.ReconcileFloatingIP(ctx, nb, f, s.floatingMAC(ctx, f)))
 	}
 	for _, g := range s.sdn.ListSecurityGroups("", "") {
 		note("security group "+g.Name, sdn.ReconcileSecurityGroup(ctx, nb, g))
@@ -322,6 +324,40 @@ func (s *Server) applySubnet(ctx context.Context, nb sdn.NB, v sdn.VPC, sub sdn.
 		_, err = s.sdn.UpdateSubnet(sub)
 	}
 	return err
+}
+
+// floatingMAC is the MAC a floating IP answers with on the machine's own host, or "" when the
+// gateway's host has to answer for it: not every host reaches the external network, and the
+// machine may be, or move, where it is missing; and OVN sends what the members of a load balancer
+// answer through the gateway, where nobody would know the connection.
+func (s *Server) floatingMAC(ctx context.Context, f sdn.FloatingIP) string {
+	if f.PortID == "" {
+		return ""
+	}
+	gw, ok := s.sdn.GetExternalGateway(f.VPCID)
+	if !ok || !sdn.OnEveryChassis(ctx, s.sdnRunner, gw.ExternalNetwork) {
+		return ""
+	}
+	for _, lb := range s.sdn.ListLoadBalancers("", f.VPCID) {
+		if slices.ContainsFunc(lb.Members, func(m string) bool { ip, _, err := net.SplitHostPort(m); return err == nil && ip == f.InternalIP }) {
+			return ""
+		}
+	}
+	return s.portMAC(f.PortID)
+}
+
+// applyFloating applies the floating IPs of a VPC again: its gateway or load balancers changed,
+// and with them who answers for the addresses.
+func (s *Server) applyFloating(ctx context.Context, nb sdn.NB, vpcID string) error {
+	for _, f := range s.sdn.ListFloatingIPs("", vpcID) {
+		if f.InternalIP == "" {
+			continue
+		}
+		if err := sdn.ReconcileFloatingIP(ctx, nb, f, s.floatingMAC(ctx, f)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Server) portMAC(portID string) string {
@@ -492,7 +528,10 @@ func (s *Server) setVPCGateway(w http.ResponseWriter, r *http.Request) {
 		if !saved.Enabled {
 			return nil
 		}
-		return sdn.ReconcileExternalGateway(ctx, nb, saved, s.sdn.ListSubnets(v.ID))
+		if err := sdn.ReconcileExternalGateway(ctx, nb, saved, s.sdn.ListSubnets(v.ID)); err != nil {
+			return err
+		}
+		return s.applyFloating(ctx, nb, v.ID)
 	})
 }
 
@@ -662,11 +701,13 @@ func (s *Server) plugOVN(ctx context.Context, uuid string, nic virt.NICSpec) err
 		if p, ok := s.sdn.GetPort(sdn.PortID(uuid, nic.MAC)); ok {
 			_ = sdn.DeallocatePort(ctx, s.nb(), s.sdn, p.ID)
 		}
+		s.pushSDN(ctx) // also what was taken back: else this copy looks newer than the others' next change
 		return fmt.Errorf("OVN port: %s", ovnError(err))
 	}
 	nic.IfaceID, nic.MAC = port.ID, port.MAC
 	if err := s.backend.AttachInterface(uuid, nic); err != nil {
 		_ = sdn.DeallocatePort(ctx, s.nb(), s.sdn, port.ID)
+		s.pushSDN(ctx)
 		return err
 	}
 	return nil
@@ -768,7 +809,7 @@ func (s *Server) assignFloatingIP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.applied(w, r, http.StatusOK, saved, func(ctx context.Context, nb sdn.NB) error {
-		return sdn.ReconcileFloatingIP(ctx, nb, saved, s.portMAC(saved.PortID))
+		return sdn.ReconcileFloatingIP(ctx, nb, saved, s.floatingMAC(ctx, saved))
 	})
 }
 
@@ -967,7 +1008,10 @@ func (s *Server) applyLB(id string) func(ctx context.Context, nb sdn.NB) error {
 		if !ok {
 			return nil
 		}
-		return sdn.ReconcileLoadBalancer(ctx, nb, lb, s.memberPort)
+		if err := sdn.ReconcileLoadBalancer(ctx, nb, lb, s.memberPort); err != nil {
+			return err
+		}
+		return s.applyFloating(ctx, nb, lb.VPCID)
 	}
 }
 
@@ -1034,7 +1078,10 @@ func (s *Server) deleteLoadBalancer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.applied(w, r, http.StatusNoContent, nil, func(ctx context.Context, nb sdn.NB) error {
-		return sdn.DeleteLoadBalancerResources(ctx, nb, lb)
+		if err := sdn.DeleteLoadBalancerResources(ctx, nb, lb); err != nil {
+			return err
+		}
+		return s.applyFloating(ctx, nb, lb.VPCID)
 	})
 }
 

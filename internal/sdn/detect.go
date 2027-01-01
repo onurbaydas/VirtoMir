@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -153,8 +154,13 @@ func (t ovsdbTable) rows() []map[string]string {
 	return out
 }
 
-func sbList(ctx context.Context, r Runner, table, columns string) ([]map[string]string, error) {
-	out, err := r.Run(ctx, "ovn-sbctl", "--format=json", "--columns="+columns, "list", table)
+// sbList reads a table of the southbound database at db ("": the one on this host).
+func sbList(ctx context.Context, r Runner, db, table, columns string) ([]map[string]string, error) {
+	args := []string{"--format=json", "--columns=" + columns, "list", table}
+	if db != "" {
+		args = append([]string{"--db=" + db}, args...)
+	}
+	out, err := r.Run(ctx, "ovn-sbctl", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -165,13 +171,23 @@ func sbList(ctx context.Context, r Runner, table, columns string) ([]map[string]
 	return t.rows(), nil
 }
 
-// ListChassis lists the overlay's chassis with their tunnel endpoint (Encap table).
-func ListChassis(ctx context.Context, r Runner) ([]ChassisInfo, error) {
-	chassis, err := sbList(ctx, r, "Chassis", "name,hostname")
+// Southbound is where this host finds the southbound database: on itself ("") when it runs OVN's
+// databases, else where its ovn-controller looks.
+func (h HostStatus) Southbound() string {
+	if h.ServiceOVNCentral {
+		return ""
+	}
+	return h.CentralEndpoint
+}
+
+// ListChassis lists the overlay's chassis with their tunnel endpoint (Encap table), from the
+// southbound database at db.
+func ListChassis(ctx context.Context, r Runner, db string) ([]ChassisInfo, error) {
+	chassis, err := sbList(ctx, r, db, "Chassis", "name,hostname")
 	if err != nil {
 		return nil, err
 	}
-	encaps, err := sbList(ctx, r, "Encap", "chassis_name,ip,type")
+	encaps, err := sbList(ctx, r, db, "Encap", "chassis_name,ip,type")
 	if err != nil {
 		return nil, err
 	}
@@ -187,4 +203,36 @@ func ListChassis(ctx context.Context, r Runner) ([]ChassisInfo, error) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Hostname < out[j].Hostname })
 	return out, nil
+}
+
+// OnEveryChassis reports whether every host of the overlay has a bridge to the external network:
+// only then can each of them answer for a floating IP of its machines. Unknown counts as no.
+func OnEveryChassis(ctx context.Context, r Runner, network string) bool {
+	db := ""
+	if !active(ctx, r, "ovn-central", "ovn-northd") {
+		db = ovsGet(ctx, r, "ovn-remote")
+	}
+	args := []string{"--bare", "--columns=other_config", "list", "Chassis"}
+	if db != "" {
+		args = append([]string{"--db=" + db}, args...)
+	}
+	out, err := r.Run(ctx, "ovn-sbctl", args...)
+	if err != nil {
+		return false
+	}
+	n := 0
+	for line := range strings.Lines(string(out)) {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		n++
+		has := slices.ContainsFunc(strings.Fields(line), func(kv string) bool {
+			maps, ok := strings.CutPrefix(kv, "ovn-bridge-mappings=")
+			return ok && slices.ContainsFunc(strings.Split(maps, ","), func(m string) bool { return strings.HasPrefix(m, network+":") })
+		})
+		if !has {
+			return false
+		}
+	}
+	return n > 0
 }

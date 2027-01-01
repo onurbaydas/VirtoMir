@@ -141,7 +141,7 @@ func reconcileSubnet6(ctx context.Context, nb NB, sub Subnet) (string, error) {
 	}
 	for _, s := range [][]string{
 		{"set", "Logical_Switch", switchName(sub.ID), "other_config:ipv6_prefix=" + p.Addr().String()},
-		{"set", "Logical_Router_Port", lrp, "ipv6_ra_configs:address_mode=" + mode, "ipv6_ra_configs:send_periodic=true"},
+		{"set", "Logical_Router_Port", lrp, "ipv6_ra_configs:address_mode=" + mode, "ipv6_ra_configs:send_periodic=true", "ipv6_ra_configs:mtu=" + guestMTU},
 	} {
 		if _, err := nb.Run(ctx, s...); err != nil {
 			return "", err

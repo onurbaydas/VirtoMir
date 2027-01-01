@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 func portFixture(t *testing.T) (*Store, SecurityGroup) {
@@ -26,7 +28,13 @@ func TestAllocatePort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := "vm-port-4f1c2a7e-525400aabbcc"
+	id := PortID("4f1c2a7e-9b3d-4c21-8e5f-0a1b2c3d4e01", "52:54:00:AA:BB:CC")
+	if u, err := uuid.Parse(id); err != nil || u.String() != id || u.Version() != 8 || u.Variant() != uuid.RFC4122 || !strings.HasPrefix(id, portPrefix) {
+		t.Errorf("%s: libvirt takes only a UUID here (%v)", id, err)
+	}
+	if id == PortID("4f1c2a7e-9b3d-4c21-8e5f-0a1b2c3d4e02", "52:54:00:aa:bb:cc") || id == PortID("4f1c2a7e-9b3d-4c21-8e5f-0a1b2c3d4e01", "52:54:00:aa:bb:cd") {
+		t.Error("two adapters, one port")
+	}
 	if p.ID != id || p.IP != "10.0.1.5" || p.MAC != "52:54:00:aa:bb:cc" {
 		t.Errorf("port %+v", p)
 	}

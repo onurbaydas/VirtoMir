@@ -1099,7 +1099,7 @@ function plugSDN(vmUuid: string, nic: NICSpec | undefined) {
       }
     }
   }
-  const id = `vm-port-${vmUuid.slice(0, 8)}-${mac.replaceAll(':', '')}`
+  const id = `56744d72-${vmUuid.slice(0, 4)}-8${vmUuid.slice(5, 8)}-9b3d-${mac.replaceAll(':', '')}`
   const groups = (nic?.securityGroups ?? []).filter((g) => w.sdnGroups.some((x) => x.id === g))
   w.sdnPorts.push({ id, subnetId: subnet.id, vmUuid, mac, ip, securityGroups: groups })
   for (const g of w.sdnGroups) if (groups.includes(g.id)) g.memberPorts.push(id)
