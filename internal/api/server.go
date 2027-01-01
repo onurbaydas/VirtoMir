@@ -271,6 +271,8 @@ type Options struct {
 	Servers *admin.Registry
 	// ServerAdminOff refuses managing the operating systems of servers (-server-admin=false).
 	ServerAdminOff bool
+	// ConnectFile keeps private networks, published sites and tunnels; empty: in memory.
+	ConnectFile string
 	// ServerWatch looks at the servers that are watched for the alerts.
 	ServerWatch *admin.Watcher
 	// Hypervisors nil: those of this host, with settings that are not kept (ADR-0084).
@@ -339,6 +341,7 @@ type Server struct {
 	clouds          *imports.Accounts
 	instant         *instant.Service
 	business        *businessAPI
+	traffic         *flowsAPI
 	diagnose        *diagnoseAPI
 	resilience      *resilienceAPI // health of this host, application checks
 	importSlots     chan struct{}  // one for each machine copied at the same time
@@ -393,6 +396,7 @@ type Server struct {
 	upgrader        SystemUpgrader
 	engines         *engines.Manager
 	servers         *serverSet
+	connect         *connectAPI
 	watcher         *admin.Watcher
 	hypervisors     *hypervisors.Manager
 	ready           readyCache
@@ -463,6 +467,7 @@ func NewServer(o Options) *Server {
 		baremetal: o.Baremetal, bmRunner: o.BMRunner, fencer: ha.NewFencer(), engines: o.Engines, hypervisors: o.Hypervisors}
 	s.watcher = o.ServerWatch
 	s.servers = newServerSet(o.Servers, o.ServerAdminOff)
+	s.connect = newConnectAPI(s, o.ConnectFile, s.log)
 	if s.engines == nil {
 		s.engines = engines.Host()
 	}
@@ -500,10 +505,14 @@ func NewServer(o Options) *Server {
 		s.contentSync.SetPeers(s)
 	}
 	s.business = newBusinessAPI(s)
+	s.traffic = newFlowsAPI(s, s.stateDir)
 	s.resilience = newResilienceAPI(s, o.StateDir)
 	s.diagnose = newDiagnoseAPI(s)
 	return s
 }
+
+// RunTraffic reads connections, keeps segments up to date and ends trials nobody kept.
+func (s *Server) RunTraffic(ctx context.Context) { s.traffic.m.Run(ctx) }
 
 // RunBusiness meters what customers use and watches their budgets.
 func (s *Server) RunBusiness(ctx context.Context) { s.business.run(ctx) }
@@ -584,6 +593,7 @@ func (s *Server) Handler() http.Handler {
 	s.projectRoutes(mux)
 	s.catalogRoutes(mux)
 	s.business.routes(mux)
+	s.traffic.routes(mux)
 	s.complianceRoutes(mux)
 	s.contentRoutes(mux)
 	s.drRoutes(mux)
@@ -599,6 +609,7 @@ func (s *Server) Handler() http.Handler {
 	s.systemRoutes(mux)
 	s.containerRoutes(mux)
 	s.serverRoutes(mux)
+	s.connect.routes(mux)
 	s.hypervisorRoutes(mux)
 	s.resilience.routes(mux)
 	s.diagnose.routes(mux)

@@ -38,7 +38,7 @@ export const servers = {
     const r = await api.get<{ servers: ServerRow[]; off: boolean }>('/api/v1/servers')
     return { servers: list(r.servers), off: !!r.off }
   },
-  add: (b: { name: string; address: string; user: string; password: string; fingerprint: string; vm: string }) => api.post<{ id: string }>('/api/v1/servers', b),
+  add: (b: { name: string; address: string; user: string; password: string; fingerprint: string; vm: string; via?: string }) => api.post<{ id: string }>('/api/v1/servers', b),
   remove: (entry: string) => api.delete<void>(`/api/v1/servers/${enc(entry)}`),
 }
 export const serverHref = (id: string, tab = '') => `/servers/${enc(id)}${tab ? '#' + encodeURI(tab).replace(/#/g, '%23') : ''}`

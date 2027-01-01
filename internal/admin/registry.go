@@ -22,6 +22,8 @@ type Entry struct {
 	VM string `json:"vm,omitempty"`
 	// Sudo is the user's password, where sudo asks for it.
 	Sudo string `json:"sudo,omitempty"`
+	// Via is the ID of the entry it is reached through.
+	Via string `json:"via,omitempty"`
 }
 
 // Addr is the address with its port.

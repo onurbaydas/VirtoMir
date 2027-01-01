@@ -1,0 +1,14 @@
+# VirtoMir: brings this server within reach of vpn.example.com
+[Unit]
+Description=VirtoMir tunnel to vpn.example.com
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/ssh -N -T -F /dev/null -i /etc/virtomir-tunnel/0a1b2c3d.key -p 2222 -o BatchMode=yes -o IdentitiesOnly=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=3 -o ConnectTimeout=15 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/virtomir-tunnel/0a1b2c3d.known -R 127.0.0.1:22100:127.0.0.1:22 virtomir-tunnel@vpn.example.com
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,29 @@
+# VirtoMir proxy 0a1b2c3d
+shop.example.com, www.example.com {
+	tls me@example.com
+	@others not remote_ip 10.0.0.0/8
+	abort @others
+	request_body {
+		max_size 64MiB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Frame-Options "DENY"
+		Content-Security-Policy "default-src 'self'; img-src *"
+	}
+	basic_auth {
+		ali $6$saltsaltsalt$xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+	}
+	reverse_proxy http://10.0.0.5:8080 http://web2:8080 {
+		lb_policy least_conn
+		fail_duration 10s
+		max_fails 3
+		lb_try_duration 5s
+		health_uri /healthz
+		health_interval 10s
+		header_up X-Real-IP {remote_host}
+		transport http {
+			response_header_timeout 60s
+		}
+	}
+}

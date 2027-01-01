@@ -32,6 +32,7 @@ import { serversDemo, type DemoOS } from './servers'
 import { containersDemo, engineInstalled, enginesDemo, enginesOf } from './containers'
 import { archivesDemo } from './archives'
 import { instantDemo } from './instant'
+import { connectDemo } from './connect'
 import { diagnoseDemo } from './diagnose'
 import { resilienceDemo } from './resilience'
 import { businessDemo } from './business'
@@ -50,6 +51,7 @@ import { accessDemo, approvalsDemo } from './approvals'
 import { permissionsDemo } from './permissions'
 import { backendsDemo, bucketsDemo } from './buckets'
 import { aclsDemo, forwardsDemo, zoneDemo } from './netextras'
+import { trafficDemo } from './flows'
 
 const json = (v: unknown, status = 200): Reply => ({ status, body: JSON.stringify(v), type: 'application/json' })
 const xml = (s: string): Reply => ({ status: 200, body: s, type: 'application/xml; charset=utf-8' })
@@ -1763,6 +1765,14 @@ export function handle(method: string, url: URL, body: any): Reply {
     if (a.text !== undefined) return { status: a.status, body: a.text, type: 'text/plain; charset=utf-8' }
     return a.json === undefined ? none() : json(a.json, a.status)
   }
+  if (parts[0] === 'connections') {
+    const here = (JSON.parse(String(handle('GET', new URL('/api/v1/servers', url), null).body)).servers as { id: string; name: string; way: string; state?: string; address?: string }[])
+      .filter((x) => x.way && (!x.state || x.state === 'running')).map((x, i) => ({ id: x.id, name: x.name, address: x.address ?? `192.0.2.${10 + i}` }))
+    const c = connectDemo(here, method, parts.slice(1), body)
+    if (!c) return notFound()
+    if (c.job) return json(job('server', c.job.title, c.job.ms, c.job.run), c.status)
+    return c.json === undefined ? none() : json(c.json, c.status)
+  }
   const inst = instantDemo(method, '/' + parts.join('/'), body, { backups: w.backups, machines: w.machines.map((x) => x.name) })
   if (inst) {
     const { job: j, remove } = inst
@@ -1836,6 +1846,7 @@ export function handle(method: string, url: URL, body: any): Reply {
   if (parts[0] === 'domains' && parts[2] === 'checkpoints') return method === 'GET' ? json({ checkpoints: [] }) : json({ error: DEMO_ONLY }, 422)
   if (parts[0] === 's3') return bucketsDemo(method, parts.slice(1), body)
   if (parts[0] === 'storage' && parts[1] === 'backends') return backendsDemo()
+  if (parts[0] === 'traffic') return trafficDemo(host.id, method, parts.slice(1), q, body)
   if (parts[0] === 'port-forwards') return forwardsDemo(host.id, method, parts[1], body)
   if (parts[0] === 'dns-zone') return zoneDemo(method, parts[1], body)
   if (parts[0] === 'network-acls') return aclsDemo(host.id, method, parts.slice(1), body)

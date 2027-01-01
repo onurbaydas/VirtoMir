@@ -117,6 +117,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - Storage pools and volumes, **ISO / cloud image upload** with progress, grow volumes
 - **Bridged networks on any host interface** (wired, Wi-Fi, bonds, VLANs, internal bridges): a wired port gets a bridge made for it; on **Wi-Fi** machines are bridged the way VirtualBox and VMware Workstation do it: they get their address from the LAN's own DHCP server and are seen on the LAN by it, while their frames go out with the host's MAC address (IPv4 only; the host watches its gateway and removes the bridge if it ever loses it)
 - Virtual networks (NAT, isolated, routed, bridged) with **IPv4 and IPv6** (SLAAC, DHCPv6, NAT66), DHCP leases with machine names, **reserved addresses**
+- **Traffic** (experimental, [guide](traffic.md)): a map of who talks to whom, firewall rules proposed from it, segments by tag that watch before they block, and an answer to "why does it not get through?"; every change undoes itself unless it is kept
 - **Port forwards**: a port of the host leads to a machine, and follows it when its address changes
 - **DNS for the machines' names**: `web1.vms.example.com` for every machine of the cluster, answered by VirtoMir; your DNS server delegates or copies the zone
 - **Shared firewall rule sets**: written once, given to many machines, in effect on all of them at once
@@ -145,6 +146,10 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - **Dynamic DNS**: machines with a pool address get A/AAAA and PTR records (RFC 2136 updates signed with TSIG — BIND, Knot, PowerDNS, Windows DNS), removed when the machine is deleted
 - **BGP and EVPN through FRR** *(experimental)*: announce a host's networks to your routers, and its VXLAN overlays with EVPN; VirtoMir writes only its own section of FRR's configuration and shows the sessions. It fills in what it can see (neighbours, networks), lets FRR check the change first, and puts the old settings back if FRR does not take them
 - **SR-IOV** *(experimental)*: set the virtual functions of a network card (kept across reboots) and make a network of it, where every machine gets its own virtual function
+
+### Connections
+
+*Experimental: not yet tried with real servers.* [Connections](connections.md) between the servers VirtoMir manages: private WireGuard networks, all with all or through one server, also for servers behind NAT; phones and laptops with a QR code and an end date; sites published under a domain with nginx or Caddy, Let's Encrypt, sign-in and limits; tunnels from servers nobody can call; servers reached through another server. Changes that would cut a server off undo themselves.
 
 ### Operating systems
 

@@ -81,7 +81,8 @@ var Kinds = []Kind{
 		"POST /storage/zfs/replicas/{uuid}/start", "POST /storage/zfs/replicas/{uuid}/reverse",
 		"POST /dr/plans/{id}/failover", "POST /dr/plans/{id}/failback", "POST /servers/{server}/databases/{engine}/restore")},
 	{ID: "firewall-off", Title: "Switch firewalls off", Hint: "A machine's firewall off, or a rule set deleted or taken off a machine. A rule that lets everything in does the same: choose “Change firewalls” to hold that too", rules: append(on(
-		"DELETE /network-acls/{id}", "DELETE /network-acls/{id}/machines/{uuid}", "DELETE /sdn/security-groups/{id}", "DELETE /sdn/security-groups/{id}/ports/{port}"),
+		"DELETE /network-acls/{id}", "DELETE /network-acls/{id}/machines/{uuid}", "DELETE /sdn/security-groups/{id}", "DELETE /sdn/security-groups/{id}/ports/{port}",
+		"DELETE /traffic/segments/{tag}", "POST /traffic/segments/{tag}/watch"),
 		when("PUT /domains/{uuid}/firewall", reads(func(v struct {
 			Enabled bool `json:"enabled"`
 		}) bool {
@@ -92,7 +93,11 @@ var Kinds = []Kind{
 		"POST /hypervisors/{hv}/machines/{id}/firewall", "DELETE /hypervisors/{hv}/machines/{id}/firewall/{rule}",
 		"POST /sdn/security-groups", "PUT /sdn/security-groups/{id}", "DELETE /sdn/security-groups/{id}",
 		"POST /sdn/security-groups/{id}/rules", "DELETE /sdn/security-groups/{id}/rules/{rule}", "POST /sdn/security-groups/{id}/ports", "DELETE /sdn/security-groups/{id}/ports/{port}",
-		"POST /port-forwards", "PUT /port-forwards/{id}")},
+		"POST /port-forwards", "PUT /port-forwards/{id}",
+		"PUT /traffic/tags/{id}", "PUT /traffic/segments/{tag}", "DELETE /traffic/segments/{tag}", "POST /traffic/segments/{tag}/enforce", "POST /traffic/segments/{tag}/watch", "POST /traffic/proposals/{uuid}/apply")},
+	{ID: "connections", Title: "Ways into servers", Hint: "Private networks between servers, sites published to the Internet, and deleting tunnels. New devices and tunnels are not held: their key is shown only once, in the answer", rules: on(
+		"POST /connections/networks", "DELETE /connections/networks/{network}", "PUT /connections/networks/{network}/members", "DELETE /connections/networks/{network}/members/{server}",
+		"PUT /connections/proxies", "DELETE /connections/proxies/{proxy}", "DELETE /connections/tunnels/{tunnel}")},
 	{ID: "access", Title: "Users, roles and permissions", Hint: "Sign-in settings, permissions, projects and quotas, other people's second factor, accounts on servers, cluster members", rules: on(
 		"PUT /signin-config", "POST /permissions", "PUT /permissions/{id}", "DELETE /permissions/{id}", "POST /access/timed",
 		"DELETE /twofactor/users/{user}", "PUT /quotas", "POST /projects", "PUT /projects/{id}", "DELETE /projects/{id}",

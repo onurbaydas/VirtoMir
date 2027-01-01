@@ -1,0 +1,113 @@
+// Private networks, published sites and tunnels between servers. Mirrors internal/connect and
+// internal/api/connect.go.
+
+import { api, type Job } from './api'
+import { list } from './reply'
+
+const enc = encodeURIComponent
+const BASE = '/api/v1/connections'
+
+export interface Member { server: string; address: string; endpoint?: string; publicKey: string; networks?: string[]; keyMade: string }
+export interface NetDevice { id: string; name: string; address: string; publicKey: string; gateway: string; full: boolean; created: string; expires?: string }
+export interface PrivateNetwork {
+  id: string; name: string; device: string; cidr: string; port: number; hub?: string; members: Member[]; devices: NetDevice[]; created: string
+  /** Members that wait for the newest configuration, and servers that still have a deleted network. */
+  stale?: string[]; leaving?: string[]
+}
+export interface Link { from: string; to: string; seen?: string; up: boolean; receivedBytes: number; sentBytes: number }
+export interface Health { links: Link[]; down: Record<string, string> }
+export interface Route { network: string; device: string; direct: boolean }
+export interface Facts { addresses: string[]; suggested: string; private: boolean; routes: Route[]; tools: string[]; udpPorts: number[]; tcpPorts: number[] }
+export interface NewMember { server: string; endpoint: string; networks: string[] }
+
+export interface Backend { address: string; machine?: string; port: number; tls?: boolean }
+export interface Answer { at: string; status: number; millis: number; error?: string; leads?: boolean }
+export interface Proxy {
+  id: string; server: string; engine: 'nginx' | 'caddy'; domains: string[]; backends: Backend[]; balance: 'round' | 'least' | 'address'; health?: string
+  https: 'auto' | 'files' | 'none'; email?: string; certificate?: string; key?: string; remember?: boolean
+  headers?: { name: string; value: string }[]; users?: { name: string; password?: string }[]; forward?: { url: string; signIn?: string; headers?: string[] } | null
+  allow?: string[]; maxBodyMiB?: number; perSecond?: number; timeout?: number; last?: Answer; changed?: string
+}
+export interface ReverseTunnel { id: string; name: string; relay: string; address: string; sshPort: number; port: number; publicKey: string; created: string }
+export interface Connections { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[] }
+export interface Profile { device: NetDevice; text: string; qr: string }
+
+const q = (force: boolean) => (force ? '?force=true' : '')
+
+export const connections = {
+  list: async (): Promise<Connections> => {
+    const r = await api.get<Partial<Connections>>(BASE)
+    return {
+      networks: list(r.networks).map((n) => ({ ...n, members: list(n.members), devices: list(n.devices) })),
+      proxies: list(r.proxies).map((p) => ({ ...p, domains: list(p.domains), backends: list(p.backends) })),
+      tunnels: list(r.tunnels),
+    }
+  },
+  look: async (server: string): Promise<Facts> => {
+    const f = await api.get<Facts>(`${BASE}/servers/${enc(server)}`)
+    return { ...f, addresses: list(f.addresses), routes: list(f.routes), tools: list(f.tools), udpPorts: list(f.udpPorts), tcpPorts: list(f.tcpPorts) }
+  },
+  createNetwork: (b: { name: string; cidr: string; hub: string; members: NewMember[] }) => api.post<Job>(`${BASE}/networks`, b),
+  deleteNetwork: (id: string, force = false) => api.delete<Job>(`${BASE}/networks/${enc(id)}${q(force)}`),
+  health: async (id: string): Promise<Health> => {
+    const h = await api.get<Health>(`${BASE}/networks/${enc(id)}/health`)
+    return { links: list(h.links), down: h.down ?? {} }
+  },
+  putMember: (id: string, b: NewMember) => api.put<Job>(`${BASE}/networks/${enc(id)}/members`, b),
+  removeMember: (id: string, server: string, force = false) => api.delete<Job>(`${BASE}/networks/${enc(id)}/members/${enc(server)}${q(force)}`),
+  newKey: (id: string, server: string, force: boolean) => api.post<Job>(`${BASE}/networks/${enc(id)}/members/${enc(server)}/new-key${q(force)}`, {}),
+  addDevice: (id: string, b: { name: string; gateway: string; full: boolean; dns: string; days: number }) => api.post<Profile>(`${BASE}/networks/${enc(id)}/devices`, b),
+  removeDevice: (id: string, device: string) => api.delete<void>(`${BASE}/networks/${enc(id)}/devices/${enc(device)}`),
+  saveProxy: (p: Proxy, force: boolean) => api.put<Job>(`${BASE}/proxies${q(force)}`, sent(p)),
+  previewProxy: (p: Proxy) => api.post<{ text: string }>(`${BASE}/proxies/preview`, sent(p)),
+  testProxy: (id: string) => api.post<Answer>(`${BASE}/proxies/${enc(id)}/test`, {}),
+  deleteProxy: (id: string, force = false) => api.delete<void>(`${BASE}/proxies/${enc(id)}${q(force)}`),
+  createTunnel: (b: { name: string; relay: string; address: string }) => api.post<{ tunnel: ReverseTunnel; script: string }>(`${BASE}/tunnels`, b),
+  tunnelUp: (id: string) => api.get<{ up: boolean }>(`${BASE}/tunnels/${enc(id)}`),
+  deleteTunnel: (id: string) => api.delete<void>(`${BASE}/tunnels/${enc(id)}`),
+}
+
+/** A proxy as the daemon takes it: without what it writes itself, and without empty rows. */
+export function sent(p: Proxy): Omit<Proxy, 'last' | 'changed'> {
+  const { last: _l, changed: _c, ...rest } = p
+  const forward = p.forward?.url.trim() ? { url: p.forward.url.trim(), signIn: p.forward.signIn?.trim() ?? '', headers: list(p.forward.headers) } : null
+  return {
+    ...rest,
+    domains: p.domains.map((d) => d.trim().toLowerCase()).filter(Boolean),
+    backends: p.backends.map((b) => (b.machine ? { ...b, address: '' } : { ...b, address: b.address.trim() })),
+    headers: list(p.headers).filter((h) => h.name.trim()),
+    users: list(p.users).filter((u) => u.name.trim()),
+    forward,
+  }
+}
+
+export const newProxy = (server: string): Proxy => ({ id: '', server, engine: 'caddy', domains: [''], backends: [{ address: '', port: 80 }], balance: 'round', https: 'auto', email: '', remember: false, headers: [], users: [], forward: null, allow: [], maxBodyMiB: 0, perSecond: 0, timeout: 0 })
+
+export type Missing = '' | 'server' | 'domain' | 'backend' | 'email' | 'certificate' | 'password'
+
+/** What a proxy still lacks before it can be saved. had: users whose password is known already. */
+export function missing(p: Proxy, had: string[]): Missing {
+  const s = sent(p)
+  if (!s.server) return 'server'
+  if (!s.domains.length || s.domains.some((d) => !/^(\*\.)?([a-z0-9-]+\.)+[a-z0-9-]+$/.test(d))) return 'domain'
+  if (!s.backends.length || s.backends.some((b) => (!b.machine && !b.address) || !(b.port >= 1 && b.port <= 65535))) return 'backend'
+  if (s.https === 'auto' && !/^\S+@\S+\.\S+$/.test(s.email ?? '')) return 'email'
+  if (s.https === 'files' && (!s.certificate?.startsWith('/') || !s.key?.startsWith('/'))) return 'certificate'
+  if (list(s.users).some((u) => (u.password ? u.password.length < 8 : !had.includes(u.name)))) return 'password'
+  return ''
+}
+
+export interface MemberState { up: number; of: number; error: string; seen: string }
+
+/** How one member does: how many of its links are up, and when it was last heard of. */
+export function memberState(n: PrivateNetwork, h: Health | undefined, server: string): MemberState {
+  const ids = new Set(n.members.map((m) => m.server))
+  const links = list(h?.links).filter((l) => l.from === server && ids.has(l.to))
+  return { up: links.filter((l) => l.up).length, of: links.length, error: h?.down[server] ?? '', seen: links.map((l) => l.seen ?? '').sort().at(-1) ?? '' }
+}
+
+/** What a device's gateway says about it. */
+export const deviceLink = (h: Health | undefined, d: NetDevice) => list(h?.links).find((l) => l.from === d.gateway && l.to === d.id)
+
+/** The networks of a server that others could reach through it: its own, not ones of containers or this page. */
+export const shareable = (f: Facts) => f.routes.filter((r) => r.direct && !/^(vwg|docker|br-|podman|cni|lo)/.test(r.device)).map((r) => r.network)

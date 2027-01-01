@@ -1,0 +1,66 @@
+import { describe, expect, it, vi } from 'vitest'
+vi.mock('./router.svelte', () => ({ router: {} }))
+import { deviceLink, memberState, missing, newProxy, sent, shareable, type Health, type PrivateNetwork } from './connect'
+
+const net = { members: [{ server: 'a' }, { server: 'b' }, { server: 'c' }], devices: [] } as unknown as PrivateNetwork
+const link = (from: string, to: string, up: boolean, seen = '') => ({ from, to, up, seen, receivedBytes: 0, sentBytes: 0 })
+
+describe('connections', () => {
+  it('says what a proxy lacks, one thing at a time', () => {
+    const p = newProxy('host')
+    expect(missing(newProxy(''), [])).toBe('server')
+    expect(missing(p, [])).toBe('domain')
+    p.domains = [' Shop.example.com ']
+    expect(missing(p, [])).toBe('backend')
+    p.backends = [{ address: '', machine: 'uuid', port: 80 }]
+    expect(missing(p, [])).toBe('email')
+    p.email = 'me@example.com'
+    expect(missing(p, [])).toBe('')
+    p.users = [{ name: 'ali' }]
+    expect(missing(p, [])).toBe('password')
+    expect(missing(p, ['ali'])).toBe('')
+    p.https = 'files'
+    expect(missing(p, ['ali'])).toBe('certificate')
+  })
+  it('sends neither empty rows nor what the daemon writes', () => {
+    const p = { ...newProxy('host'), domains: ['A.b', ''], headers: [{ name: '', value: 'x' }], users: [{ name: ' ' }], forward: { url: ' ' }, last: { at: '', status: 200, millis: 1 }, backends: [{ machine: 'u', address: '10.0.0.9', port: 80 }] }
+    const s = sent(p)
+    expect(s.domains).toEqual(['a.b'])
+    expect(s.headers).toEqual([])
+    expect(s.users).toEqual([])
+    expect(s.forward).toBeNull()
+    expect('last' in s).toBe(false)
+    expect(s.backends[0].address).toBe('') // the daemon finds the machine itself
+  })
+  it('counts links of members only', () => {
+    const h: Health = { links: [link('a', 'b', true, '2026-01-02'), link('a', 'c', false), link('a', 'phone', true), link('b', 'a', true)], down: { c: 'gone' } }
+    expect(memberState(net, h, 'a')).toEqual({ up: 1, of: 2, error: '', seen: '2026-01-02' })
+    expect(memberState(net, h, 'c').error).toBe('gone')
+    expect(memberState(net, undefined, 'a').of).toBe(0)
+    expect(deviceLink(h, { id: 'phone', gateway: 'a' } as never)?.up).toBe(true)
+  })
+  it('offers a server’s own networks', () => {
+    const r = (network: string, device: string, direct = true) => ({ network, device, direct })
+    expect(shareable({ routes: [r('192.168.1.0/24', 'eth0'), r('172.17.0.0/16', 'docker0'), r('10.9.0.0/24', 'eth0', false), r('10.86.0.0/24', 'vwg1')] } as never)).toEqual(['192.168.1.0/24'])
+  })
+})
+
+describe('the demo', async () => {
+  const { connectDemo } = await import('./demo/connect')
+  const here = [{ id: 'host', name: 'a', address: '192.0.2.10' }, { id: 'vm-1', name: 'b', address: '192.0.2.30' }, { id: 'vm-2', name: 'c', address: '192.0.2.31' }]
+  it('keeps what was changed', () => {
+    connectDemo(here, 'POST', ['networks'], { name: 'N', cidr: '', hub: '', members: [{ server: 'host', endpoint: 'x' }, { server: 'vm-2', endpoint: '' }] })!.job!.run()
+    const all = connectDemo(here, 'GET', [], null)!.json as { networks: PrivateNetwork[] }
+    const n = all.networks[1]
+    expect(n.members.map((m) => m.address)).toEqual(['10.86.1.1', '10.86.1.2'])
+    const d = connectDemo(here, 'POST', ['networks', n.id, 'devices'], { name: 'Phone', gateway: 'host', full: true, days: 0 })!.json as { device: { id: string }; text: string }
+    expect(d.text).toContain('0.0.0.0/0')
+    expect(connectDemo(here, 'DELETE', ['networks', n.id, 'devices', d.device.id], null)!.status).toBe(204)
+    expect(n.devices).toEqual([])
+    expect(connectDemo(here, 'GET', ['networks', n.id, 'health'], null)!.status).toBe(200)
+  })
+  it('says what needs a real host', () => {
+    expect(connectDemo(here, 'POST', ['tunnels'], {})!.status).toBe(422)
+    expect(connectDemo(here, 'GET', ['nonsense'], {})).toBeUndefined()
+  })
+})

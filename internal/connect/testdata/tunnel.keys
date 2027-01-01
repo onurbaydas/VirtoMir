@@ -1,0 +1,1 @@
+restrict,port-forwarding,permitlisten="127.0.0.1:22100",permitopen="127.0.0.1:1",command="/bin/false" ssh-ed25519 AAAA virtomir-tunnel-0a1b2c3d

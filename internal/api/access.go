@@ -156,6 +156,7 @@ func requiredRole(method, path string) auth.Role {
 	case path == "/api/v1/servers" && (method == http.MethodGet || method == http.MethodHead):
 		return auth.Viewer // who is no admin sees only what a grant names
 	case path == "/api/v1/servers", strings.HasPrefix(path, "/api/v1/servers/"), // root on the servers
+		path == "/api/v1/connections", strings.HasPrefix(path, "/api/v1/connections/"),
 		strings.HasPrefix(path, "/api/v1/activity"), path == "/api/v1/signin-config", path == "/api/v1/quotas", path == "/api/v1/s3/endpoint",
 		strings.HasPrefix(path, "/api/v1/permissions"), // who may do what
 		path == "/api/v1/host/snmp",                    // the community
@@ -172,6 +173,8 @@ func requiredRole(method, path string) auth.Role {
 		strings.HasSuffix(path, "/files/download"),                                        // the contents of disk images
 		strings.HasPrefix(path, "/api/v1/k8s/") && strings.HasSuffix(path, "/kubeconfig"): // cluster-admin of a Kubernetes cluster
 		return auth.Admin // who may sign in and who may create what is the admins' business
+	case method == http.MethodGet && (path == "/api/v1/traffic" || strings.HasPrefix(path, "/api/v1/traffic/")):
+		return auth.Operator // who talks to whom; changes stay with admins
 	case strings.HasPrefix(path, "/api/v1/containers/") && strings.HasSuffix(path, "/shell"):
 		return auth.Admin // root in a container that mounts host folders is root on the host
 	case strings.HasPrefix(path, "/api/v1/containers/") && strings.HasSuffix(path, "/logs"),

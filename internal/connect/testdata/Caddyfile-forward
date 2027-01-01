@@ -1,0 +1,18 @@
+# VirtoMir proxy 0a1b2c3e
+app.example.com {
+	tls /etc/ssl/a.crt /etc/ssl/a.key
+	forward_auth http://127.0.0.1:9091 {
+		uri /api/authz/auth-request
+		copy_headers Remote-User
+	}
+	reverse_proxy https://[fd00::5]:8443 {
+		lb_policy round_robin
+		fail_duration 10s
+		max_fails 3
+		header_up Host {host}
+		header_up X-Real-IP {remote_host}
+		transport http {
+			tls_insecure_skip_verify
+		}
+	}
+}

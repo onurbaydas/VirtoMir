@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/onurbaydas/virtomir/internal/activity"
+	"golang.org/x/crypto/ssh"
+
 	"github.com/onurbaydas/virtomir/internal/admin"
 	"github.com/onurbaydas/virtomir/internal/alerts"
 	"github.com/onurbaydas/virtomir/internal/auth"
@@ -59,18 +61,65 @@ func (x *serverSet) forget(ids ...string) {
 		delete(x.remotes, id)
 		delete(x.engines, id)
 	}
+	for id, r := range x.remotes {
+		if r.Via != nil { // what it goes through may have changed
+			r.Close()
+			delete(x.remotes, id)
+			delete(x.engines, id)
+		}
+	}
 }
 
 func (s *Server) remoteOf(e admin.Entry) *admin.Remote {
 	x := s.servers
 	x.mu.Lock()
-	defer x.mu.Unlock()
 	r := x.remotes[e.ID]
-	if r == nil {
-		r = &admin.Remote{Addr: e.Addr(), User: e.User, Sudo: e.Sudo, Config: s.hostSetup.ClientConfig}
+	x.mu.Unlock()
+	if r != nil {
+		return r
+	}
+	via, err := s.viaOf(e) // takes x.mu itself
+	if err != nil {
+		return &admin.Remote{Addr: e.Addr(), User: e.User, Config: func(string, string) (*ssh.ClientConfig, error) { return nil, err }}
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if r = x.remotes[e.ID]; r == nil {
+		r = &admin.Remote{Addr: e.Addr(), User: e.User, Sudo: e.Sudo, Config: s.hostSetup.ClientConfig, Via: via}
 		x.remotes[e.ID] = r
 	}
 	return r
+}
+
+// viaOf is the connection e is reached through; nil: none.
+func (s *Server) viaOf(e admin.Entry) (*admin.Remote, error) {
+	if e.Via == "" {
+		return nil, nil
+	}
+	find := func(id string) (admin.Entry, bool) {
+		if id == e.ID {
+			return e, true
+		}
+		return s.servers.reg.Find(func(o admin.Entry) bool { return o.ID == id })
+	}
+	if _, err := admin.Jumps(e.ID, func(id string) (string, bool) {
+		o, ok := find(id)
+		return o.Via, ok
+	}); err != nil {
+		return nil, err
+	}
+	o, _ := find(e.Via)
+	return s.remoteOf(o), nil
+}
+
+// dialVia makes the sign-in of ctx go through via.
+func dialVia(ctx context.Context, via *admin.Remote) context.Context {
+	if via == nil {
+		return ctx
+	}
+	return hostsetup.WithDialer(ctx, func(ctx context.Context, _, addr string) (net.Conn, error) {
+		return admin.DialThrough(ctx, via, addr)
+	})
 }
 
 // serverByID finds a server.
@@ -287,6 +336,8 @@ type newServer struct {
 	// Fingerprint is the SSH identity a person confirmed.
 	Fingerprint string `json:"fingerprint"`
 	VM          string `json:"vm"`
+	// Via is the entry of the server it is reached through.
+	Via string `json:"via"`
 }
 
 // addServer signs in with the password once, leaves this host's key there and keeps the
@@ -305,7 +356,7 @@ func (s *Server) addServer(w http.ResponseWriter, r *http.Request) {
 	if u, host, ok := strings.Cut(b.Address, "@"); ok {
 		b.User, b.Address = u, host
 	}
-	e := admin.Entry{Name: cmp.Or(b.Name, b.Address), Address: b.Address, User: b.User, VM: b.VM}
+	e := admin.Entry{Name: cmp.Or(b.Name, b.Address), Address: b.Address, User: b.User, VM: b.VM, Via: b.Via}
 	host, _, err := net.SplitHostPort(e.Addr())
 	if err != nil || host == "" || strings.HasPrefix(host, "-") || strings.ContainsAny(b.Address, " \t\r\n'\"`$;/\\") || !sshUser.MatchString(b.User) {
 		s.writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "Give an address like 192.168.1.20 or server.example.com:2222, and a user name."})
@@ -313,12 +364,18 @@ func (s *Server) addServer(w http.ResponseWriter, r *http.Request) {
 	}
 	noteDetail(r, b.User+"@"+b.Address)
 	if old, ok := s.servers.reg.Find(func(o admin.Entry) bool {
-		return b.VM != "" && o.VM == b.VM || b.VM == "" && o.VM == "" && o.Addr() == e.Addr()
+		return b.VM != "" && o.VM == b.VM || b.VM == "" && o.VM == "" && o.Addr() == e.Addr() && o.Via == e.Via
 	}); ok {
 		e.ID = old.ID // the same server again: a new password, or it was reinstalled
 	}
+	via, err := s.viaOf(e)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
+	ctx = dialVia(ctx, via)
 	key, err := s.hostSetup.PublicKey(ctx, "virtomir@"+cmp.Or(s.hostName, "host"))
 	if err != nil {
 		s.writeError(w, err)
@@ -351,7 +408,7 @@ func (s *Server) addServer(w http.ResponseWriter, r *http.Request) {
 	}
 	s.servers.forget(e.ID)
 	probe := func(sudo string) error {
-		c := &admin.Remote{Addr: e.Addr(), User: e.User, Sudo: sudo, Config: s.hostSetup.ClientConfig}
+		c := &admin.Remote{Addr: e.Addr(), User: e.User, Sudo: sudo, Config: s.hostSetup.ClientConfig, Via: via}
 		defer c.Close()
 		res, err := c.Do(ctx, admin.Cmd{Argv: []string{"id", "-u"}})
 		if err == nil && strings.TrimSpace(string(res.Out)) != "0" {
@@ -384,6 +441,10 @@ func (s *Server) removeServer(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("server")
 	e, _ := s.servers.reg.Find(func(e admin.Entry) bool { return e.ID == id })
 	noteDetail(r, e.Name)
+	if o, ok := s.servers.reg.Find(func(o admin.Entry) bool { return id != "" && o.Via == id }); ok {
+		s.writeError(w, &httpError{http.StatusConflict, o.Name + " is reached through this server: remove that one first."})
+		return
+	}
 	if err := s.servers.reg.Delete(id); err != nil {
 		s.writeError(w, err)
 		return
@@ -463,6 +524,11 @@ func (s *Server) endTrial(ctx context.Context, h admin.Host, r *http.Request) (a
 	}
 	next := e
 	next.Address = b.Address
+	via, err := s.viaOf(next)
+	if err != nil {
+		return nil, err
+	}
+	ctx = dialVia(ctx, via)
 	print, known, err := s.hostSetup.HostKey(ctx, next.Addr())
 	if err != nil {
 		return nil, err
@@ -475,7 +541,7 @@ func (s *Server) endTrial(ctx context.Context, h admin.Host, r *http.Request) (a
 			return nil, err
 		}
 	}
-	c := &admin.Remote{Addr: next.Addr(), User: next.User, Sudo: next.Sudo, Config: s.hostSetup.ClientConfig}
+	c := &admin.Remote{Addr: next.Addr(), User: next.User, Sudo: next.Sudo, Config: s.hostSetup.ClientConfig, Via: via}
 	defer c.Close()
 	if err := admin.EndTrial(ctx, c, true); err != nil {
 		return nil, err
@@ -511,6 +577,9 @@ func (s *Server) watchServer(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// RunConnections does what goes on by itself: devices expire, sites follow their machines.
+func (s *Server) RunConnections(ctx context.Context) { s.connect.Run(ctx) }
 
 // WatchServers looks at the watched servers until ctx ends.
 func (s *Server) WatchServers(ctx context.Context) {

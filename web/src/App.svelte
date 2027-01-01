@@ -26,12 +26,14 @@
   import ContentLibraryPage from './lib/pages/ContentLibraryPage.svelte'
   import NetworksPage from './lib/pages/NetworksPage.svelte'
   import SDNPage from './lib/pages/SDNPage.svelte'
+  import TrafficPage from './lib/pages/TrafficPage.svelte'
   import CephPage from './lib/pages/CephPage.svelte'
   import PhysnetPage from './lib/pages/PhysnetPage.svelte'
   import ContainersPage from './lib/pages/ContainersPage.svelte'
   import ContainerPage from './lib/pages/ContainerPage.svelte'
   import PlatformImportPage from './lib/pages/PlatformImportPage.svelte'
   import ServersPage from './lib/pages/ServersPage.svelte'
+  import ConnectionsPage from './lib/pages/ConnectionsPage.svelte'
   import ServerPage from './lib/pages/ServerPage.svelte'
   import HypervisorsPage from './lib/pages/HypervisorsPage.svelte'
   import HypervisorMachinePage from './lib/pages/HypervisorMachinePage.svelte'
@@ -170,6 +172,8 @@
           <StoragePage pool={route.pool} />
         {:else if route.name === 'containers'}
           <ContainersPage tab={route.tab} />
+        {:else if route.name === 'connections'}
+          <ConnectionsPage />
         {:else if route.name === 'servers'}
           <ServersPage />
         {:else if route.name === 'server'}
@@ -186,6 +190,8 @@
           <ContentLibraryPage />
         {:else if route.name === 'networks'}
           <NetworksPage />
+        {:else if route.name === 'traffic'}
+          <TrafficPage tab={route.tab} />
         {:else if route.name === 'sdn'}
           <SDNPage tab={route.tab} />
         {:else if route.name === 'ceph'}

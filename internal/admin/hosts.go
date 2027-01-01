@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"os/exec"
 	"strings"
@@ -100,6 +99,8 @@ type Remote struct {
 	// Sudo is User's password for sudo; empty: root, or a user whose sudo asks for none.
 	Sudo   string
 	Config func(addr, user string) (*ssh.ClientConfig, error)
+	// Via is the server the connection goes through; nil: straight there.
+	Via *Remote
 
 	mu sync.Mutex
 	c  *ssh.Client
@@ -129,8 +130,7 @@ func (r *Remote) client(ctx context.Context) (*ssh.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := net.Dialer{Timeout: 10 * time.Second, KeepAlive: 20 * time.Second}
-	conn, err := d.DialContext(ctx, "tcp", r.Addr)
+	conn, err := dialSSH(ctx, r.Via, r.Addr)
 	if err != nil {
 		return nil, refusedf("%s does not answer over SSH: %v", r.Addr, err)
 	}

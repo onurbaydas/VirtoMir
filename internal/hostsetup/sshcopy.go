@@ -272,8 +272,7 @@ var errDial = errors.New("unreachable")
 
 // signIn opens an SSH connection to addr; a connection that cannot be made wraps errDial.
 func signIn(ctx context.Context, addr string, cfg *ssh.ClientConfig) (*ssh.Client, error) {
-	var d net.Dialer
-	conn, err := d.DialContext(ctx, "tcp", addr)
+	conn, err := dialerOf(ctx)(ctx, "tcp", addr)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errDial, err)
 	}

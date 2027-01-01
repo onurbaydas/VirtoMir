@@ -9,6 +9,7 @@
   import Database from '@lucide/svelte/icons/database'
   import Network from '@lucide/svelte/icons/network'
   import Waypoints from '@lucide/svelte/icons/waypoints'
+  import TrafficIcon from '@lucide/svelte/icons/chart-network'
   import RouterIcon from '@lucide/svelte/icons/router'
   import Ship from '@lucide/svelte/icons/ship-wheel'
   import ServerCog from '@lucide/svelte/icons/server-cog'
@@ -33,6 +34,7 @@
   import HeartPulse from '@lucide/svelte/icons/heart-pulse'
   import Stamp from '@lucide/svelte/icons/stamp'
   import SquareTerminal from '@lucide/svelte/icons/square-terminal'
+  import Cable from '@lucide/svelte/icons/cable'
   import Settings from '@lucide/svelte/icons/settings'
   import Building2 from '@lucide/svelte/icons/building-2'
   import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus'
@@ -94,6 +96,7 @@
         label: t('Operations'),
         items: [
           { name: 'servers', href: '/servers', label: t('Operating systems'), icon: SquareTerminal, role: 'admin', beta: true },
+          { name: 'connections', href: '/connections', label: t('Connections'), icon: Cable, role: 'admin', beta: true },
           { name: 'health', href: '/health', label: t('Hardware health'), icon: HeartPulse, role: 'viewer', beta: true },
           { name: 'insights', href: '/insights', label: t('Insights'), icon: TrendingUp, role: 'viewer' },
           { name: 'reports', href: '/reports', label: t('Reports'), icon: FileText, role: 'viewer' },
@@ -113,6 +116,7 @@
           ...(managerOnly ? [] : [PLATFORMS]),
           { name: 'ceph', href: '/ceph', label: t('Ceph'), icon: Database, role: 'viewer', beta: true },
           { name: 'sdn', href: '/sdn', label: t('SDN'), icon: Waypoints, role: 'viewer', beta: true },
+          { name: 'traffic', href: '/traffic', label: t('Traffic'), icon: TrafficIcon, role: 'operator', beta: true },
           { name: 'physnet', href: '/physnet', label: t('Physical network'), icon: RouterIcon, role: 'viewer' },
           { name: 'k8s', href: '/kubernetes', label: t('Kubernetes'), icon: Ship, role: 'viewer', beta: true },
           { name: 'baremetal', href: '/baremetal', label: t('Bare metal'), icon: ServerCog, role: 'viewer', beta: true },

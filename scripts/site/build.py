@@ -35,9 +35,11 @@ PAGES = [
     ("Guides", [
         ("servers.md", "Operating systems", "Services, updates, disks, users and more inside hosts, machines and servers"),
         ("approvals.md", "Approvals", "A second person for powerful actions, and rights that end by themselves"),
+        ("connections.md", "Connections", "Private networks between servers, phones, published sites and servers behind NAT"),
         ("clouds.md", "Public clouds", "AWS, Azure, Google Cloud and Oracle Cloud"),
         ("diagnose.md", "Why is it slow?", "Causes of slowness, incidents and what happens if something fails"),
         ("host-health.md", "Host health", "Failing hardware, emptying a host, application checks"),
+        ("traffic.md", "Traffic between machines", "Who talks to whom, proposed firewall rules, segments and why something does not get through"),
         ("instant.md", "Machines from backups", "Start from a backup, prove backups and notice encrypted ones"),
         ("customers.md", "Customers and invoices", "Metering, price lists, invoices, credit notes and budgets"),
         ("wifi-bridge.md", "Bridge to Wi-Fi", "How machines get addresses of a wireless network"),

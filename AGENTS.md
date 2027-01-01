@@ -87,6 +87,9 @@ internal/admin/      ← operating systems of this host, its machines and server
                        storage, network, firewall, security, software, database, shares, netservices, compose …) with one sh script per question;
                        openrc.go: a systemctl for servers with OpenRC, put before every script; trial.go: risky changes undo themselves on the server; watch.go feeds the alerts. API: internal/api/servers.go and the table in
                        servercalls.go. TestLiveMachine* run on real machines (VIRTOMIR_LIVE_SSH=user:password@addr:port, disposable ones only)
+internal/connect/    ← connections between servers: wireguard.go (private networks, devices), proxy.go (nginx, Caddy), tunnel.go (servers behind NAT);
+                       configuration builders are pure, golden files in testdata/ (`go test ./internal/connect -write`); admin/connect.go has what it
+                       needs of servers. API: internal/api/connect.go; docs/connections.md
 internal/nbd/        ← NBD client and server behind the backup API (docs/backup-api.md; internal/virt/backupsession.go, readmachine.go)
 internal/oci/        ← containers from registry images without Docker: pull, check, unpack; internal/ctinit/ is PID 1 in them (static, no cgo);
                        VIRTOMIR_LIVE_OCI=<image> pulls a real one
@@ -107,6 +110,9 @@ internal/auth/       ← PAM (build tag `pam`), sessions, lockout, self-signed T
 internal/confighist/ ← every version of each machine's definition, diff + revert (ADR-0021)
 internal/timeline/   ← what happened to a machine, one list: libvirt's lifecycle reports kept per machine (Store), and
                        the activity log, configuration history, snapshots, backups and alerts folded into one story (Fold)
+internal/flows/      ← who talks to whom (docs/traffic.md): conntrack.go and netlink_linux.go read the kernel's connections, sniff.go tcpdump inside bridges,
+                       store.go one file per day, propose.go rules from flows, segments.go tags to rule sets, change.go trials that undo themselves,
+                       explain.go why something does not get through. API: internal/api/flows.go
 internal/quota/      ← per-user/group quotas, machine ownership, operator self-service (ADR-0022)
 internal/resilience/  ← health/: hardware judged by its trend; apps/: application checks and what they set off; shared/: a small file all members copy.
                        API: internal/api/resilience*.go; docs/host-health.md

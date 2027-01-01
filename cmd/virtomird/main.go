@@ -534,6 +534,7 @@ func run(c config, log *slog.Logger) error {
 	serverList, err := admin.OpenRegistry(filepath.Join(c.stateDir, "servers.json"))
 	logStoreErr(log, "servers", err)
 	opts.Servers = serverList
+	opts.ConnectFile = filepath.Join(c.stateDir, "connections.json")
 	opts.ServerWatch = serverWatch
 	logStoreErr(log, "thin pools", virt.OpenThinPools(filepath.Join(c.stateDir, "thin-pools.json")))
 	remoteStore, err := remotes.Open(filepath.Join(c.stateDir, "remotes.json"))
@@ -582,6 +583,7 @@ func run(c config, log *slog.Logger) error {
 	safeGo(ctx, log, "report schedules", apiServer.RunReportSchedules)
 	safeGo(ctx, log, "DRS", apiServer.RunDRS)
 	safeGo(ctx, log, "metering", apiServer.RunBusiness)
+	safeGo(ctx, log, "traffic", apiServer.RunTraffic)
 	safeGo(ctx, log, "host health", apiServer.RunResilience)
 	if inst != nil {
 		safeGo(ctx, log, "machines from backups", inst.Run)
@@ -589,6 +591,7 @@ func run(c config, log *slog.Logger) error {
 	safeGo(ctx, log, "heartbeat", apiServer.RunHeartbeat)
 	safeGo(ctx, log, "snmp", apiServer.RunSNMP)
 	safeGo(ctx, log, "watched servers", apiServer.WatchServers)
+	safeGo(ctx, log, "connections", apiServer.RunConnections)
 	safeGo(ctx, log, "DR RPO", apiServer.RunDRRPO)
 	apiServer.RunLCM(ctx)
 	apiServer.RunK8s(ctx)

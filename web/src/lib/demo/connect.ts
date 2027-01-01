@@ -1,0 +1,104 @@
+// The demo's connections: one private network, one published site and one tunnel, which can be
+// added to and taken away.
+import type { PrivateNetwork, Proxy, ReverseTunnel } from '../connect'
+
+export interface ConnectDemo {
+  status: number
+  json?: unknown
+  job?: { title: string; ms: number; run: () => void }
+}
+interface Here { id: string; name: string; address: string }
+
+const DAY = 86400e3
+const iso = (ms = 0) => new Date(Date.now() + ms).toISOString()
+const id = () => Math.floor(Math.random() * 2 ** 32).toString(16).padStart(8, '0')
+const key = (s: string) => (s.replace(/[^A-Za-z0-9]/g, '') + 'demodemodemodemodemodemodemodemodemodemodemo').slice(0, 43) + '='
+const REAL = { status: 422, json: { error: 'This needs a real host; the demo has no servers to ask.' } }
+
+let st: { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[] } | null = null
+
+function state(here: Here[]) {
+  if (st) return st
+  const two = here.slice(0, 2)
+  const web = here[1] ?? here[0]
+  st = {
+    networks: [{
+      id: '3f1c0a2e', name: 'Office and lab', device: 'vwg3f1c0a2e', cidr: '10.86.0.0/24', port: 51820, created: iso(-20 * DAY),
+      members: two.map((s, i) => ({ server: s.id, address: `10.86.0.${i + 1}`, endpoint: i ? '' : s.address, publicKey: key(s.id), keyMade: iso(-20 * DAY) })),
+      devices: [{ id: 'a1b2c3d4', name: 'My phone', address: '10.86.0.20', publicKey: key('phone'), gateway: here[0].id, full: false, created: iso(-9 * DAY), expires: iso(356 * DAY) }],
+    }],
+    proxies: [{ id: '5d6e7f80', server: here[0].id, engine: 'caddy', domains: ['shop.example.com'], backends: [{ address: web.address, machine: web.id.startsWith('vm-') ? web.id.slice(3) : undefined, port: 80 }], balance: 'round', https: 'auto', email: 'admin@example.com', last: { at: iso(-3600e3), status: 200, millis: 14, leads: true }, changed: iso(-4 * DAY) }],
+    tunnels: [{ id: '90abcdef', name: 'Branch office', relay: here[0].id, address: 'vpn.example.com', sshPort: 22, port: 22100, publicKey: 'ssh-ed25519 AAAA', created: iso(-2 * DAY) }],
+  }
+  return st
+}
+
+/** Answers what is below /connections; undefined: not one of its calls. */
+export function connectDemo(here: Here[], method: string, parts: string[], body: any): ConnectDemo | undefined {
+  const s = state(here)
+  const [what, one, sub, who, act] = parts
+  const op = `${method} ${parts.length}`
+  const gone = { status: 404, json: { error: 'there is no such connection' } }
+  if (!what) return method === 'GET' ? { status: 200, json: s } : undefined
+  if (what === 'servers' && op === 'GET 2') {
+    const h = here.find((x) => x.id === one)
+    return h ? { status: 200, json: { addresses: [h.address], suggested: h.address, private: false, routes: [{ network: '192.168.50.0/24', device: 'eth1', direct: true }], tools: ['wg-quick', 'curl', 'ssh'], udpPorts: [], tcpPorts: [22] } } : gone
+  }
+  if (what === 'networks') {
+    if (op === 'POST 1') {
+      const n: PrivateNetwork = { id: id(), name: body.name, device: 'vwg', cidr: body.cidr || `10.86.${s.networks.length}.0/24`, port: 51820 + s.networks.length, hub: body.hub || undefined, created: iso(), devices: [], members: [] }
+      const base = n.cidr.replace(/\.\d+\/\d+$/, '')
+      n.members = body.members.map((m: any, i: number) => ({ ...m, address: `${base}.${i + 1}`, publicKey: key(m.server), keyMade: iso() }))
+      return { status: 202, job: { title: `Private network ${body.name}`, ms: 3000, run: () => s.networks.push(n) } }
+    }
+    const n = s.networks.find((x) => x.id === one)
+    if (!n) return gone
+    const next = () => `${n.cidr.replace(/\.\d+\/\d+$/, '')}.${Math.max(...[...n.members, ...n.devices].map((x) => Number(x.address.split('.')[3]))) + 1}`
+    if (op === 'DELETE 2') return { status: 202, job: { title: 'Delete a private network', ms: 1500, run: () => s.networks.splice(s.networks.indexOf(n), 1) } }
+    if (op === 'GET 3' && sub === 'health') {
+      const links = n.members.flatMap((a) => n.members.filter((b) => b !== a && (!n.hub || a.server === n.hub || b.server === n.hub)).map((b) => ({ from: a.server, to: b.server, seen: iso(-60e3), up: true, receivedBytes: 48_000_000, sentBytes: 31_000_000 })))
+      return { status: 200, json: { links: [...links, ...n.devices.map((d) => ({ from: d.gateway, to: d.id, seen: iso(-7200e3), up: false, receivedBytes: 2_100_000, sentBytes: 9_400_000 }))], down: {} } }
+    }
+    if (op === 'PUT 3' && sub === 'members') return { status: 202, job: { title: 'A server in a private network', ms: 2000, run: () => n.members.push({ ...body, address: next(), publicKey: key(body.server), keyMade: iso() }) } }
+    if (op === 'DELETE 4' && sub === 'members') return { status: 202, job: { title: 'Take a server out of a private network', ms: 1500, run: () => (n.members = n.members.filter((m) => m.server !== who)) } }
+    if (op === 'POST 5' && act === 'new-key') return { status: 202, job: { title: 'New key', ms: 1500, run: () => n.members.forEach((m) => m.server === who && (m.keyMade = iso())) } }
+    if (op === 'POST 3' && sub === 'devices') {
+      const d = { id: id(), name: body.name, address: next(), publicKey: key(body.name), gateway: body.gateway, full: !!body.full, created: iso(), expires: body.days ? iso(body.days * DAY) : undefined }
+      n.devices.push(d)
+      const at = n.members.find((m) => m.server === body.gateway)?.endpoint
+      const text = `[Interface]\nPrivateKey = (the demo makes no keys)\nAddress = ${d.address}/32\n\n[Peer]\nPublicKey = (the demo makes no keys)\nEndpoint = ${at}:${n.port}\nAllowedIPs = ${d.full ? '0.0.0.0/0, ::/0' : n.cidr}\nPersistentKeepalive = 25\n`
+      const picture = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><rect width="300" height="300" fill="#fff"/><text x="150" y="145" text-anchor="middle" font-family="sans-serif" font-size="20">Demo</text><text x="150" y="172" text-anchor="middle" font-family="sans-serif" font-size="13">A real host shows the QR code here</text></svg>'
+      return { status: 200, json: { device: d, text, qr: 'data:image/svg+xml,' + encodeURIComponent(picture) } }
+    }
+    if (op === 'DELETE 4' && sub === 'devices') {
+      n.devices = n.devices.filter((d) => d.id !== who)
+      return { status: 204 }
+    }
+  }
+  if (what === 'proxies') {
+    if (op === 'PUT 1') {
+      const p: Proxy = { ...body, id: body.id || id(), users: body.users?.map((u: any) => ({ name: u.name })), changed: iso(), last: { at: iso(), status: 200, millis: 18 } }
+      p.backends = p.backends.map((b) => (b.machine ? { ...b, address: here.find((x) => x.id === 'vm-' + b.machine)?.address ?? '' } : b))
+      return { status: 202, job: { title: `Publish ${p.domains[0]}`, ms: 2500, run: () => (s.proxies = [...s.proxies.filter((x) => x.id !== p.id), p]) } }
+    }
+    if (one === 'preview') return REAL
+    const p = s.proxies.find((x) => x.id === one)
+    if (!p) return gone
+    if (op === 'POST 3' && sub === 'test') return { status: 200, json: (p.last = { at: iso(), status: 200, millis: 9 + Math.floor(Math.random() * 20), leads: true }) }
+    if (op === 'DELETE 2') {
+      s.proxies = s.proxies.filter((x) => x !== p)
+      return { status: 204 }
+    }
+  }
+  if (what === 'tunnels') {
+    if (op === 'POST 1') return REAL
+    const x = s.tunnels.find((y) => y.id === one)
+    if (!x) return gone
+    if (op === 'GET 2') return { status: 200, json: { up: true } }
+    if (op === 'DELETE 2') {
+      s.tunnels = s.tunnels.filter((y) => y !== x)
+      return { status: 204 }
+    }
+  }
+  return undefined
+}
