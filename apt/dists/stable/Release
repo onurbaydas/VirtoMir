@@ -1,28 +1,28 @@
 Architectures: amd64 arm64
 Codename: stable
 Components: main
-Date: Thu, 31 Dec 2026 18:41:25 +0000
+Date: Fri, 01 Jan 2027 10:19:27 +0000
 Description: VirtoMir, a detailed control deck for KVM/QEMU/libvirt
 Label: VirtoMir
 Origin: VirtoMir
 Suite: stable
 MD5Sum:
- a6c2e21a3b84452359b919afd3f7860d             7696 main/binary-amd64/Packages
- e686bf73566c882be680451cbe640909             1917 main/binary-amd64/Packages.gz
- 34d246b7f1a1235002ce960ce77e20ab             7696 main/binary-arm64/Packages
- a8fd8bb097d279f6ec36bd75253b229d             1914 main/binary-arm64/Packages.gz
+ 85c5b23d234a136d43442b43a9977670             7966 main/binary-amd64/Packages
+ 851839400fe335e07a268eb418540c6d             1985 main/binary-amd64/Packages.gz
+ 012f993f430dc3708baf7d239c2740c3             7966 main/binary-arm64/Packages
+ 6960bafb6cada1b01d62e6c4dcb8107f             1983 main/binary-arm64/Packages.gz
 SHA1:
- 23a844363a57ef8f3abc0811901f6695f4feeb1d             7696 main/binary-amd64/Packages
- 473463aac2a997cc8d65a567865dd840b2da22d5             1917 main/binary-amd64/Packages.gz
- 03b5bf493cf287af60916e05837f24dad927eea1             7696 main/binary-arm64/Packages
- 5d7bafeef5d2a727022b9b66bf968c087d553c3f             1914 main/binary-arm64/Packages.gz
+ 2eb21d72ed4460109e3202e2a80f97432b8a0d8f             7966 main/binary-amd64/Packages
+ 6948a7b00be6930d5f012b93f5980fd62c9bd6b5             1985 main/binary-amd64/Packages.gz
+ b50c00ed64c6e846665ec0fe4ee8a4e9b5fa8721             7966 main/binary-arm64/Packages
+ 0ef66d4a156170fd927980a86073f30140047801             1983 main/binary-arm64/Packages.gz
 SHA256:
- 2edd0ca35b18c8cf59546938227d04c721345c885f2a1cd9d36545918cc8960a             7696 main/binary-amd64/Packages
- 23e0f4de95d9d538defd88134e5b7877165e289dba25da0f329ccb58d9b9dbe3             1917 main/binary-amd64/Packages.gz
- 697afe757f17d480d3b3513013fcbf4be957aa0290ccb8a217c49c1d8f1795fa             7696 main/binary-arm64/Packages
- 412bc5fddad094dfe89df437d5ffa3b101361a159e0b2832df0af4ef3bdf44c2             1914 main/binary-arm64/Packages.gz
+ 703586350f2f8945d6de2a68cff5ea8fc7e875608afde8473798ab5078b01773             7966 main/binary-amd64/Packages
+ c072de1b6405cda6699287338a84562ccc6bc422c9e1dfdf27361c2ca8b820df             1985 main/binary-amd64/Packages.gz
+ a78274c809bc57ea5de57623759dd592ec54a3ef826393844abaef4e0111d533             7966 main/binary-arm64/Packages
+ 9662424c5a52c15d6c192991baefdbf046c5a1681c2b9267fc5b5548bf04fc83             1983 main/binary-arm64/Packages.gz
 SHA512:
- 6a7412e1863e3bdfea5e2c5d229aa01cf31697ea312afbb07637a6f91a0d8abdd63dab06727ad3bc3878ed8aa515cdd6b5088212fe444a1458478663a889304b             7696 main/binary-amd64/Packages
- bb529f937438adbc153010218be87c68a690730dbd07cf9ffb4da7a2cacda0f19b70669c7e005855ffff4e16804981ab49d03ecdfbe9721fbecd2b419a0fbdc9             1917 main/binary-amd64/Packages.gz
- 222b46280f5c7786ec5c7880624033d530046ae775afb7d8a7d0054ae6fd808f7bb7fdec20334557a106a0f09d59d9f917af0a0141c5a1c17c553377dc43a756             7696 main/binary-arm64/Packages
- 7a130339140a16290b25bb5c589c64d4a676d7f0d268ab08549efae84e813fe1a9e32d3c3371815188b614ba9d19e4750597a33f56bcd58afeaca773fd074a73             1914 main/binary-arm64/Packages.gz
+ 93281464a81e5151c24f58d54b31ab4925b53320a1e9a6a09a5f9c0606a31ef34ddc5f09fc9904da066eb738484210f65c3534de5bd17a2aa2caba624a387daf             7966 main/binary-amd64/Packages
+ c4a9cf0467ca70413153d5a09e33e13d5cbdddae17696f7511b6569c58ca76d6ad9885075652c1a62c7f58a71a90b1dd0deddcd9bb3bfc57796c2fe360ed5aa7             1985 main/binary-amd64/Packages.gz
+ 0638b91a82f959ec100dbcc46579e024440c5ef354f0dc8779d09c6c3927edd8eadc3f7bb4d48a4233dd51a8fe1975de3a7c560803269f384335452e2e52e27b             7966 main/binary-arm64/Packages
+ 69b314b731e8e9d8b0ea7ac9458d8339fe3c85395297d42db90baf252b311471f8009487ea58d92d9e40bc10f7e26adc37f5e9bd24579b7d3bea10485f404570             1983 main/binary-arm64/Packages.gz
