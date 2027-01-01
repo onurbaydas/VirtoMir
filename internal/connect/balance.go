@@ -452,7 +452,7 @@ func (m *Manager) float(ctx context.Context, s Service, facts map[string]Facts) 
 
 var deviceRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$`)
 
-// needBalancer installs what a service needs. What comes with a service of its own that would start at once is held back: a port could be taken, or an example be served.
+// needBalancer installs what a service needs.
 func (m *Manager) needBalancer(ctx context.Context, w io.Writer, s Service) error {
 	type need struct{ program, unit, name string }
 	l := []need{{"haproxy", "haproxy", "HAProxy"}}
@@ -473,12 +473,7 @@ func (m *Manager) needBalancer(ctx context.Context, w io.Writer, s Service) erro
 		for _, n := range l {
 			if err := ensure(ctx, h, n.program, func() error {
 				say(w, "Installing %s on %s…", n.name, m.o.Servers.Name(id))
-				if _, err := admin.Script(ctx, h, nil, `systemctl mask "$1" >/dev/null 2>&1; true`, n.unit); err != nil {
-					return err
-				}
-				err := admin.Install(ctx, h, n.program, w)
-				_, _ = admin.Script(context.WithoutCancel(ctx), h, nil, `systemctl unmask "$1" >/dev/null 2>&1; systemctl disable --now "$1" >/dev/null 2>&1; true`, n.unit)
-				return err
+				return quietInstall(ctx, h, []string{n.unit}, func() error { return admin.Install(ctx, h, n.program, w) })
 			}); err != nil {
 				return fmt.Errorf("%s: %w", m.o.Servers.Name(id), err)
 			}

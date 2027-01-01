@@ -92,6 +92,21 @@ own in the same way (`virtomir-balance-udp`).
 Linux with systemd is needed. Without a second server the one in the middle is a single one: when it is off, so is the service. In a
 network that only lets known addresses through (most public clouds), a shared address does not work.
 
+## Ways out
+
+A server that others send their connections through: a browser that should appear to be there, scripts, or machines without internet
+of their own. One port speaks SOCKS5 and HTTP (CONNECT), so nearly every program knows it:
+`curl -x socks5h://192.168.1.10:1080 https://example.com`, `https_proxy=http://192.168.1.10:1080`.
+
+- **Who may use it** has to be said; there is no "everybody". There is no password either, since both protocols send it unprotected.
+  From outside, come through a private network.
+- It leads to the internet only, unless you also let it into the networks inside that the server reaches. It never leads to the
+  server itself or to a cloud's data about it (169.254.169.254); a name is looked up on the server, and checked after that.
+- A small program of VirtoMir's does the work (`virtomir-socks`), with the distribution's Python and without root's rights.
+
+Only TCP goes through; an HTTP proxy for plain `http://` pages is not in it, so use SOCKS for those. Linux with systemd is needed.
+Tried on Debian 13 and Fedora 44.
+
 ## Servers behind NAT
 
 A server nobody can call can call one that is reachable. VirtoMir makes a script that is run there once, as root; it is shown

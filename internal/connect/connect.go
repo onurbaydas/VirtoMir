@@ -68,6 +68,7 @@ type State struct {
 	Tailnets []Tailnet `json:"tailnets"`
 	Services []Service `json:"services"`
 	Floats   []Float   `json:"floats"`
+	Exits    []Exit    `json:"exits"`
 }
 
 // Open reads the state of path; empty: it lives in memory. The Manager works also with an error.
@@ -316,6 +317,17 @@ func (m *Manager) safely(ctx context.Context, w io.Writer, cs []change) (unsure 
 		return ids, m.firstOf(errs)
 	}
 	return nil, nil
+}
+
+// quietInstall installs what comes with a service that would start at once, without letting it:
+// a port could be taken, or an example be served.
+func quietInstall(ctx context.Context, h admin.Host, units []string, install func() error) error {
+	if _, err := admin.Script(ctx, h, nil, `systemctl mask "$@" >/dev/null 2>&1; true`, units...); err != nil {
+		return err
+	}
+	err := install()
+	_, _ = admin.Script(context.WithoutCancel(ctx), h, nil, `systemctl unmask "$@" >/dev/null 2>&1; for u; do systemctl disable --now "$u" >/dev/null 2>&1; done; true`, units...)
+	return err
 }
 
 // ensure installs a program where it is missing.

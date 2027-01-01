@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('./router.svelte', () => ({ router: {} }))
-import { deviceLink, exceptions, gatewayLacks, memberState, missing, netsOf, newProxy, sent, serviceLacks, shareable, type Caught, type Health, type PrivateNetwork, type Proxy, type ServerServices, type Service } from './connect'
+import { deviceLink, exceptions, exitLacks, gatewayLacks, memberState, missing, netsOf, newProxy, sent, serviceLacks, shareable, type Caught, type Health, type PrivateNetwork, type Proxy, type ServerServices, type Service } from './connect'
 
 const net = { members: [{ server: 'a' }, { server: 'b' }, { server: 'c' }], devices: [] } as unknown as PrivateNetwork
 const link = (from: string, to: string, up: boolean, seen = '') => ({ from, to, up, seen, receivedBytes: 0, sentBytes: 0 })
@@ -116,6 +116,14 @@ describe('the demo', async () => {
     expect(Object.keys(first.services)).toHaveLength(3)
     expect(first.has).toEqual(['192.168.50.250'])
     expect((connectDemo(here, 'GET', ['services', here[1].id], null)!.json as ServerServices).has).toEqual([])
+  })
+  it('lets nobody out without saying who may', () => {
+    const x = { server: here[1].id, port: 1080, allow: [] as string[] }
+    expect(exitLacks(x)).toBe('allow')
+    expect(exitLacks({ ...x, port: 0 })).toBe('port')
+    expect(connectDemo(here, 'PUT', ['exits'], x)!.status).toBe(422)
+    connectDemo(here, 'PUT', ['exits'], { ...x, allow: ['10.0.0.0/24'] })!.job!.run()
+    expect(connectDemo(here, 'GET', ['exits', here[1].id], null)!.json).toMatchObject({ running: true })
   })
   it('says what needs a real host', () => {
     expect(connectDemo(here, 'POST', ['tunnels'], {})!.status).toBe(422)

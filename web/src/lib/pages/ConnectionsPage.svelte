@@ -2,6 +2,7 @@
   // Servers joined into private networks, phones and laptops let into them, sites published
   // under a domain, and servers behind NAT that call out themselves.
   import '../deck.css'
+  import ConnectExits from '../components/ConnectExits.svelte'
   import ConnectGateways from '../components/ConnectGateways.svelte'
   import ConnectNetworks from '../components/ConnectNetworks.svelte'
   import ConnectProxies from '../components/ConnectProxies.svelte'
@@ -25,9 +26,9 @@
   // Those that answer: a stopped machine has no network to join.
   let rows = $derived((hosts.data?.servers ?? []).filter((s) => s.way && (s.kind !== 'machine' || s.state === 'running')))
   const name = (id: string) => hosts.data?.servers.find((s) => s.id === id)?.name ?? id
-  const TABS = ['networks', 'tailnets', 'gateways', 'proxies', 'services', 'tunnels'] as const
+  const TABS = ['networks', 'tailnets', 'gateways', 'proxies', 'services', 'tunnels', 'exits'] as const
   let tab = $state<(typeof TABS)[number]>('networks')
-  const LABEL = $derived({ networks: t('Private networks'), tailnets: 'Tailscale', gateways: t('Other firewalls'), proxies: t('Published sites'), services: t('Shared services'), tunnels: t('Servers behind NAT') })
+  const LABEL = $derived({ networks: t('Private networks'), tailnets: 'Tailscale', gateways: t('Other firewalls'), proxies: t('Published sites'), services: t('Shared services'), tunnels: t('Servers behind NAT'), exits: t('Ways out') })
 </script>
 
 <svelte:head><title>{t('Connections')} · VirtoMir</title></svelte:head>
@@ -43,6 +44,7 @@
     {:else if tab === 'gateways'}<ConnectGateways gateways={all.data.gateways} {rows} {name} reload={all.load} />
     {:else if tab === 'proxies'}<ConnectProxies proxies={all.data.proxies} {rows} {name} reload={all.load} />
     {:else if tab === 'services'}<ConnectServices services={all.data.services} {rows} {name} reload={all.load} />
+    {:else if tab === 'exits'}<ConnectExits exits={all.data.exits} networks={all.data.networks} {rows} {name} reload={all.load} />
     {:else}<ConnectTunnels tunnels={all.data.tunnels} {rows} {name} reload={all.load} />{/if}
   {:else if !all.error && !hosts.error}<p class="muted">{t('Loading…')}</p>{/if}
 </div>

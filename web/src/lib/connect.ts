@@ -44,9 +44,12 @@ export interface TailnetState { state: string; signIn?: string; name?: string; h
 export interface Service { id: string; name: string; server: string; port: number; backends: Backend[]; balance: 'round' | 'least' | 'address' | 'spare'; allow?: string[]; tell?: boolean; protocol?: 'udp' | ''; once?: boolean; partner?: string; address?: string; changed?: string }
 export interface BackendState { up: boolean; seconds: number; connections: number; total: number; why?: string }
 export interface ServiceState { connections: number; total: number; refused: number; receivedBytes: number; sentBytes: number; backends: BackendState[] }
+/** A server that others send connections through; inside: also into the networks it reaches. */
+export interface Exit { server: string; port: number; allow: string[]; inside?: boolean; changed?: string }
+export interface ExitState { running: boolean; connections: number; addresses: string[]; why?: string }
 /** How the services of one server do; has: the shared addresses it has now. */
 export interface ServerServices { services: Record<string, ServiceState>; has: string[] }
-export interface Connections { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[]; gateways: Gateway[]; tailnets: Tailnet[]; services: Service[] }
+export interface Connections { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[]; gateways: Gateway[]; tailnets: Tailnet[]; services: Service[]; exits: Exit[] }
 export interface Profile { device: NetDevice; text: string; qr: string }
 
 const q = (force: boolean) => (force ? '?force=true' : '')
@@ -65,6 +68,7 @@ export const connections = {
       proxies: list(r.proxies).map((p) => ({ ...p, domains: list(p.domains), backends: list(p.backends) })),
       tunnels: list(r.tunnels),
       services: list(r.services).map((x) => ({ ...x, backends: list(x.backends) })),
+      exits: list(r.exits).map((x) => ({ ...x, allow: list(x.allow) })),
       tailnets: list(r.tailnets).map((x) => ({ ...x, routes: list(x.routes) })),
       gateways: list(r.gateways).map((g) => ({ ...g, ours: list(g.ours), theirs: list(g.theirs) })),
     }
@@ -101,6 +105,12 @@ export const connections = {
     return { services: Object.fromEntries(Object.entries(r.services ?? {}).map(([k, v]) => [k, { ...v, backends: list(v.backends) }])), has: list(r.has) }
   },
   deleteService: (id: string, force = false) => api.delete<Job>(`${BASE}/services/${enc(id)}${q(force)}`),
+  saveExit: (b: Exit) => api.put<Job>(`${BASE}/exits`, b),
+  exitState: async (server: string): Promise<ExitState> => {
+    const s = await api.get<ExitState>(`${BASE}/exits/${enc(server)}`)
+    return { ...s, addresses: list(s.addresses) }
+  },
+  deleteExit: (server: string, force = false) => api.delete<Job>(`${BASE}/exits/${enc(server)}${q(force)}`),
   saveTailnet: (b: Tailnet & { key?: string }) => api.put<Job>(`${BASE}/tailnets`, b),
   tailnetState: async (server: string): Promise<TailnetState> => {
     const s = await api.get<TailnetState>(`${BASE}/tailnets/${enc(server)}`)
@@ -181,6 +191,10 @@ export const KNOWN_SERVICES: [string, number, Service['balance'], { udp: true; o
   ['PostgreSQL', 5432, 'spare'], ['MariaDB / MySQL', 3306, 'spare'], ['Redis', 6379, 'spare'], ['SMTP', 25, 'round'], ['IMAP', 993, 'address'], ['LDAP', 636, 'round'], ['RDP', 3389, 'address'], ['Kubernetes API', 6443, 'round'], ['MQTT', 1883, 'address'],
   ['DNS (UDP)', 53, 'round', { udp: true, once: true }], ['RADIUS (UDP)', 1812, 'address', { udp: true, once: true }], ['Syslog (UDP)', 514, 'round', { udp: true, once: false }],
 ]
+
+/** What a way out still lacks. */
+export const exitLacks = (x: Exit): '' | 'server' | 'port' | 'allow' =>
+  !x.server ? 'server' : !(Number.isInteger(x.port) && x.port >= 1 && x.port <= 65535) ? 'port' : !x.allow.length ? 'allow' : ''
 
 /** What a service still lacks. */
 export function serviceLacks(s: Service): '' | 'name' | 'server' | 'port' | 'backend' | 'shared' {

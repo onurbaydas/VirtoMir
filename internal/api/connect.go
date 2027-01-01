@@ -101,6 +101,9 @@ func (a *connectAPI) routes(mux *routeMux) {
 		"PUT /api/v1/connections/tailnets":                                     a.putServerInTailnet,
 		"GET /api/v1/connections/tailnets/{server}":                            a.tailnetState,
 		"DELETE /api/v1/connections/tailnets/{server}":                         a.takeServerOutOfTailnet,
+		"PUT /api/v1/connections/exits":                                        a.putWayOut,
+		"GET /api/v1/connections/exits/{server}":                               a.wayOutState,
+		"DELETE /api/v1/connections/exits/{server}":                            a.deleteWayOut,
 		"PUT /api/v1/connections/services":                                     a.putSharedService,
 		"GET /api/v1/connections/services/{server}":                            a.sharedServicesState,
 		"DELETE /api/v1/connections/services/{service}":                        a.deleteSharedService,
@@ -163,7 +166,7 @@ func (a *connectAPI) listConnections(w http.ResponseWriter, _ *http.Request) {
 	for i := range st.Proxies {
 		st.Proxies[i] = st.Proxies[i].Public()
 	}
-	a.s.writeJSON(w, http.StatusOK, map[string]any{"networks": st.Networks, "proxies": st.Proxies, "tunnels": st.Tunnels, "gateways": st.Gateways, "tailnets": st.Tailnets, "services": st.Services})
+	a.s.writeJSON(w, http.StatusOK, map[string]any{"networks": st.Networks, "proxies": st.Proxies, "tunnels": st.Tunnels, "gateways": st.Gateways, "tailnets": st.Tailnets, "services": st.Services, "exits": st.Exits})
 }
 
 func (a *connectAPI) lookAtConnectionServer(w http.ResponseWriter, r *http.Request) {
@@ -371,6 +374,31 @@ func (a *connectAPI) ipsecTunnelOtherSide(w http.ResponseWriter, r *http.Request
 func (a *connectAPI) deleteIPsecTunnel(w http.ResponseWriter, r *http.Request) {
 	id, f := r.PathValue("gateway"), force(r)
 	a.job(w, "Delete a tunnel", func(ctx context.Context, l *lastLine) error { return a.m.DeleteGateway(ctx, id, f, l) })
+}
+
+func (a *connectAPI) putWayOut(w http.ResponseWriter, r *http.Request) {
+	var b connect.NewExit
+	if !a.s.decode(w, r, &b) {
+		return
+	}
+	if err := b.Check(); err != nil {
+		a.s.writeError(w, err)
+		return
+	}
+	name := a.s.serverName(b.Server)
+	noteDetail(r, name)
+	a.job(w, "A way out through "+name, func(ctx context.Context, l *lastLine) error { return a.m.SaveExit(ctx, b, l) })
+}
+
+func (a *connectAPI) wayOutState(w http.ResponseWriter, r *http.Request) {
+	a.answer(w, r, func(ctx context.Context) (any, error) { return a.m.ExitUp(ctx, r.PathValue("server")) })
+}
+
+func (a *connectAPI) deleteWayOut(w http.ResponseWriter, r *http.Request) {
+	server, f := r.PathValue("server"), force(r)
+	name := a.s.serverName(server)
+	noteDetail(r, name)
+	a.job(w, "No way out through "+name+" any more", func(ctx context.Context, l *lastLine) error { return a.m.DeleteExit(ctx, server, f, l) })
 }
 
 func (a *connectAPI) putServerInTailnet(w http.ResponseWriter, r *http.Request) {

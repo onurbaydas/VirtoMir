@@ -1,6 +1,6 @@
 // The demo's connections: one private network, one published site, one tunnel to another firewall and one from behind NAT, which can be
 // added to and taken away.
-import type { Gateway, PrivateNetwork, Proxy, ReverseTunnel, Service, Tailnet } from '../connect'
+import type { Exit, Gateway, PrivateNetwork, Proxy, ReverseTunnel, Service, Tailnet } from '../connect'
 
 export interface ConnectDemo {
   status: number
@@ -15,7 +15,7 @@ const id = () => Math.floor(Math.random() * 2 ** 32).toString(16).padStart(8, '0
 const key = (s: string) => (s.replace(/[^A-Za-z0-9]/g, '') + 'demodemodemodemodemodemodemodemodemodemodemo').slice(0, 43) + '='
 const REAL = { status: 422, json: { error: 'This needs a real host; the demo has no servers to ask.' } }
 
-let st: { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[]; gateways: Gateway[]; tailnets: Tailnet[]; services: Service[] } | null = null
+let st: { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[]; gateways: Gateway[]; tailnets: Tailnet[]; services: Service[]; exits: Exit[] } | null = null
 
 const signedIn = new Set<string>()
 
@@ -32,6 +32,7 @@ function state(here: Here[]) {
     proxies: [{ id: '5d6e7f80', server: here[0].id, engine: 'nginx', guard: 'watch', fine: [], domains: ['shop.example.com'], backends: [{ address: web.address, machine: web.id.startsWith('vm-') ? web.id.slice(3) : undefined, port: 80 }], balance: 'round', https: 'auto', email: 'admin@example.com', last: { at: iso(-3600e3), status: 200, millis: 14, leads: true }, changed: iso(-4 * DAY) }],
     tunnels: [{ id: '90abcdef', name: 'Branch office', relay: here[0].id, address: 'vpn.example.com', sshPort: 22, port: 22100, publicKey: 'ssh-ed25519 AAAA', created: iso(-2 * DAY) }],
     gateways: [{ id: '7c8d9e0f', name: 'Ankara office', server: here[0].id, address: '203.0.113.5', peer: '198.51.100.9', ours: ['192.168.50.0/24'], theirs: ['192.168.70.0/24'], changed: iso(-5 * DAY) }],
+    exits: [{ server: here[0].id, port: 1080, allow: ['192.168.50.0/24'], changed: iso(-4 * DAY) }],
     tailnets: [{ server: here[0].id, routes: ['192.168.50.0/24'], changed: iso(-3 * DAY) }],
     services: [{ id: '1b2c3d4e', name: 'PostgreSQL', server: here[0].id, port: 5432, balance: 'spare', backends: [{ address: web.address, machine: web.id.startsWith('vm-') ? web.id.slice(3) : undefined, port: 5432 }, { address: '192.168.50.32', port: 5432 }], allow: ['192.168.50.0/24'], changed: iso(-6 * DAY) },
       ...(here[1] ? [{ id: '1b2c3d4f', name: 'DNS', server: here[0].id, partner: here[1].id, address: '192.168.50.250', port: 53, protocol: 'udp' as const, once: true, balance: 'round' as const, backends: [{ address: '192.168.50.53', port: 53 }, { address: '192.168.50.54', port: 53 }], changed: iso(-2 * DAY) }] : [])],
@@ -122,6 +123,17 @@ export function connectDemo(here: Here[], method: string, parts: string[], body:
     const x = s.services.find((y) => y.id === one)
     if (!x) return gone
     if (op === 'DELETE 2') return { status: 202, job: { title: 'Delete a service', ms: 1500, run: () => (s.services = s.services.filter((y) => y !== x)) } }
+  }
+  if (what === 'exits') {
+    if (op === 'PUT 1') {
+      if (!body.allow?.length) return { status: 422, json: { error: 'say which networks may use it' } }
+      const x: Exit = { ...body, changed: iso() }
+      return { status: 202, job: { title: 'A way out', ms: 2500, run: () => (s.exits = [...s.exits.filter((o) => o.server !== x.server), x]) } }
+    }
+    const x = s.exits.find((y) => y.server === one)
+    if (!x) return gone
+    if (op === 'GET 2') return { status: 200, json: { running: true, connections: 6, addresses: [here.find((h) => h.id === one)?.address || '192.168.50.11'] } }
+    if (op === 'DELETE 2') return { status: 202, job: { title: 'No way out any more', ms: 1500, run: () => (s.exits = s.exits.filter((y) => y !== x)) } }
   }
   if (what === 'tailnets') {
     if (op === 'PUT 1') {
