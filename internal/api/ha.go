@@ -12,6 +12,7 @@ import (
 
 	"github.com/onurbaydas/virtomir/internal/cluster"
 	"github.com/onurbaydas/virtomir/internal/ha"
+	"github.com/onurbaydas/virtomir/internal/placement"
 )
 
 // High availability (ADR-0031). The configuration is cluster-wide: a change on any member
@@ -25,6 +26,8 @@ func (s *Server) haRoutes(mux *routeMux) {
 	mux.HandleFunc("POST /api/v1/ha/nodes/{id}/fence", s.haFence)
 	mux.HandleFunc("POST /api/v1/ha/nodes/{id}/confirm-off", s.haConfirmOff)
 	mux.HandleFunc("POST /api/v1/ha/nodes/{id}/simulate", s.haSimulate)
+	mux.HandleFunc("PUT /api/v1/ha/nodes/{id}/site", s.haSetSite)
+	mux.HandleFunc("POST /api/v1/ha/sites/{site}/simulate", s.haSimulateSite)
 
 	mux.HandleFunc("POST /api/v1/cluster/peer/ha/heartbeat", s.peerHAHeartbeat)
 	mux.HandleFunc("PUT /api/v1/cluster/peer/ha/replicas", s.peerHAReplicas)
@@ -36,6 +39,9 @@ func (s *Server) haRoutes(mux *routeMux) {
 func (s *Server) SetHA(m *ha.Manager) {
 	s.haMgr = m
 	m.Maintenance = s.lcmMaintenance
+	if s.placement != nil {
+		m.Sites = s.placement.Sites
+	}
 }
 
 // HATransport is how the HA manager reaches the other members: over the pinned peer links.
@@ -225,6 +231,55 @@ func (s *Server) haSimulate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.writeJSON(w, http.StatusOK, sim)
+}
+
+func (s *Server) haSimulateSite(w http.ResponseWriter, r *http.Request) {
+	if s.noHA(w) {
+		return
+	}
+	sim, err := s.haMgr.SimulateSite(r.PathValue("site"))
+	if err != nil {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		return
+	}
+	s.writeJSON(w, http.StatusOK, sim)
+}
+
+// haSetSite says which site (building, data center) a member stands in: {"site": "north"}, ""
+// for none. It is the host label "site", so placement rules can use it too (ADR-0104).
+func (s *Server) haSetSite(w http.ResponseWriter, r *http.Request) {
+	if s.noHA(w) {
+		return
+	}
+	var b struct {
+		Site string `json:"site"`
+	}
+	if !s.decode(w, r, &b) {
+		return
+	}
+	id := r.PathValue("id")
+	if s.placement == nil || !s.isKnownHost(id) {
+		s.writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such member"})
+		return
+	}
+	labels := s.placement.Labels()[id]
+	if labels == nil {
+		labels = map[string]string{}
+	}
+	if name := placement.LabelValue(b.Site); name != "" {
+		labels[placement.SiteLabel] = name
+	} else if strings.TrimSpace(b.Site) == "" {
+		delete(labels, placement.SiteLabel)
+	} else {
+		s.writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "a site's name needs a letter or a digit"})
+		return
+	}
+	if err := s.placement.SetLabels(id, labels); err != nil {
+		s.writeError(w, err)
+		return
+	}
+	s.replicateToMembers(r, http.MethodPut, "/api/v1/placement/hosts/"+id+"/labels", map[string]any{"labels": labels})
+	s.writeJSON(w, http.StatusOK, s.haMgr.Status())
 }
 
 // ---- Members ------------------------------------------------------------------------------

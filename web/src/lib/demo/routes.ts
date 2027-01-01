@@ -42,6 +42,7 @@ import { gitopsDemo } from './gitops'
 import { workflowsDemo } from './workflows'
 import { cloudOf, cloudsDemo, importsDemo } from './imports'
 import { cloudHypervisors, copyToHvDemo, hypervisorsDemo, hypervisorsOf } from './hypervisors'
+import { simulateSite, withSites } from './sites'
 import * as w from './world'
 
 export interface Reply {
@@ -551,10 +552,13 @@ export let demoPlacementRules: PlacementRule[] = [
 ]
 
 export let demoHostLabels: Record<string, Record<string, string>> = {
-  [w.HOSTS[0].id]: { rack: 'r1', zone: 'zone-a' },
-  [w.HOSTS[1].id]: { rack: 'r1', zone: 'zone-a' },
-  [w.HOSTS[2].id]: { rack: 'r2', zone: 'zone-b' },
+  [w.HOSTS[0].id]: { rack: 'r1', site: 'ankara' },
+  [w.HOSTS[1].id]: { rack: 'r1', site: 'ankara' },
+  [w.HOSTS[2].id]: { rack: 'r2', site: 'istanbul' },
 }
+
+// What a rule counts as one place: the host, or the value of the label it names.
+const demoPlace = (r: PlacementRule, host: string) => (r.across && demoHostLabels[host]?.[r.across] ? `${r.across} ${demoHostLabels[host][r.across]}` : `host ${host}`)
 
 export function getDemoViolations(): PlacementViolation[] {
   const violations: PlacementViolation[] = []
@@ -571,12 +575,12 @@ export function getDemoViolations(): PlacementViolation[] {
         for (const u of r.domains) {
           const m = vmsByUUID.get(u)
           if (m) {
-            const list = hostVMs.get(m.host) || []
+            const list = hostVMs.get(demoPlace(r, m.host)) || []
             list.push(u)
-            hostVMs.set(m.host, list)
+            hostVMs.set(demoPlace(r, m.host), list)
           }
         }
-        for (const [hostId, vms] of hostVMs.entries()) {
+        for (const [place, vms] of hostVMs.entries()) {
           if (vms.length > 1) {
             violations.push({
               ruleId: r.id,
@@ -584,8 +588,8 @@ export function getDemoViolations(): PlacementViolation[] {
               kind: r.kind,
               hard,
               domainUuids: vms,
-              hostId,
-              message: `anti-affinity rule "${r.name}" violated: multiple VMs (${vms.join(', ')}) are running on host ${hostId}`,
+              hostId: vmsByUUID.get(vms[0])!.host,
+              message: `anti-affinity rule "${r.name}" violated: multiple VMs (${vms.join(', ')}) are running on ${place}`,
             })
           }
         }
@@ -594,7 +598,7 @@ export function getDemoViolations(): PlacementViolation[] {
       case 'vm_affinity': {
         const running = r.domains.filter((u) => vmsByUUID.has(u))
         const hosts = new Set(running.map((u) => vmsByUUID.get(u)!.host))
-        if (hosts.size > 1) {
+        if (new Set([...hosts].map((h) => demoPlace(r, h))).size > 1) {
           violations.push({
             ruleId: r.id,
             ruleName: r.name,
@@ -659,7 +663,8 @@ export function demoPlacementCheck(domainUuid: string, targetHost: string): { ok
       case 'vm_anti_affinity': {
         const conflicting: string[] = []
         for (const u of r.domains) {
-          if (u !== domainUuid && vmsByUUID.get(u)?.host === targetHost) {
+          const other = vmsByUUID.get(u)?.host
+          if (u !== domainUuid && other && demoPlace(r, other) === demoPlace(r, targetHost)) {
             conflicting.push(u)
           }
         }
@@ -672,7 +677,7 @@ export function demoPlacementCheck(domainUuid: string, targetHost: string): { ok
       }
       case 'vm_affinity': {
         const others = r.domains.filter((u) => u !== domainUuid && vmsByUUID.has(u))
-        const otherHosts = new Set(others.map((u) => vmsByUUID.get(u)!.host).filter((h) => h !== targetHost))
+        const otherHosts = new Set(others.map((u) => vmsByUUID.get(u)!.host).filter((h) => demoPlace(r, h) !== demoPlace(r, targetHost)))
         if (otherHosts.size > 0) {
           const msg = `affinity rule "${r.name}": placing ${domainUuid} on host ${targetHost} separates it from other hosts (${[...otherHosts].join(', ')})`
           if (isHard) hard.push(msg)
@@ -2104,6 +2109,7 @@ export function handle(method: string, url: URL, body: any): Reply {
         domains: body.domains || [],
         hosts: body.hosts,
         exclude: !!body.exclude,
+        across: body.kind !== 'vm_host' && body.across ? body.across : undefined,
       }
       const existing = demoPlacementRules.findIndex((r) => r.id === id)
       if (existing >= 0) demoPlacementRules[existing] = rule
@@ -2387,7 +2393,7 @@ export function handle(method: string, url: URL, body: any): Reply {
 
     // HA, resource pools, reports
     case 'GET /api/v1/ha/status':
-      return json(w.haStatus())
+      return json(withSites(w.haStatus(), demoHostLabels))
     case 'GET /api/v1/respools':
       return json({ pools: w.respools })
     case 'GET /api/v1/reports':
@@ -2809,13 +2815,26 @@ export function handle(method: string, url: URL, body: any): Reply {
   if (parts[0] === 'reports' && parts.length === 2 && method === 'GET') {
     return { status: 200, type: 'text/html; charset=utf-8', body: '<!doctype html><title>Report</title><p style="font:16px system-ui;padding:2rem">Reports are generated by a real VirtoMir host. This is the online demo.</p>' }
   }
+  if (parts[0] === 'ha' && parts[1] === 'sites' && parts[3] === 'simulate') {
+    const sim = simulateSite(withSites(w.haStatus(), demoHostLabels), decodeURIComponent(parts[2]))
+    return sim ? json(sim) : notFound('no member stands at that site')
+  }
+  if (parts[0] === 'ha' && parts[1] === 'nodes' && parts[3] === 'site' && method === 'PUT') {
+    if (!w.hostByID(parts[2])) return notFound('no such member')
+    const typed = String(body?.site ?? '').trim()
+    const site = typed.toLowerCase().replace(/[^a-z0-9._]+/g, '-').replace(/^[-._]+|-+$/g, '').slice(0, 32)
+    if (typed && !site) return json({ error: "a site's name needs a letter or a digit" }, 422)
+    const { site: _, ...rest } = demoHostLabels[parts[2]] ?? {}
+    demoHostLabels[parts[2]] = site ? { ...rest, site } : rest
+    return json(withSites(w.haStatus(), demoHostLabels))
+  }
   if (parts[0] === 'ha' && parts[1] === 'nodes' && parts[3] === 'simulate') {
     const node = w.HOSTS.find((h) => h.id === parts[2]) ?? w.SELF
     const st = w.haStatus()
     return json({
       node: { id: node.id, name: node.name },
       quorate: true,
-      fencing: node.id === w.HOSTS[2].id ? 'IPMI power off through 10.20.0.113' : 'Redfish power off through the BMC',
+      fencing: node.id === w.HOSTS[2].id ? 'power off through its BMC (ipmi)' : 'power off through its BMC (redfish)',
       canRecover: true,
       steps: st.machines
         .filter((m) => m.owner === node.id)

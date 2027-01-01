@@ -46,28 +46,29 @@ func Violations(rules []Rule, vms []VMRef) []Violation {
 
 		switch r.Kind {
 		case VMAntiAffinity:
-			// Anti-affinity violation: >1 rule VM on the same host
-			hostVMs := make(map[string][]string)
+			// Anti-affinity violation: >1 rule VM in the same place (host, or site …)
+			placeVMs := make(map[string][]string)
 			for _, d := range r.Domains {
 				if vm, ok := runningVMs[d]; ok {
-					hostVMs[vm.HostID] = append(hostVMs[vm.HostID], d)
+					p := r.place(vm.HostID)
+					placeVMs[p] = append(placeVMs[p], d)
 				}
 			}
 
-			seenHosts := make(map[string]bool)
+			seen := make(map[string]bool)
 			for _, d := range r.Domains {
 				if vm, ok := runningVMs[d]; ok {
-					h := vm.HostID
-					if len(hostVMs[h]) > 1 && !seenHosts[h] {
-						seenHosts[h] = true
+					p := r.place(vm.HostID)
+					if len(placeVMs[p]) > 1 && !seen[p] {
+						seen[p] = true
 						out = append(out, Violation{
 							RuleID:      r.ID,
 							RuleName:    r.Name,
 							Kind:        r.Kind,
 							Hard:        hard,
-							DomainUUIDs: hostVMs[h],
-							HostID:      h,
-							Message:     fmt.Sprintf("anti-affinity rule %q violated: multiple VMs (%s) are running on host %s", r.Name, strings.Join(hostVMs[h], ", "), h),
+							DomainUUIDs: placeVMs[p],
+							HostID:      vm.HostID,
+							Message:     fmt.Sprintf("anti-affinity rule %q violated: multiple VMs (%s) are running on %s", r.Name, strings.Join(placeVMs[p], ", "), p),
 						})
 					}
 				}
@@ -76,17 +77,20 @@ func Violations(rules []Rule, vms []VMRef) []Violation {
 		case VMAffinity:
 			// Affinity violation: rule VMs spread over >1 host
 			var runningDomains []string
-			var distinctHosts []string
+			var distinctHosts, distinctPlaces []string
 			for _, d := range r.Domains {
 				if vm, ok := runningVMs[d]; ok {
 					runningDomains = append(runningDomains, d)
 					if !slices.Contains(distinctHosts, vm.HostID) {
 						distinctHosts = append(distinctHosts, vm.HostID)
 					}
+					if p := r.place(vm.HostID); !slices.Contains(distinctPlaces, p) {
+						distinctPlaces = append(distinctPlaces, p)
+					}
 				}
 			}
 
-			if len(distinctHosts) > 1 {
+			if len(distinctPlaces) > 1 {
 				out = append(out, Violation{
 					RuleID:      r.ID,
 					RuleName:    r.Name,
@@ -153,12 +157,12 @@ func Check(rules []Rule, vms []VMRef, uuid, targetHost string) (hard, soft []str
 		case VMAntiAffinity:
 			var conflicting []string
 			for _, vm := range vms {
-				if vm.Running && vm.UUID != uuid && vm.HostID == targetHost && slices.Contains(r.Domains, vm.UUID) {
+				if vm.Running && vm.UUID != uuid && r.place(vm.HostID) == r.place(targetHost) && slices.Contains(r.Domains, vm.UUID) {
 					conflicting = append(conflicting, vm.UUID)
 				}
 			}
 			if len(conflicting) > 0 {
-				msg := fmt.Sprintf("anti-affinity rule %q: placing %s on host %s conflicts with %s already on that host", r.Name, uuid, targetHost, strings.Join(conflicting, ", "))
+				msg := fmt.Sprintf("anti-affinity rule %q: placing %s on host %s conflicts with %s already on that %s", r.Name, uuid, targetHost, strings.Join(conflicting, ", "), strings.Fields(r.place(targetHost))[0])
 				if isHard {
 					hard = append(hard, msg)
 				} else {
@@ -171,7 +175,7 @@ func Check(rules []Rule, vms []VMRef, uuid, targetHost string) (hard, soft []str
 			var otherVMs []string
 			for _, vm := range vms {
 				if vm.Running && vm.UUID != uuid && slices.Contains(r.Domains, vm.UUID) {
-					if vm.HostID != targetHost {
+					if r.place(vm.HostID) != r.place(targetHost) {
 						otherVMs = append(otherVMs, vm.UUID)
 						if !slices.Contains(otherHosts, vm.HostID) {
 							otherHosts = append(otherHosts, vm.HostID)
@@ -289,6 +293,10 @@ func Conflicts(rules []Rule, hostCount int) []string {
 	// (a) Must affinity & must anti-affinity sharing >= 2 domains
 	for _, aff := range affRules {
 		for _, anti := range antiRules {
+			// Together in one site and apart on its hosts go well together.
+			if aff.Across != "" && aff.Across != anti.Across {
+				continue
+			}
 			var common []string
 			for _, d := range aff.Domains {
 				if slices.Contains(anti.Domains, d) {
@@ -366,12 +374,14 @@ func Conflicts(rules []Rule, hostCount int) []string {
 
 		if allPinned {
 			unionHostsMap := make(map[string]bool)
+			unionPlaces := make(map[string]bool)
 			for _, d := range anti.Domains {
 				for _, h := range vmAllowedHosts[d] {
 					unionHostsMap[h] = true
+					unionPlaces[anti.place(h)] = true
 				}
 			}
-			if len(anti.Domains) > len(unionHostsMap) {
+			if len(anti.Domains) > len(unionPlaces) {
 				unionList := make([]string, 0, len(unionHostsMap))
 				for h := range unionHostsMap {
 					unionList = append(unionList, h)

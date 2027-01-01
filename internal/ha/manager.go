@@ -100,6 +100,7 @@ type Event struct {
 type NodeState struct {
 	Node
 	Self     bool      `json:"self"`
+	Site     string    `json:"site,omitempty"`
 	Status   string    `json:"status"` // online, suspect (late), dead
 	LastSeen time.Time `json:"lastSeen,omitempty"`
 	Report   *Report   `json:"report,omitempty"`
@@ -140,6 +141,7 @@ type Status struct {
 	Clustered     bool           `json:"clustered"`
 	Quorum        Quorum         `json:"quorum"`
 	Nodes         []NodeState    `json:"nodes"`
+	Sites         []SiteState    `json:"sites"` // only with two sites or more
 	Machines      []MachineState `json:"machines"`
 	Config        Config         `json:"config"`
 	WatchdogArmed bool           `json:"watchdogArmed"`
@@ -162,6 +164,8 @@ type Manager struct {
 	watchdog Watchdog
 	// Notify, if set, receives warnings and errors (to send them through alert channels).
 	Notify func(subject, message string)
+	// Sites, if set, says which site each member stands in (member ID -> name).
+	Sites func() map[string]string
 	// FilterTargets, if set, filters and orders candidate nodes for restarting a protected
 	// machine according to placement rules (ADR-0062). nil preserves legacy behaviour.
 	// runningOn maps machine UUID → member ID of every protected machine believed running
@@ -177,6 +181,7 @@ type Manager struct {
 	mine       Report             // this member's last heartbeat, shown on its own row
 	replicas   map[string]Replica // by machine UUID
 	recoveries map[string]*recovery
+	witnessUp  bool                 // the witness answered, whoever it votes for
 	confirmed  map[string]time.Time // admin confirmed member is off
 	events     []Event
 	quorum     Quorum
@@ -197,6 +202,8 @@ type recovery struct {
 	fence *FenceResult
 	since time.Time
 	next  time.Time // retry fencing not before
+	// unfenced: the BMC could not switch the member off (yet).
+	unfenced bool
 	// noted keeps "waiting" events from repeating every heartbeat.
 	noted string
 }
@@ -352,7 +359,11 @@ func (m *Manager) Tick(ctx context.Context) {
 	witnessOK := false
 	if cfg.Witness != "" && clustered {
 		c, cancel := context.WithTimeout(ctx, max(interval, time.Second))
-		witnessOK = m.witnessVote(c, cfg.Witness, self, interval)
+		var up bool
+		witnessOK, up = m.witnessVote(c, cfg.Witness, self, interval)
+		m.mu.Lock()
+		m.witnessUp = up
+		m.mu.Unlock()
 		cancel()
 	}
 	wg.Wait()
@@ -480,16 +491,17 @@ func (m *Manager) report(cfg Config) Report {
 
 // witnessVote reports whether the witness gives this member its vote now: a TCP witness
 // does whenever it answers; a lease witness only while this member holds its lease.
-func (m *Manager) witnessVote(ctx context.Context, witness, self string, interval time.Duration) bool {
+func (m *Manager) witnessVote(ctx context.Context, witness, self string, interval time.Duration) (vote, up bool) {
 	kind, addr, group := witnessTarget(witness)
 	if kind != "lease" {
-		return m.dial(ctx, addr) == nil
+		up = m.dial(ctx, addr) == nil
+		return up, up
 	}
 	ok, err := m.lease(ctx, addr, group, self, leaseTTL(interval))
 	if err != nil {
 		m.log.Debug("lease witness", "witness", addr, "err", err)
 	}
-	return ok
+	return ok, err == nil
 }
 
 // countVotes: every member that answered within the timeout is a vote, so is this one and a
@@ -811,8 +823,10 @@ func (m *Manager) Status() Status {
 			count[r.Owner]++
 		}
 	}
+	sites := m.sites()
+	st.Sites = siteStates(cfg, members, sites, count)
 	for _, n := range members {
-		ns := NodeState{Node: n, Self: n.ID == self, Machines: count[n.ID]}
+		ns := NodeState{Node: n, Self: n.ID == self, Site: sites[n.ID], Machines: count[n.ID]}
 		if ns.Self {
 			ns.Status, ns.LastSeen = "online", now
 			if m.mine.NodeID != "" {

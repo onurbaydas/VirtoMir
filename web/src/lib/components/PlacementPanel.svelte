@@ -47,8 +47,13 @@
   let formDomains = $state<string[]>([])
   let formHosts = $state<string[]>([])
   let formExclude = $state(false)
+  let formAcross = $state('')
   let formEnabled = $state(true)
   let vmFilter = $state('')
+
+  // What counts as one place: a host, or any label hosts have ("site", "rack").
+  let places = $derived([...new Set([...Object.values(hostLabels).flatMap((l) => Object.keys(l)), ...(formAcross ? [formAcross] : [])])].sort())
+  const placeName = (label: string) => (label === 'site' ? t('site') : label)
 
   let vmNameMap = $derived(new Map(inventory.map((vm) => [vm.uuid, vm.name])))
   let hostNameMap = $derived(new Map(cluster.members.map((m) => [m.id, m.name])))
@@ -91,6 +96,7 @@
     formDomains = []
     formHosts = []
     formExclude = false
+    formAcross = ''
     formEnabled = true
     dialogError = ''
     vmFilter = ''
@@ -105,6 +111,7 @@
     formDomains = [...rule.domains]
     formHosts = rule.hosts ? [...rule.hosts] : []
     formExclude = !!rule.exclude
+    formAcross = rule.across ?? ''
     formEnabled = rule.enabled !== false
     dialogError = ''
     vmFilter = ''
@@ -160,6 +167,7 @@
         domains: formDomains,
         hosts: formKind === 'vm_host' ? formHosts : undefined,
         exclude: formKind === 'vm_host' ? formExclude : undefined,
+        across: formKind !== 'vm_host' && formAcross ? formAcross : undefined,
       }
 
       if (editingId) {
@@ -311,6 +319,9 @@
                 <span class="strength-tag" class:solid={r.strength === 'must'} class:outlined={r.strength === 'should'}>
                   {r.strength === 'must' ? t('Must') : t('Should')}
                 </span>
+                {#if r.across}
+                  <span class="strength-tag outlined">{t('by {place}', { place: placeName(r.across) })}</span>
+                {/if}
                 {#if !r.enabled}
                   <span class="disabled-pill">{t('Disabled')}</span>
                 {/if}
@@ -463,6 +474,17 @@
         <option value="vm_host">{t('VM-Host Group (Pin to or Exclude from Hosts)')}</option>
       </select>
     </label>
+
+    {#if formKind !== 'vm_host' && places.length}
+      <label class="ui-field">
+        <span class="label">{formKind === 'vm_affinity' ? t('Together on the same') : t('Apart by')}</span>
+        <select class="ui-input" bind:value={formAcross}>
+          <option value="">{t('host')}</option>
+          {#each places as p (p)}<option value={p}>{placeName(p)}</option>{/each}
+        </select>
+        <span class="hint">{t('From the labels of the hosts. A host without the label counts as a place of its own.')}</span>
+      </label>
+    {/if}
 
     <div class="ui-field">
       <span class="label">{t('Rule strength')}</span>

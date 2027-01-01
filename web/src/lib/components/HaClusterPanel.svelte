@@ -10,7 +10,7 @@
   import Trash from '@lucide/svelte/icons/trash'
   import { api, errorText } from '../api'
   import { cluster } from '../cluster.svelte'
-  import { allFailed } from '../reply'
+  import { allFailed, list } from '../reply'
   import { ent, PRIORITIES, type FenceAgent, type HASettings, type HAStatus, type Simulation } from '../enterprise'
   import { session } from '../session.svelte'
   import { toasts } from '../toast.svelte'
@@ -45,6 +45,7 @@
       heartbeatIntervalSec: s.config.heartbeatIntervalSec,
       failoverTimeoutSec: s.config.failoverTimeoutSec,
       witness: s.config.witness ?? '',
+      witnessSite: s.config.witnessSite ?? '',
       watchdog: s.config.watchdog,
       watchdogTimeoutSec: s.config.watchdogTimeoutSec,
       fenceAgents: agents,
@@ -117,6 +118,37 @@
     }
   }
 
+  // The daemon says how in English (internal/ha simulate).
+  function fencingText(s: string): string {
+    const bmc = /^power off through its BMC \((.+)\)$/.exec(s)
+    if (bmc) return t('power off through its BMC ({driver})', { driver: bmc[1] })
+    const dog = /^wait for its hardware watchdog \((\d+)s\)$/.exec(s)
+    if (dog) return t('wait for its watchdog ({n} s)', { n: dog[1] })
+    if (s === 'an admin must confirm it is off') return t('an admin must confirm it is off')
+    if (s === 'an admin must confirm that its hosts are off') return t('an admin must confirm that its hosts are off')
+    if (s === 'nothing to fence') return t('nothing to fence')
+    return s
+  }
+
+  async function simulateSite(site: string) {
+    simError = ''
+    try {
+      sim = await ent.haSimulateSite(site)
+    } catch (e) {
+      simError = errorText(e)
+    }
+  }
+
+  async function setSite(node: string, site: string) {
+    if (site.trim() === (status?.nodes.find((n) => n.id === node)?.site ?? '')) return
+    try {
+      status = await ent.haSetSite(node, site)
+      toasts.push({ kind: 'info', title: t('Site saved') })
+    } catch (e) {
+      toasts.push({ kind: 'error', title: t('Not saved'), detail: errorText(e) })
+    }
+  }
+
   async function unprotect(uuid: string, name: string) {
     try {
       await ent.haDeletePolicy(uuid)
@@ -147,6 +179,8 @@
   // What would go wrong if a host died now, worked out from the saved settings (P3: say it
   // where it matters instead of explaining HA in general).
   const isLease = (w?: string) => !!w?.trim().startsWith('lease://')
+  let sites = $derived(list(status?.sites))
+  let siteNames = $derived([...new Set((status?.nodes ?? []).map((n) => n.site ?? '').filter(Boolean))].sort())
   let risks = $derived.by(() => {
     if (!status?.clustered) return []
     const c = status.config
@@ -159,6 +193,22 @@
       const d = c.fenceAgents[n.id]?.driver ?? ''
       if (n.machines && (d === '' || d === 'manual') && !c.watchdog)
         out.push(`${n.name}: no BMC and no watchdog. If it dies, its ${n.machines} protected machine${n.machines === 1 ? '' : 's'} wait${n.machines === 1 ? 's' : ''} until an admin confirms it is off.`)
+    }
+    for (const s of sites) {
+      if (!s.quorate)
+        out.push(
+          s.witnessHere
+            ? t('Site {site}: the witness stands there too. Without that site the others have {votes} of {total} votes ({required} needed) and restart nothing. Move the witness to a third place.', { site: s.name, votes: s.votes, total: s.totalVotes, required: s.required })
+            : c.witness
+              ? t('Site {site} has most of the hosts: without it the others have {votes} of {total} votes ({required} needed) and restart nothing. Put the same number of hosts in both places.', { site: s.name, votes: s.votes, total: s.totalVotes, required: s.required })
+              : t('Site {site}: without it the others have {votes} of {total} votes ({required} needed) and restart nothing. Add a lease witness at a third place.', { site: s.name, votes: s.votes, total: s.totalVotes, required: s.required }),
+        )
+      else if (s.byHand.length)
+        out.push(
+          s.split
+            ? t('Site {site}: this witness votes for both sides when the sites lose sight of each other, so its machines would wait until an admin confirms that its hosts are off. Use a lease witness (lease://host:port).', { site: s.name })
+            : t('Site {site}: a BMC loses its power together with its site, so its machines would wait until an admin confirms that its hosts are off. Turn on the watchdog below.', { site: s.name }),
+        )
     }
     if (!c.autoFailover && status.machines.some((m) => m.enabled)) out.push( t('Automatic failover is off: machines of a dead host are only restarted by hand.'))
     return out
@@ -197,12 +247,19 @@
   <h2 class="sub">{t('Members and fencing')}</h2>
   <section class="ui-panel table-wrap">
     <table class="t">
-      <thead><tr><th>{t('Host')}</th><th>{t('State')}</th><th>{t('Protected')}</th><th>{t('Memory free')}</th><th>{t('Fencing')}</th><th></th></tr></thead>
+      <thead><tr><th>{t('Host')}</th>{#if status.clustered}<th title={t('The building or data center it stands in')}>{t('Site')}</th>{/if}<th>{t('State')}</th><th>{t('Protected')}</th><th>{t('Memory free')}</th><th>{t('Fencing')}</th><th></th></tr></thead>
       <tbody>
         {#each status.nodes as n (n.id)}
           {@const a = form.fenceAgents[n.id]}
           <tr>
             <td><b>{n.name}</b>{#if n.self} <span class="muted">{t('(this host)')}</span>{/if}{#if q.coordinator === n.id} <span class="chip mono">{t('coordinator')}</span>{/if}</td>
+            {#if status.clustered}
+              <td>
+                {#if admin}
+                  <input class="ui-input site" list="ha-sites" value={n.site ?? ''} placeholder={t('none')} aria-label={t('Site of {name}', { name: n.name })} onchange={(e) => setSite(n.id, e.currentTarget.value)} />
+                {:else}{n.site ?? '—'}{/if}
+              </td>
+            {/if}
             <td>
               <span class="dot {n.status}"></span>{n.status}
               <div class="muted small">{n.self ? '' : `heartbeat ${ago(n.lastSeen)}`}</div>
@@ -247,7 +304,31 @@
         {/each}
       </tbody>
     </table>
+    <datalist id="ha-sites">{#each siteNames as s (s)}<option value={s}></option>{/each}</datalist>
   </section>
+
+  {#if sites.length}
+    <h2 class="sub">{t('If a whole site goes')}</h2>
+    <section class="ui-panel table-wrap">
+      <table class="t">
+        <thead><tr><th>{t('Site')}</th><th>{t('Hosts')}</th><th>{t('Protected')}</th><th>{t('Votes left')}</th><th>{t('Its machines')}</th><th></th></tr></thead>
+        <tbody>
+          {#each sites as s (s.name)}
+            <tr>
+              <td><b>{s.name}</b>{#if s.witnessHere} <span class="muted small">{t('with the witness')}</span>{/if}</td>
+              <td>{s.nodes.map(nameOf).join(', ')}</td>
+              <td class="mono">{s.machines}</td>
+              <td class="mono" class:bad={!s.quorate}>{t('{votes} of {total} ({required} needed)', { votes: s.votes, total: s.totalVotes, required: s.required })}</td>
+              <td class:bad={!s.quorate || s.byHand.length > 0}>
+                {!s.quorate ? t('stay down: no quorum') : !s.machines ? t('none to restart') : s.byHand.length ? t('wait for an admin') : status.config.autoFailover ? t('restart at the other site') : t('wait: automatic failover is off')}
+              </td>
+              <td class="acts"><button class="ui-btn sm ghost" onclick={() => simulateSite(s.name)}><FlaskConical size={13} /> {t('If it went…')}</button></td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </section>
+  {/if}
 
   <h2 class="sub">{t('Settings')} <span class="muted">{t('· the same on every member (version {version})', { version: status.config.version })}</span></h2>
   <section class="ui-panel settings">
@@ -261,6 +342,13 @@
       <label class="ui-field"><span class="label">{t('Witness')}</span>
         <input class="ui-input mono" placeholder="lease://10.0.0.9:8421" bind:value={form.witness} oninput={() => (dirty = true)} disabled={!admin} />
         <span class="hint">{t('An extra vote. lease://host:port is a third machine running virtomird -witness :8421: it votes for one host at a time, so it is safe when the hosts lose sight of each other. host:port (any TCP port, e.g. 22) votes for whoever reaches it.')}</span></label>
+      {#if sites.length && form.witness.trim()}
+        <label class="ui-field"><span class="label">{t('The witness stands')}</span>
+          <select class="ui-input" bind:value={form.witnessSite} onchange={() => (dirty = true)} disabled={!admin}>
+            <option value="">{t('at a place of its own')}</option>
+            {#each siteNames as s (s)}<option value={s}>{t('at site {site}', { site: s })}</option>{/each}
+          </select></label>
+      {/if}
     </div>
     <label class="ui-switch"><input type="checkbox" bind:checked={form.watchdog} onchange={() => (dirty = true)} disabled={!admin} /> {t('Arm the hardware watchdog on hosts with protected machines')}</label>
     {#if form.watchdog}
@@ -310,14 +398,15 @@
   </section>
 {/if}
 
-<Dialog open={!!sim || !!simError} title={sim ? t('If {name} died now', { name: sim.node.name }) : 'Simulation'} onclose={() => { sim = null; simError = '' }} width={620}>
+<Dialog open={!!sim || !!simError} title={sim ? (sim.site ? t('If site {site} went now', { site: sim.site }) : t('If {name} died now', { name: sim.node.name })) : 'Simulation'} onclose={() => { sim = null; simError = '' }} width={620}>
   {#if simError}
     <div class="ui-error-box">{simError}</div>
   {:else if sim}
     <ul class="facts">
+      {#if sim.hosts?.length}<li>{t('Gone with it: {hosts}.', { hosts: sim.hosts.join(', ') })}</li>{/if}
       <li class:bad={!sim.quorate}>{sim.quorate ? t('The others keep quorum.') : t('The others would NOT have quorum.')}</li>
-      <li>{t('It would be fenced: {fencing}.', { fencing: sim.fencing })}</li>
-      <li class:bad={!sim.canRecover}>{sim.canRecover ? 'Its protected machines would be restarted as below.' : t('Its machines would NOT all be restarted automatically.')}</li>
+      <li>{t('It would be fenced: {fencing}.', { fencing: fencingText(sim.fencing) })}</li>
+      <li class:bad={!sim.canRecover}>{sim.canRecover ? t('Its protected machines would be restarted as below.') : t('Its machines would NOT all be restarted automatically.')}</li>
     </ul>
     {#if sim.steps?.length}
       <table class="t">
@@ -353,6 +442,7 @@
   .rec.done { color: var(--ok); }
   .rec.failed, .rec.waiting-confirmation { color: var(--danger); font-weight: 600; }
   .agent { min-width: 240px; display: flex; flex-direction: column; gap: 4px; }
+  .site { width: 130px; }
   .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
   .acts { white-space: nowrap; }
   .acts :global(.ui-btn) { margin: 0 4px 4px 0; }

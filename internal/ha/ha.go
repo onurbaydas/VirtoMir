@@ -43,6 +43,9 @@ type Config struct {
 	// "lease://host:port" of `virtomird -witness`, which gives its vote to one member at a
 	// time and so is safe when the members lose sight of each other but not of it (#22).
 	Witness string `json:"witness,omitempty"`
+	// WitnessSite is the site the witness stands in; "" is a place of its own, which is where
+	// it belongs: a witness that goes down with a site is no help when that site is lost.
+	WitnessSite string `json:"witnessSite,omitempty"`
 	// Watchdog arms the hardware watchdog (/dev/watchdog) on members that run protected
 	// machines: if virtomird hangs or loses quorum and cannot stop them, the host resets
 	// itself. This is what makes failover safe without a BMC.
@@ -203,6 +206,7 @@ type Settings struct {
 	HeartbeatIntervalSec int                   `json:"heartbeatIntervalSec"`
 	FailoverTimeoutSec   int                   `json:"failoverTimeoutSec"`
 	Witness              string                `json:"witness"`
+	WitnessSite          string                `json:"witnessSite,omitempty"`
 	Watchdog             bool                  `json:"watchdog"`
 	WatchdogTimeoutSec   int                   `json:"watchdogTimeoutSec"`
 	FenceAgents          map[string]FenceAgent `json:"fenceAgents"`
@@ -254,6 +258,10 @@ func (s *Store) UpdateSettings(st Settings) (Config, error) {
 	next.HeartbeatIntervalSec = st.HeartbeatIntervalSec
 	next.FailoverTimeoutSec = st.FailoverTimeoutSec
 	next.Witness = strings.TrimSpace(st.Witness)
+	next.WitnessSite = strings.TrimSpace(st.WitnessSite)
+	if next.Witness == "" {
+		next.WitnessSite = ""
+	}
 	next.Watchdog = st.Watchdog
 	next.WatchdogTimeoutSec = st.WatchdogTimeoutSec
 	agents := map[string]FenceAgent{}

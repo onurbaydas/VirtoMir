@@ -49,10 +49,20 @@ describe('demo API', () => {
     expect(call('GET', '/api/v1/hosts/0000000000000000/domains').status).toBe(404)
   })
 
+  it('says what losing a site means', () => {
+    const st = call('GET', '/api/v1/ha/status').json
+    expect(st.sites.map((s: any) => [s.name, s.votes, s.quorate])).toEqual([['ankara', 2, false], ['istanbul', 3, true]])
+    expect(call('POST', '/api/v1/ha/sites/istanbul/simulate').json).toMatchObject({ site: 'istanbul', hosts: ['hv-03'], canRecover: true })
+    expect(call('POST', '/api/v1/ha/sites/nowhere/simulate').status).toBe(404)
+    const moved = call('PUT', '/api/v1/ha/nodes/b2c3d4e5f6071829/site', { site: 'New Site' }).json
+    expect(moved.sites).toHaveLength(3)
+    call('PUT', '/api/v1/ha/nodes/b2c3d4e5f6071829/site', { site: 'ankara' })
+  })
+
   it('serves placement rules, labels, violations and check', () => {
     const p = call('GET', '/api/v1/placement').json
     expect(p.rules.length).toBeGreaterThanOrEqual(3)
-    expect(p.hostLabels['a1b2c3d4e5f60718']).toEqual({ rack: 'r1', zone: 'zone-a' })
+    expect(p.hostLabels['a1b2c3d4e5f60718']).toEqual({ rack: 'r1', site: 'ankara' })
 
     const viols = call('GET', '/api/v1/placement/violations').json
     expect(viols.some((v: any) => v.hard && v.kind === 'vm_anti_affinity')).toBe(true)

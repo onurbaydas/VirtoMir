@@ -109,7 +109,7 @@ export const HOSTS: DemoHost[] = [
     name: 'hv-01',
     self: true,
     baseCpu: 3,
-    labels: { rack: 'r1', zone: 'zone-a' },
+    labels: { rack: 'r1', site: 'ankara' },
     info: {
       hostname: 'hv-01',
       hypervisor: 'QEMU',
@@ -130,7 +130,7 @@ export const HOSTS: DemoHost[] = [
     name: 'hv-02',
     self: false,
     baseCpu: 2,
-    labels: { rack: 'r1', zone: 'zone-a' },
+    labels: { rack: 'r1', site: 'ankara' },
     info: {
       hostname: 'hv-02',
       hypervisor: 'QEMU',
@@ -151,7 +151,7 @@ export const HOSTS: DemoHost[] = [
     name: 'hv-03',
     self: false,
     baseCpu: 2,
-    labels: { rack: 'r2', zone: 'zone-b' },
+    labels: { rack: 'r2', site: 'istanbul' },
     info: {
       hostname: 'hv-03',
       hypervisor: 'QEMU',
@@ -1020,7 +1020,7 @@ export function haStatus(): HAStatus {
       self: h.self,
       status: 'online' as const,
       lastSeen: new Date().toISOString(),
-      machines: onHost(h.id).filter((m) => running(m.state)).length,
+      machines: policies.filter((p) => byUUID(p.uuid)?.host === h.id).length,
       report: {
         nodeId: h.id, name: h.name, time: new Date().toISOString(), quorate: true, configVersion: 14, watchdogArmed: true, watchdogTimeoutSec: 60,
         memTotalKiB: h.info.memoryKiB, memFreeKiB: Math.round(h.info.memoryKiB * 0.45),

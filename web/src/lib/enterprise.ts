@@ -39,6 +39,7 @@ export interface HAConfig {
   heartbeatIntervalSec: number
   failoverTimeoutSec: number
   witness?: string
+  witnessSite?: string
   watchdog: boolean
   watchdogTimeoutSec: number
   fenceAgents: Record<string, FenceAgent>
@@ -50,9 +51,25 @@ export interface HASettings {
   heartbeatIntervalSec: number
   failoverTimeoutSec: number
   witness: string
+  /** The site the witness stands in; '' is a place of its own. */
+  witnessSite?: string
   watchdog: boolean
   watchdogTimeoutSec: number
   fenceAgents: Record<string, FenceAgent>
+}
+
+/** What losing a whole site would mean (ADR-0104). */
+export interface HASite {
+  name: string
+  nodes: string[]
+  machines: number
+  witnessHere?: boolean
+  votes: number
+  totalVotes: number
+  required: number
+  quorate: boolean
+  byHand: string[]
+  split?: boolean
 }
 
 export interface HAReport {
@@ -80,6 +97,7 @@ export interface HANode {
   id: string
   name: string
   self: boolean
+  site?: string
   status: 'online' | 'suspect' | 'dead'
   lastSeen?: string
   report?: HAReport
@@ -120,6 +138,7 @@ export interface HAStatus {
   clustered: boolean
   quorum: HAQuorum
   nodes: HANode[]
+  sites?: HASite[] | null
   machines: HAMachine[]
   config: HAConfig
   watchdogArmed: boolean
@@ -139,6 +158,8 @@ export interface PlanStep {
 
 export interface Simulation {
   node: { id: string; name: string }
+  site?: string
+  hosts?: string[]
   quorate: boolean
   fencing: string
   steps: PlanStep[] | null
@@ -478,6 +499,8 @@ export const ent = {
   haDeletePolicy: (uuid: string) => api.delete<void>(`/api/v1/ha/vms/${enc(uuid)}`),
   haFence: (node: string, action: 'status' | 'off' | 'reboot') => api.post<FenceResult>(`/api/v1/ha/nodes/${enc(node)}/fence`, { action }),
   haConfirmOff: (node: string) => api.post<void>(`/api/v1/ha/nodes/${enc(node)}/confirm-off`),
+  haSetSite: (node: string, site: string) => api.put<HAStatus>(`/api/v1/ha/nodes/${enc(node)}/site`, { site }),
+  haSimulateSite: (site: string) => api.post<Simulation>(`/api/v1/ha/sites/${enc(site)}/simulate`),
   haSimulate: (node: string) => api.post<Simulation>(`/api/v1/ha/nodes/${enc(node)}/simulate`),
 
   respools: async () => list((await api.get<{ pools?: PoolView[] | null }>('/api/v1/respools')).pools),
@@ -649,6 +672,8 @@ export interface PlacementRule {
   domains: string[]
   hosts?: string[]
   exclude?: boolean
+  /** Host label whose value counts as one place ('site', 'rack'); none: by host. */
+  across?: string
 }
 
 export interface PlacementViolation {

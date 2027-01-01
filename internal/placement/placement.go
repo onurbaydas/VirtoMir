@@ -54,6 +54,47 @@ type Rule struct {
 	Domains  []string `json:"domains"`           // VM UUIDs
 	Hosts    []string `json:"hosts,omitempty"`   // for vm_host: cluster member IDs
 	Exclude  bool     `json:"exclude,omitempty"` // for vm_host: must/should NOT run on Hosts
+	// Across is for the two VM-VM kinds: the host label ("site", "rack") whose value counts as
+	// one place, so machines are kept apart or together by building and not by host. "": by host.
+	Across string `json:"across,omitempty"`
+
+	// places is host ID -> value of the Across label, filled in by the store, so that whoever
+	// evaluates a rule needs no labels at hand.
+	places map[string]string
+}
+
+// SiteLabel is the host label that says which building a host stands in (ADR-0104).
+const SiteLabel = "site"
+
+// place is what the rule counts as one place for a host. A host without the label is a place
+// of its own.
+func (r Rule) place(host string) string {
+	if v := r.places[host]; v != "" {
+		return r.Across + " " + v
+	}
+	return "host " + host
+}
+
+// at binds a rule to the labels hosts have now.
+func (r Rule) at(labels map[string]map[string]string) Rule {
+	r.places = nil
+	if r.Across == "" {
+		return r
+	}
+	r.places = make(map[string]string, len(labels))
+	for h, l := range labels {
+		r.places[h] = l[r.Across]
+	}
+	return r
+}
+
+// boundLocked returns copies of rules bound to the labels of now.
+func (s *Store) boundLocked(rules []Rule) []Rule {
+	out := slices.Clone(rules)
+	for i := range out {
+		out[i] = out[i].at(s.labels)
+	}
+	return out
 }
 
 // View represents an immutable snapshot of placement rules and host labels.
@@ -224,7 +265,7 @@ func (s *Store) saveLocked() error {
 func (s *Store) Rules() []Rule {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return slices.Clone(s.rules)
+	return s.boundLocked(s.rules)
 }
 
 // AddRule validates and adds a placement rule. If a rule with the same 16-hex ID
@@ -248,6 +289,13 @@ func (s *Store) AddRule(rule Rule) (Rule, error) {
 	}
 	if rule.Kind == VMHost && len(rule.Hosts) < 1 {
 		return rule, invalidf("vm-host rule requires at least one host")
+	}
+	rule.Across = strings.TrimSpace(rule.Across)
+	if rule.Across == "host" || rule.Kind == VMHost {
+		rule.Across = ""
+	}
+	if rule.Across != "" && !labelRE.MatchString(rule.Across) {
+		return rule, invalidf("%q is not a host label", rule.Across)
 	}
 	if rule.Strength == "" {
 		rule.Strength = Must
@@ -281,7 +329,7 @@ func (s *Store) AddRule(rule Rule) (Rule, error) {
 	// Reject if rule introduces a hard conflict.
 	// Store does not maintain cluster host inventory, so hostCount is passed as 0
 	// to avoid false-positive pigeonhole rejections when only a subset of hosts have labels.
-	conflicts := Conflicts(candidateRules, 0)
+	conflicts := Conflicts(s.boundLocked(candidateRules), 0)
 	if len(conflicts) > 0 {
 		return rule, invalidf("placement conflict: %s", strings.Join(conflicts, "; "))
 	}
@@ -419,6 +467,39 @@ func (s *Store) Labels() map[string]map[string]string {
 	return out
 }
 
+// Sites is the site every host stands in (host ID -> name); hosts without one are left out.
+func (s *Store) Sites() map[string]string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make(map[string]string, len(s.labels))
+	for h, l := range s.labels {
+		if l[SiteLabel] != "" {
+			out[h] = l[SiteLabel]
+		}
+	}
+	return out
+}
+
+var foldTurkish = strings.NewReplacer("ı", "i", "İ", "i", "ş", "s", "Ş", "s", "ğ", "g", "Ğ", "g", "ç", "c", "Ç", "c", "ö", "o", "Ö", "o", "ü", "u", "Ü", "u")
+
+// LabelValue makes a label value of what somebody typed: "Ankara 2" is "ankara-2". "" if
+// nothing of it can be kept.
+func LabelValue(typed string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(foldTurkish.Replace(strings.TrimSpace(typed))) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9', (r == '.' || r == '_') && b.Len() > 0:
+			b.WriteRune(r)
+		case b.Len() > 0 && !strings.HasSuffix(b.String(), "-"):
+			b.WriteByte('-')
+		}
+		if b.Len() == 32 {
+			break
+		}
+	}
+	return strings.TrimRight(b.String(), "-")
+}
+
 // View returns an immutable snapshot view of placement rules and labels.
 func (s *Store) View() View {
 	s.mu.RLock()
@@ -437,7 +518,7 @@ func (s *Store) viewLocked() View {
 	}
 
 	return View{
-		Rules:  slices.Clone(s.rules),
+		Rules:  s.boundLocked(s.rules),
 		Labels: labelsCopy,
 	}
 }
