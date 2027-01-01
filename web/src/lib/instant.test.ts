@@ -30,7 +30,7 @@ describe('instant', () => {
 
   it('the demo starts, moves, discards and proves like a host', () => {
     const ctx = { backups: [{ id: 'web/1', domain: 'web', domainUuid: 'w', created: new Date().toISOString(), sizeBytes: 1e9 }], machines: ['web'] }
-    const ask = (method: string, path: string, body?: unknown) => instantDemo(method, '/instant' + path, body, ctx)
+    const ask = (method: string, path: string, body?: unknown, at = '', search = '') => instantDemo(method, '/instant' + path, body, { ...ctx, query: new URLSearchParams({ path: at, search }) })
     expect(ask('POST', '/sessions', { backup: 'nope', name: 'x' })?.status).toBe(404)
     expect(ask('POST', '/sessions', { backup: 'web/1', name: 'web' })?.status).toBe(409)
     const r = ask('POST', '/sessions', { backup: 'web/1', name: 'web-now' })
@@ -45,6 +45,11 @@ describe('instant', () => {
     db.done('')
     expect((ask('GET', `/looks/${db.result}/databases/postgresql/shop/tables`)!.json as { tables: string[] }).tables).toContain('public.orders')
     expect(ask('GET', `/looks/${db.result}/databases/postgresql/shop/dump`)?.status).toBe(422)
+    const files = ask('GET', `/looks/${db.result}/folder`, undefined, '/home')!.json as { files: { path: string; folder: boolean }[] }
+    expect(files.files).toMatchObject([{ path: '/home/ayse', folder: true }])
+    const mail = ask('GET', `/looks/${db.result}/messages`, undefined, '/var/vmail/example.com/ayse', 'contract deniz')!.json as { messages: unknown[]; searched: number }
+    expect([mail.messages.length, mail.searched]).toEqual([2, 6])
+    expect(ask('GET', `/looks/${db.result}/message`, undefined, '/var/mail/root')?.status).toBe(422)
     expect(ask('DELETE', `/sessions/${db.result}`)?.status).toBe(204)
     expect(ask('GET', `/looks/${db.result}/databases/postgresql/shop/tables`)?.status).toBe(404)
     const before = over().proofs.length

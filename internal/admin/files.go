@@ -58,6 +58,9 @@ func Folder(ctx context.Context, h Host, dir string) ([]File, error) {
 		return nil, err
 	}
 	dir = path.Clean(dir)
+	if w, ok := h.(Windows); ok {
+		return w.folder(ctx, dir)
+	}
 	// stat names a file with a line break in several lines; such a one is left out.
 	out, err := sh(ctx, h, `cd -- "$1" 2>/dev/null || { [ -e "$1" ] && { echo "$1 is not a folder, or may not be opened." >&2; exit 1; }; echo "$1 is not there." >&2; exit 44; }
 find . -mindepth 1 -maxdepth 1 -exec stat -c '@%F	%s	%a	%U	%G	%Y	%n' {} + 2>/dev/null | head -5000

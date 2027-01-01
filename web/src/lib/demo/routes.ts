@@ -1786,7 +1786,7 @@ export function handle(method: string, url: URL, body: any): Reply {
     if (c.job) return json(job('server', c.job.title, c.job.ms, c.job.run), c.status)
     return c.json === undefined ? none() : json(c.json, c.status)
   }
-  const inst = instantDemo(method, '/' + parts.join('/'), body, { backups: w.backups, machines: w.machines.map((x) => x.name) })
+  const inst = instantDemo(method, '/' + parts.join('/'), body, { backups: w.backups, machines: w.machines.map((x) => x.name), query: q })
   if (inst) {
     const { job: j, remove } = inst
     if (remove) w.machines.splice(0, w.machines.length, ...w.machines.filter((x) => x.uuid !== remove))

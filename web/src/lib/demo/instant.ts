@@ -1,5 +1,5 @@
 // The demo's machines from backups, proofs and comparison of backups (docs/instant.md).
-import type { InstantOverview, Measure, Proof, ProofPlan } from '../instant'
+import type { BackupLook, InstantOverview, Measure, Proof, ProofPlan } from '../instant'
 
 const D = 86400e3
 const ago = (days: number) => new Date(Date.now() - days * D).toISOString()
@@ -51,10 +51,41 @@ function proof(name: string, machines: ProofPlan['machines'], backups: DemoBacku
   }
 }
 
+// What is inside the demo's backups; a folder has the size -1.
+const MAILBOXES: BackupLook['mailboxes'] = [
+  { path: '/var/vmail/example.com/ayse', kind: 'maildir', who: 'ayse@example.com', folder: '', messages: 6, sizeBytes: 48 * 2 ** 20 },
+  { path: '/var/vmail/example.com/ayse/.Sent', kind: 'maildir', who: 'ayse@example.com', folder: 'Sent', messages: 3, sizeBytes: 12 * 2 ** 20 },
+  { path: '/var/mail/root', kind: 'mbox', who: 'root', folder: '', messages: 2, sizeBytes: 90_000 },
+]
+const MAIL = [
+  ['Billing <billing@example.net>', 'Invoice 2026-1184'],
+  ['Deniz <deniz@example.com>', 'Re: The contract for next year'],
+  ['Shop <shop@example.com>', 'New order 50213'],
+  ['Deniz <deniz@example.com>', 'The contract for next year'],
+  ['cron@db-01', 'Nightly job finished'],
+  ['News <news@example.org>', 'What changed in December'],
+]
+const LINUX: Record<string, [string, number][]> = {
+  '/': [['etc', -1], ['home', -1], ['srv', -1], ['var', -1]],
+  '/etc': [['fstab', 612], ['hostname', 6], ['hosts', 221], ['passwd', 1743]],
+  '/home': [['ayse', -1]],
+  '/home/ayse': [['contract-2027.odt', 48_211], ['notes.txt', 3_120]],
+  '/srv': [['www', -1]],
+  '/srv/www': [['index.html', 5_120], ['config.php', 2_048]],
+  '/var': [['log', -1], ['vmail', -1]],
+  '/var/log': [['syslog', 1_841_200]],
+}
+const WINDOWS: Record<string, [string, number][]> = {
+  '/': [['C:', -1]],
+  '/C:': [['Users', -1], ['Windows', -1]],
+  '/C:/Users': [['Ayse', -1]],
+  '/C:/Users/Ayse': [['budget.xlsx', 81_920], ['logo.psd', 14_200_000]],
+}
+
 const no = (error: string, status = 422): InstantDemo => ({ status, json: { error } })
 
 /** Answers /instant…; undefined: not one of them. */
-export function instantDemo(method: string, path: string, body: any, ctx: { backups: DemoBackup[]; machines: string[] }): InstantDemo | undefined {
+export function instantDemo(method: string, path: string, body: any, ctx: { backups: DemoBackup[]; machines: string[]; query?: URLSearchParams }): InstantDemo | undefined {
   if (path !== '/instant' && !path.startsWith('/instant/')) return undefined
   const st = (state ??= start(ctx.backups))
   const [, , what, id, action] = path.split('/')
@@ -66,16 +97,30 @@ export function instantDemo(method: string, path: string, body: any, ctx: { back
   if (what === 'looks' && !id) {
     const b = ctx.backups.find((x) => x.id === body?.backup)
     if (!b) return no(`not found: no backup ${body?.backup}`, 404)
-    if (!/db|shop|web|erp/i.test(b.domain)) return no('no MariaDB, MySQL, PostgreSQL or MongoDB server was found in this backup', 409)
     const look = st.looks.find((x) => x.machine.backup === b.id)?.id ?? `look-${++seq}`
-    return { status: 202, job: { kind: 'instant-look', title: 'Find the databases in a backup', result: look, done: () => {
+    return { status: 202, job: { kind: 'instant-look', title: 'Look inside a backup', result: look, done: () => {
       if (st.looks.some((x) => x.id === look)) return
       st.looks.unshift({ id: look, state: 'running', network: 'off', by: 'demo', started: new Date().toISOString(), until: new Date(Date.now() + 3600e3).toISOString(),
-        found: [{ engine: 'postgresql', version: '17.2', databases: [{ name: 'shop', sizeBytes: 812 * 2 ** 20, tables: 4 }, { name: 'crm', sizeBytes: 96 * 2 ** 20, tables: 2 }] }],
+        ready: true, windows: /win/i.test(b.domain), mailboxes: /win/i.test(b.domain) ? [] : MAILBOXES,
+        found: !/db|shop|web|erp/i.test(b.domain) ? [] : [{ engine: 'postgresql', version: '17.2', databases: [{ name: 'shop', sizeBytes: 812 * 2 ** 20, tables: 4 }, { name: 'crm', sizeBytes: 96 * 2 ** 20, tables: 2 }] }],
         machine: { uuid: '', name: `look-${b.domain}`, backup: b.id, domain: b.domain, origin: b.domainUuid, created: b.created, pool: 'default', needBytes: b.sizeBytes, notes: [] } })
     } } }
   }
   if (what === 'looks') {
+    const query = ctx.query ?? new URLSearchParams()
+    const at = query.get('path') || '/'
+    const open = st.looks.find((x) => x.id === id)
+    if (open && action === 'folder') {
+      const files = (open.windows ? WINDOWS : LINUX)[at]
+      return files ? { status: 200, json: { files: files.map(([name, size]) => ({ name, path: (at === '/' ? '/' : at + '/') + name, type: size < 0 ? 'folder' : 'file', folder: size < 0, sizeBytes: Math.max(0, size), changed: open.machine.created })) } } : no('The demo knows only some of the folders; this one needs a real host.')
+    }
+    if (open && action === 'messages') {
+      const box = MAILBOXES.find((m) => m.path === at)
+      if (!box) return no('This mailbox is not in the backup.', 404)
+      const words = (query.get('search') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+      const all = MAIL.slice(0, box.messages).map(([from, subject], i) => ({ id: `cur/${i}`, from, to: box.who, subject, date: new Date(Date.parse(open.machine.created) - (i + 1) * 5.3 * 3600e3).toISOString(), sizeBytes: 2100 + i * 1733 }))
+      return { status: 200, json: { messages: all.filter((m) => words.every((w) => `${m.from} ${m.to} ${m.subject}`.toLowerCase().includes(w))), searched: all.length, more: false } }
+    }
     const [db, last] = path.split('/').slice(6)
     if (!st.looks.some((x) => x.id === id)) return no('not found: this backup is not open any more', 404)
     if (last === 'tables') return { status: 200, json: { tables: db === 'shop' ? ['public.customers', 'public.order_items', 'public.orders', 'public.products'] : ['public.contacts', 'public.notes'] } }

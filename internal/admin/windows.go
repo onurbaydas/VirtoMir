@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -230,4 +231,39 @@ $d=$s.CreateUpdateDownloader();$d.Updates=$c;[void]$d.Download();$i=$s.CreateUpd
 
 func (w Windows) power(ctx context.Context, action string) error {
 	return w.ps(ctx, nil, `& shutdown.exe $(if($a[0] -eq 'reboot'){'/r'}else{'/s'}) /t 2 /c VirtoMir|Out-Null;if($LASTEXITCODE){throw "shutdown.exe ended with $LASTEXITCODE"}`, action)
+}
+
+// WindowsPath is how a file of Windows is called there: /C:/Users is C:\Users.
+func WindowsPath(p string) (string, error) {
+	if err := checkPath(p); err != nil {
+		return "", err
+	}
+	p = strings.TrimPrefix(path.Clean(p), "/")
+	if len(p) < 2 || p[1] != ':' || len(p) > 2 && p[2] != '/' || strings.ContainsAny(p[2:], ":*?\"<>|") {
+		return "", invalidf("a path on Windows looks like /C:/Users")
+	}
+	if len(p) == 2 {
+		p += "/"
+	}
+	return strings.ReplaceAll(p, "/", `\`), nil
+}
+
+// folder lists a folder; / has the drives.
+func (w Windows) folder(ctx context.Context, dir string) ([]File, error) {
+	list := []File{}
+	if dir == "/" {
+		err := w.ps(ctx, &list, `ConvertTo-Json -Compress @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3'|%{@{name=$_.DeviceID;path='/'+$_.DeviceID;type='folder';folder=$true}})`)
+		return list, err
+	}
+	p, err := WindowsPath(dir)
+	if err != nil {
+		return nil, err
+	}
+	err = w.ps(ctx, &list, winTime+`if(-not (Test-Path -LiteralPath $a[0] -PathType Container)){throw "$($a[0]) is not a folder that is there"}
+ConvertTo-Json -Compress @(Get-ChildItem -LiteralPath $a[0] -Force|Select-Object -First 5000|%{$d=[bool]$_.PSIsContainer;@{name=$_.Name;type=$(if($d){'folder'}else{'file'});folder=$d;sizeBytes=[int64]$(if($d){0}else{$_.Length});changed=(T $_.LastWriteTime)}})`, p)
+	for i := range list {
+		list[i].Path = path.Join(dir, list[i].Name)
+	}
+	slices.SortStableFunc(list, func(a, b File) int { return boolCompare(!a.Folder, !b.Folder) })
+	return list, err
 }

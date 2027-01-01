@@ -17,11 +17,16 @@ export interface InstantSession {
   untouched?: boolean
 }
 
-/** A backup that is on for its databases. */
+/** A backup that is on for what is in it. */
 export interface BackupLook extends InstantSession {
   found: { engine: string; version: string; databases: { name: string; sizeBytes: number; tables: number }[]; error?: string }[]
+  mailboxes: { path: string; kind: 'maildir' | 'mbox'; who: string; folder: string; messages: number; sizeBytes: number }[]
+  ready?: boolean
+  windows?: boolean
   until?: string
 }
+export interface InsideFile { name: string; path: string; type: string; folder: boolean; sizeBytes: number; changed: string }
+export interface InsideMail { messages: { id: string; from: string; to: string; subject: string; date: string; sizeBytes: number }[]; searched: number; more: boolean }
 export const ENGINES: Record<string, string> = { mysql: 'MariaDB / MySQL', postgresql: 'PostgreSQL', mongodb: 'MongoDB' }
 
 export type CheckKind = 'service' | 'port' | 'http'
@@ -112,6 +117,7 @@ const base = '/api/v1/instant'
 const enc = encodeURIComponent
 /** host: the cluster member the backup is on, when it is not the one shown. */
 const at = (path: string, host?: string) => (host ? `/api/v1/hosts/${enc(host)}/instant${path}` : base + path)
+const linked = (path: string, host?: string) => (host ? at(path, host) : scoped(at(path)))
 
 export const instant = {
   overview: async (host?: string): Promise<InstantOverview> => {
@@ -119,7 +125,7 @@ export const instant = {
     return {
       settings: r.settings ?? { senseOff: false, moveLimitMiB: 0 },
       sessions: list(r.sessions).map((s) => ({ ...s, machine: { ...s.machine, notes: list(s.machine?.notes) } })),
-      looks: list(r.looks).map((s) => ({ ...s, found: list(s.found).map((f) => ({ ...f, databases: list(f.databases) })) })),
+      looks: list(r.looks).map((s) => ({ ...s, found: list(s.found).map((f) => ({ ...f, databases: list(f.databases) })), mailboxes: list(s.mailboxes) })),
       plans: list(r.plans).map((p) => ({ ...p, machines: list(p.machines).map((m) => ({ ...m, checks: list(m.checks) })) })),
       proofs: list(r.proofs).map((p) => ({ ...p, machines: list(p.machines).map((m) => ({ ...m, checks: list(m.checks) })) })),
       senses: list(r.senses).map((s) => ({ ...s, measures: list(s.measures) })),
@@ -134,9 +140,15 @@ export const instant = {
   tables: async (id: string, engine: string, db: string, host?: string) =>
     list((await api.get<{ tables: string[] }>(at(`/looks/${enc(id)}/databases/${enc(engine)}/${enc(db)}/tables`, host))).tables),
   dumpURL: (id: string, engine: string, db: string, table = '', host?: string) => {
-    const path = at(`/looks/${enc(id)}/databases/${enc(engine)}/${enc(db)}/dump`, host) + (table ? `?table=${enc(table)}` : '')
-    return host ? path : scoped(path)
+    return linked(`/looks/${enc(id)}/databases/${enc(engine)}/${enc(db)}/dump${table ? `?table=${enc(table)}` : ''}`, host)
   },
+  folder: async (id: string, path: string, host?: string) => list((await api.get<{ files: InsideFile[] }>(at(`/looks/${enc(id)}/folder?path=${enc(path)}`, host))).files),
+  messages: async (id: string, path: string, search = '', host?: string): Promise<InsideMail> => {
+    const r = await api.get<Partial<InsideMail>>(at(`/looks/${enc(id)}/messages?path=${enc(path)}&search=${enc(search)}`, host))
+    return { messages: list(r.messages), searched: r.searched ?? 0, more: !!r.more }
+  },
+  fileURL: (id: string, path: string, folder = false, host?: string) => linked(`/looks/${enc(id)}/file?path=${enc(path)}${folder ? '&folder=1' : ''}`, host),
+  messageURL: (id: string, path: string, message = '', host?: string) => linked(`/looks/${enc(id)}/message?path=${enc(path)}${message ? `&id=${enc(message)}` : ''}`, host),
   savePlan: (p: ProofPlan) => api.put<ProofPlan>(`${base}/plans`, p),
   removePlan: (id: string) => api.delete<void>(`${base}/plans/${enc(id)}`),
   runPlan: (id: string) => api.post<Job>(`${base}/plans/${enc(id)}/run`, {}),

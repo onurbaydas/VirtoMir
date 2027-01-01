@@ -28,6 +28,10 @@ func (a *instantAPI) routes(mux *routeMux) {
 	mux.HandleFunc("POST /api/v1/instant/prove", a.prove)                                               // admin
 	mux.HandleFunc("POST /api/v1/instant/looks", a.look)                                                // admin
 	mux.HandleFunc("GET /api/v1/instant/looks/{id}/databases/{engine}/{database}/tables", a.lookTables) // admin
+	mux.HandleFunc("GET /api/v1/instant/looks/{id}/folder", a.lookFolder)                               // admin
+	mux.HandleFunc("GET /api/v1/instant/looks/{id}/file", a.lookFile)                                   // admin
+	mux.HandleFunc("GET /api/v1/instant/looks/{id}/messages", a.lookMessages)                           // admin
+	mux.HandleFunc("GET /api/v1/instant/looks/{id}/message", a.lookMessage)                             // admin
 	mux.HandleFunc("GET /api/v1/instant/looks/{id}/databases/{engine}/{database}/dump", a.lookDump)     // admin
 	mux.HandleFunc("PUT /api/v1/instant/plans", a.putPlan)                                              // admin
 	mux.HandleFunc("DELETE /api/v1/instant/plans/{id}", a.deletePlan)                                   // admin

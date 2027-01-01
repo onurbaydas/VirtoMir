@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/onurbaydas/virtomir/internal/admin"
 	"github.com/onurbaydas/virtomir/internal/atomicfile"
 	"github.com/onurbaydas/virtomir/internal/dr"
 	"github.com/onurbaydas/virtomir/internal/virt"
@@ -97,9 +98,12 @@ type Session struct {
 	Error    string              `json:"error,omitempty"` // why the last move stopped
 	// Untouched: the backup's files are as they were before (said when it is finished).
 	Untouched *bool `json:"untouched,omitempty"`
-	// Found and Until belong to a backup that is open for its databases (look.go).
-	Found []Found    `json:"found,omitempty"`
-	Until *time.Time `json:"until,omitempty"`
+	// These belong to a backup that is open for what is in it (look.go).
+	Ready     bool            `json:"ready,omitempty"`
+	Windows   bool            `json:"windows,omitempty"`
+	Found     []Found         `json:"found,omitempty"`
+	Mailboxes []admin.Mailbox `json:"mailboxes,omitempty"`
+	Until     *time.Time      `json:"until,omitempty"`
 }
 
 // Settings are for the whole host.

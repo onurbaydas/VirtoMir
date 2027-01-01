@@ -16,10 +16,10 @@ func TestLook(t *testing.T) {
 	now := time.Date(2027, 1, 1, 9, 0, 0, 0, time.UTC)
 	s.now = func() time.Time { return now }
 	asked := 0
-	find := func(context.Context, string, func(string)) ([]Found, error) {
+	find := func(context.Context, string, func(string)) (Inside, error) {
 		asked++
 		s.reconcile() // while it comes up nobody throws it away
-		return []Found{{Engine: "mysql", Databases: []FoundDatabase{{Name: "shop"}}}}, nil
+		return Inside{Databases: []Found{{Engine: "mysql", Databases: []FoundDatabase{{Name: "shop"}}}}}, nil
 	}
 	id, err := s.Look(t.Context(), "db/1", "ayse", find, quiet)
 	if err != nil || len(s.Looks()) != 1 || len(s.Sessions()) != 0 {
@@ -62,8 +62,8 @@ func TestLook(t *testing.T) {
 
 	// What goes wrong leaves nothing behind.
 	for name, x := range map[string]func() (string, error){
-		"no database": func() (string, error) {
-			return s.Look(t.Context(), "db/1", "ayse", func(context.Context, string, func(string)) ([]Found, error) { return nil, nil }, quiet)
+		"cannot look": func() (string, error) {
+			return s.Look(t.Context(), "db/1", "ayse", func(context.Context, string, func(string)) (Inside, error) { return Inside{}, errors.New("no") }, quiet)
 		},
 		"no agent": func() (string, error) {
 			f.noAgent = true

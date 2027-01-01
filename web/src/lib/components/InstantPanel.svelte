@@ -11,7 +11,7 @@
   import { machineHref, router } from '../router.svelte'
   import { session } from '../session.svelte'
   import { toasts } from '../toast.svelte'
-  import BackupDatabases from './BackupDatabases.svelte'
+  import BackupInside from './BackupInside.svelte'
   import ConfirmButton from './ConfirmButton.svelte'
   import Dialog from './Dialog.svelte'
 
@@ -159,21 +159,21 @@
     </section>
   {/if}
 
-  {#if data.looks.some((x) => x.found.length)}
+  {#if data.looks.some((x) => x.ready)}
     <section class="ui-panel card">
-      <h2>{t('Backups that are open for their databases')}</h2>
-      {#each data.looks.filter((x) => x.found.length) as s (s.id)}
+      <h2>{t('Backups that are open')}</h2>
+      {#each data.looks.filter((x) => x.ready) as s (s.id)}
         <div class="row">
           <div class="grow">
             <strong>{s.machine.domain}</strong>
-            <span class="hint">{t('{name}, backup of {time}', { name: s.found.flatMap((f) => f.databases.map((d) => d.name)).join(', '), time: when(s.machine.created) })}{s.until ? ` · ${t('thrown away at {time}', { time: when(s.until) })}` : ''}</span>
+            <span class="hint">{t('backup of {time}', { time: when(s.machine.created) })}{s.until ? ` · ${t('thrown away at {time}', { time: when(s.until) })}` : ''}</span>
           </div>
-          <button class="ui-btn sm" disabled={!admin} title={session.why('admin')} onclick={() => (look = s)}>{t('Databases…')}</button>
+          <button class="ui-btn sm" disabled={!admin} title={session.why('admin')} onclick={() => (look = s)}>{t('Look inside…')}</button>
         </div>
       {/each}
     </section>
   {/if}
-  {#if look}<BackupDatabases {look} onclose={() => { look = null; void load() }} />{/if}
+  {#if look}<BackupInside {look} onclose={() => { look = null; void load() }} />{/if}
 
   <section class="ui-panel card">
     <header>

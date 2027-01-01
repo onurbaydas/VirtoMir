@@ -77,6 +77,10 @@ func TestInstantAPI(t *testing.T) {
 		{auth.Operator, "POST", "/looks", `{"backup":"web/1"}`, http.StatusForbidden},
 		{auth.Operator, "GET", "/looks/s2/databases/mysql/shop/dump", "", http.StatusForbidden},
 		{auth.Admin, "GET", "/looks/s2/databases/mysql/shop/dump", "", http.StatusNotFound},
+		{auth.Operator, "GET", "/looks/s2/folder?path=/", "", http.StatusForbidden},
+		{auth.Operator, "GET", "/looks/s2/message?path=/var/mail/ali", "", http.StatusForbidden},
+		{auth.Admin, "GET", "/looks/s2/file?path=/etc/hosts", "", http.StatusNotFound},
+		{auth.Admin, "GET", "/looks/none/messages?path=/var/mail/ali", "", http.StatusNotFound},
 		{auth.Admin, "GET", "/looks/none/databases/mysql/shop/tables", "", http.StatusNotFound},
 		{auth.Operator, "POST", "/prove", `{"backup":"web/1"}`, http.StatusForbidden},
 	} {
@@ -107,8 +111,8 @@ func TestWaitDatabases(t *testing.T) {
 		if err != nil || len(got) != 2 || got[0].Error != "it is off" || len(got[1].Databases) != 1 || time.Since(began) > time.Minute {
 			t.Errorf("%+v %v after %s", got, err, time.Since(began))
 		}
-		if _, err := waitDatabases(t.Context(), []string{"postgresql"}, ask, 3*time.Second, func(string) {}); err == nil || !strings.Contains(err.Error(), "it is off") {
-			t.Errorf("none answers: %v", err)
+		if got, err := waitDatabases(t.Context(), []string{"postgresql"}, ask, 3*time.Second, func(string) {}); err != nil || len(got) != 1 || got[0].Error != "it is off" {
+			t.Errorf("none answers: %v %v", got, err)
 		}
 		if got, err := waitDatabases(t.Context(), nil, ask, time.Second, func(string) {}); err != nil || len(got) != 0 {
 			t.Errorf("none installed: %v %v", got, err)

@@ -7,11 +7,13 @@ import (
 	"slices"
 	"time"
 
+	"github.com/onurbaydas/virtomir/internal/admin"
 	"github.com/onurbaydas/virtomir/internal/virt"
 )
 
-// Databases out of a backup: the backup runs as a machine without a network for as long as
-// somebody takes dumps from it, then it is thrown away. The backup itself is only read.
+// Single things out of a backup (files, mail, databases): the backup runs as a machine without
+// a network for as long as somebody takes something from it, then it is thrown away. The
+// backup itself is only read.
 
 // forLook marks these machines.
 const forLook = "look"
@@ -37,13 +39,20 @@ type FoundDatabase struct {
 	Tables    int    `json:"tables"`
 }
 
-// Finder lists the databases in a machine that has come up.
-type Finder func(ctx context.Context, uuid string, report func(string)) ([]Found, error)
+// Inside is what was found in a backup. Its files can be looked through in any case.
+type Inside struct {
+	Databases []Found
+	Mailboxes []admin.Mailbox
+	Windows   bool // only files there
+}
 
-// Looks are the machines that are on for their databases, newest first.
+// Finder looks around in a machine that has come up.
+type Finder func(ctx context.Context, uuid string, report func(string)) (Inside, error)
+
+// Looks are the machines that are on for what is in them, newest first.
 func (s *Service) Looks() []Session { return s.sessions(forLook) }
 
-// Look starts a backup, finds its databases and answers with the session's ID. A machine that
+// Look starts a backup, finds what is in it and answers with the session's ID. A machine that
 // is on for the same backup already is used again.
 func (s *Service) Look(ctx context.Context, backup, by string, find Finder, report func(string)) (string, error) {
 	if backup == "" {
@@ -55,7 +64,7 @@ func (s *Service) Look(ctx context.Context, backup, by string, find Finder, repo
 	}
 	defer done()
 	for _, x := range s.Looks() {
-		if x.Machine.Backup == backup && x.State == Running && len(x.Found) > 0 {
+		if x.Machine.Backup == backup && x.State == Running && x.Ready {
 			s.use(x.ID, 0)
 			return x.ID, nil
 		}
@@ -77,9 +86,11 @@ func (s *Service) Look(ctx context.Context, backup, by string, find Finder, repo
 	}
 	s.use(x.ID, 1) // it is not thrown away while its system comes up
 	defer s.use(x.ID, -1)
-	found, err := s.findIn(ctx, x, find, report)
+	in, err := s.findIn(ctx, x, find, report)
 	if err == nil {
-		err = s.edit(x.ID, func(y *Session) { y.Found = found })
+		err = s.edit(x.ID, func(y *Session) {
+			y.Found, y.Mailboxes, y.Windows, y.Ready = in.Databases, in.Mailboxes, in.Windows, true
+		})
 	}
 	if err != nil {
 		if derr := s.Discard(x.ID); derr != nil {
@@ -90,27 +101,23 @@ func (s *Service) Look(ctx context.Context, backup, by string, find Finder, repo
 	return x.ID, nil
 }
 
-func (s *Service) findIn(ctx context.Context, x Session, find Finder, report func(string)) ([]Found, error) {
+func (s *Service) findIn(ctx context.Context, x Session, find Finder, report func(string)) (Inside, error) {
 	began := s.now()
 	for {
 		if err := sleep(ctx, s.every); err != nil {
-			return nil, err
+			return Inside{}, err
 		}
 		ran := s.now().Sub(began).Round(time.Second)
 		st, err := s.o.Host.InstantState(x.Machine)
 		switch {
 		case err != nil:
-			return nil, err
+			return Inside{}, err
 		case !st.Running:
-			return nil, fmt.Errorf("the system in the backup stopped by itself after %s", ran)
+			return Inside{}, fmt.Errorf("the system in the backup stopped by itself after %s", ran)
 		case st.Agent:
-			found, err := find(ctx, x.Machine.UUID, report)
-			if err == nil && len(found) == 0 {
-				err = errors.New("no MariaDB, MySQL, PostgreSQL or MongoDB server was found in this backup")
-			}
-			return found, err
+			return find(ctx, x.Machine.UUID, report)
 		case !st.Channel && ran >= quietTime, ran >= lookBoot:
-			return nil, errors.New("the system in the backup has no guest agent that answers, and nobody can ask for its databases without one. “Start now…” runs the backup with a console instead")
+			return Inside{}, errors.New("the system in the backup has no guest agent that answers, and nobody can look inside without one. “Start now…” runs the backup with a console instead")
 		}
 		report(fmt.Sprintf("waiting for its system (%s)…", ran))
 	}
@@ -135,7 +142,7 @@ func (s *Service) OpenLook(id string) (x Session, done func(), err error) {
 	if x, err = s.session(id); err != nil {
 		return x, nil, err
 	}
-	if x.Purpose != forLook || x.State != Running || len(x.Found) == 0 {
+	if x.Purpose != forLook || x.State != Running || !x.Ready {
 		return x, nil, fmt.Errorf("%w: this backup is not open any more", ErrNotFound)
 	}
 	s.use(id, 1)
@@ -146,5 +153,5 @@ func (s *Service) OpenLook(id string) (x Session, done func(), err error) {
 func (s *Service) lookOver(x Session) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return x.Purpose == forLook && s.using[x.ID] == 0 && (x.Until == nil || len(x.Found) == 0 || s.now().After(*x.Until))
+	return x.Purpose == forLook && s.using[x.ID] == 0 && (x.Until == nil || !x.Ready || s.now().After(*x.Until))
 }
