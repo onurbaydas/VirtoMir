@@ -10,6 +10,7 @@
   import { toasts } from '../toast.svelte'
   import ConfirmButton from './ConfirmButton.svelte'
   import Dialog from './Dialog.svelte'
+  import ProxyCaught from './ProxyCaught.svelte'
   let { proxies, rows, name, reload }: { proxies: Proxy[]; rows: ServerRow[]; name: (id: string) => string; reload: () => Promise<void> } = $props()
 
   let p = $state<Proxy | null>(null)
@@ -31,7 +32,7 @@
   }
   const LACKS = $derived({ '': '', server: t('Choose a server'), domain: t('Enter a domain like shop.example.com'), backend: t('Say what is behind it, with its port'), email: t('Let’s Encrypt wants an e-mail address'), certificate: t('Name the files of the certificate and its key'), password: t('Each user needs a password of at least 8 characters') })
   let lacks = $derived(p ? LACKS[missing(p, had)] : '')
-  const full = (): Proxy => ({ ...$state.snapshot(p)!, allow: words(allow) })
+  const full = (): Proxy => ({ ...$state.snapshot(p)!, guard: p!.engine === 'nginx' ? p!.guard : '', allow: words(allow) })
   async function save() {
     try {
       const d = p!.domains[0]
@@ -49,6 +50,8 @@
       toasts.push({ kind: 'error', title: t('Not done'), detail: errorText(e) })
     }
   }
+  let attacks = $state('')
+  let attacked = $derived(proxies.find((x) => x.id === attacks))
   let trying = $state('')
   async function test(x: Proxy) {
     trying = x.id
@@ -66,22 +69,22 @@
 
 <div class="bar"><p class="muted">{t('Nginx or Caddy checks each change itself before it counts; what it does not take is put back.')}</p>
   <button class="ui-btn primary" disabled={!rows.length} onclick={() => edit()}><Plus size={14} /> {t('Publish a site')}</button></div>
-{#if proxies.length}<div class="ui-panel"><table class="t"><thead><tr><th>{t('Domain')}</th><th>{t('Behind it')}</th><th>{t('On')}</th><th>{t('Last test')}</th><th></th></tr></thead><tbody>
+{#if proxies.length}<div class="ui-panel"><table class="t"><thead><tr><th>{t('Domain')}</th><th>{t('Behind it')}</th><th>{t('Server')}</th><th>{t('Last test')}</th><th></th></tr></thead><tbody>
   {#each proxies as x (x.id)}<tr>
     <td>{#each x.domains as d (d)}{#if d.startsWith('*')}<strong>{d}</strong>{:else}<a href="{x.https === 'none' ? 'http' : 'https'}://{d}" target="_blank" rel="noreferrer noopener"><strong>{d}</strong></a>{/if}<br />{/each}
-      {#if x.https === 'none'}<span class="pill warn">{t('no HTTPS')}</span>{/if}{#if list(x.users).length || x.forward}<span class="pill">{t('sign-in')}</span>{/if}{#if list(x.allow).length}<span class="pill">{t('access list')}</span>{/if}</td>
+      {#if x.https === 'none'}<span class="pill warn">{t('no HTTPS')}</span>{/if}{#if list(x.users).length || x.forward}<span class="pill">{t('sign-in')}</span>{/if}{#if list(x.allow).length}<span class="pill">{t('access list')}</span>{/if}{#if x.guard}<span class="pill">{x.guard === 'watch' ? t('firewall watches') : t('firewall')}</span>{/if}</td>
     <td class="small">{#each x.backends as b, i (i)}{b.machine ? machine(b.machine) + ' ' : ''}<span class="mono">{b.address}:{b.port}</span><br />{/each}</td>
     <td>{name(x.server)}<br /><span class="small muted">{x.engine === 'caddy' ? 'Caddy' : 'Nginx'}</span></td>
     <td>{#if x.last}<span class="pill {bad(x.last) ? 'drop' : ''}" title={x.last.error}>{x.last.error ? t('no answer') : t('{status} in {n} ms', { status: x.last.status, n: x.last.millis })}</span>{#if x.last.leads === false}<br /><span class="small">{t('The domain’s DNS leads somewhere else')}</span>{/if}{/if}</td>
-    <td class="right-cell"><button class="ui-btn sm" disabled={trying === x.id} onclick={() => test(x)}>{t('Test')}</button> <button class="ui-btn sm" onclick={() => edit(x)}>{t('Change')}</button>
+    <td class="right-cell">{#if x.guard}<button class="ui-btn sm" onclick={() => (attacks = x.id)}>{t('Attacks…')}</button> {/if}<button class="ui-btn sm" disabled={trying === x.id} onclick={() => test(x)}>{t('Test')}</button> <button class="ui-btn sm" onclick={() => edit(x)}>{t('Change')}</button>
       <ConfirmButton label={t('Delete')} confirm={t('{name} is gone then', { name: x.domains[0] })} failure={t('Not done')} run={async () => (await connections.deleteProxy(x.id), void reload())} /></td></tr>{/each}
 </tbody></table></div>
 {:else}<div class="ui-panel card"><p>{t('Nothing is published yet.')}</p><p class="muted">{t('Point a domain at a server, and choose the machine behind it. The certificate comes by itself.')}</p></div>{/if}
 
-<Dialog open={!!p} width={720} title={p?.id ? t('Change {name}', { name: p.domains[0] }) : t('Publish a site')} onclose={() => (p = null)}>
+<Dialog open={!!p} width={720} title={p?.id ? t('Change the site {name}', { name: p.domains[0] }) : t('Publish a site')} onclose={() => (p = null)}>
   {#if p}<div class="deck-form">
     <label class="ui-field"><span class="label">{t('Domain')}</span><input class="ui-input mono" value={p.domains.join(' ')} oninput={(e) => (p!.domains = words(e.currentTarget.value))} placeholder="shop.example.com" autocapitalize="off" spellcheck="false" /></label>
-    <div class="row"><label class="ui-field"><span class="label">{t('On')}</span><select class="ui-input" bind:value={p.server} disabled={!!p.id}>{#each rows as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select></label>
+    <div class="row"><label class="ui-field"><span class="label">{t('Server')}</span><select class="ui-input" bind:value={p.server} disabled={!!p.id}>{#each rows as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</select></label>
       <label class="ui-field"><span class="label">{t('Program')}</span><select class="ui-input" bind:value={p.engine} disabled={!!p.id}><option value="caddy">Caddy</option><option value="nginx">Nginx</option></select></label></div>
     <span class="label">{t('Behind it')}</span>
     {#each p.backends as b, i (i)}<div class="row">
@@ -93,6 +96,9 @@
     <div class="row"><label class="ui-field"><span class="label">HTTPS</span><select class="ui-input" bind:value={p.https}><option value="auto">{t('Certificate from Let’s Encrypt')}</option><option value="files">{t('My own certificate')}</option><option value="none">{t('None: everybody on the way can read along')}</option></select></label>
       {#if p.https === 'auto'}<label class="ui-field"><span class="label">{t('E-mail for Let’s Encrypt')}</span><input class="ui-input" type="email" bind:value={p.email} /></label>{/if}</div>
     {#if p.https === 'files'}<div class="row"><label class="ui-field"><span class="label">{t('Certificate (file on the server)')}</span><input class="ui-input mono" bind:value={p.certificate} placeholder="/etc/ssl/site.crt" /></label><label class="ui-field"><span class="label">{t('Key')}</span><input class="ui-input mono" bind:value={p.key} placeholder="/etc/ssl/site.key" /></label></div>{/if}
+    <label class="ui-field"><span class="label">{t('Web application firewall')}</span><select class="ui-input" value={p.engine === 'nginx' ? (p.guard ?? '') : ''} disabled={p.engine !== 'nginx'} onchange={(e) => (p!.guard = e.currentTarget.value as Proxy['guard'])}>
+      <option value="">{t('Off')}</option><option value="watch">{t('Only watch: write down what looks like an attack')}</option><option value="block">{t('Stop what looks like an attack')}</option></select>
+      <span class="hint">{p.engine !== 'nginx' ? t('Only Nginx has one.') : t('Attacks on the site itself, like SQL injection, by the OWASP rules. Watch for some days first: it can take normal requests for attacks.')}</span></label>
     <details><summary>{t('Who may come in')}</summary><div class="deck-form">
       {#each p.users ?? [] as u, i (i)}<div class="row"><input class="ui-input" bind:value={u.name} placeholder={t('User')} aria-label={t('User')} autocomplete="off" /><input class="ui-input" type="password" bind:value={u.password} placeholder={had.includes(u.name) ? t('unchanged') : t('Password')} aria-label={t('Password')} autocomplete="new-password" /><button class="ui-btn sm" onclick={() => p!.users!.splice(i, 1)}>{t('Remove')}</button></div>{/each}
       <div><button class="ui-btn sm" disabled={p.https === 'none' || !!p.forward} title={p.https === 'none' ? t('Passwords need HTTPS') : ''} onclick={() => (p!.users = [...(p!.users ?? []), { name: '', password: '' }])}>{t('Add a user with a password')}</button>
@@ -114,3 +120,5 @@
   </div>{/if}
   {#snippet footer()}<button class="ui-btn" onclick={() => (p = null)}>{t('Cancel')}</button><button class="ui-btn" disabled={!!lacks} onclick={show}>{t('Show the configuration')}</button><button class="ui-btn primary" disabled={!!lacks} title={lacks} onclick={save}>{p?.id ? t('Save') : t('Publish')}</button>{/snippet}
 </Dialog>
+
+{#if attacked}<ProxyCaught proxy={attacked} {reload} onclose={() => (attacks = '')} />{/if}

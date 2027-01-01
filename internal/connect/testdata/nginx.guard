@@ -1,0 +1,18 @@
+# VirtoMir proxy 0a1b2c3d: what looks like an attack
+SecRuleEngine On
+SecRequestBodyAccess On
+SecRequestBodyLimit 12582912
+SecRequestBodyLimitAction ProcessPartial
+SecResponseBodyAccess Off
+SecAuditEngine RelevantOnly
+SecAuditLogParts AHZ
+SecAuditLogType Serial
+SecAuditLogFormat JSON
+SecAuditLog /var/log/nginx/virtomir-guard-0a1b2c3d.json
+SecRule REQUEST_HEADERS:Content-Type "@rx ^(?:application(?:/soap\+|/)|text/)xml" "id:9100001,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=XML"
+SecRule REQUEST_HEADERS:Content-Type "@rx ^application/(?:[a-z0-9.-]+\+)?json" "id:9100002,phase:1,t:none,t:lowercase,pass,nolog,ctl:requestBodyProcessor=JSON"
+Include @setup@
+SecAction "id:9100003,phase:1,pass,t:none,nolog,setvar:'tx.allowed_methods=GET HEAD POST OPTIONS PUT PATCH DELETE'"
+SecRule REQUEST_FILENAME "@streq /search" "id:9100101,phase:1,pass,t:none,nolog,ctl:ruleRemoveById=942100"
+Include @rules@/*.conf
+SecRuleRemoveById 941100

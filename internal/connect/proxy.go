@@ -55,6 +55,11 @@ type Proxy struct {
 	PerSecond  int `json:"perSecond,omitempty"`
 	Timeout    int `json:"timeout,omitempty"`
 
+	// Guard is the web application firewall (guard.go): "" off, watch or block. Fine are
+	// its exceptions.
+	Guard string   `json:"guard,omitempty"`
+	Fine  []Exempt `json:"fine,omitempty"`
+
 	// Written is the hash of the configuration as it was written: another one was changed by hand.
 	Written string    `json:"written,omitempty"`
 	Last    *Answer   `json:"last,omitempty"`
@@ -207,7 +212,7 @@ func (p *Proxy) Check() error {
 	if p.PerSecond > 0 && p.Engine == "caddy" {
 		return admin.Invalidf("Caddy cannot limit requests per visitor without a plugin: choose Nginx")
 	}
-	return nil
+	return p.checkGuard()
 }
 
 // isURL takes a web address of signs that mean nothing in a configuration, with a real host.
@@ -277,6 +282,9 @@ func (p Proxy) Nginx(ready bool) string {
 		size = strconv.Itoa(p.MaxBodyMiB) + "m"
 	}
 	line("    client_max_body_size %s;", size)
+	if p.Guard != "" {
+		line("    modsecurity on;\n    modsecurity_rules_file /etc/nginx/%s.guard;", p.name())
+	}
 	if p.Remember {
 		line("    add_header Strict-Transport-Security \"max-age=31536000\" always;")
 	}
@@ -327,7 +335,8 @@ func (p Proxy) Nginx(ready bool) string {
 	return b.String()
 }
 
-// nginxFiles is the site and, after a mark, the file with the passwords.
+// nginxFiles is the site and, each after a mark, the files with the passwords and with the
+// rules of the firewall.
 func (p Proxy) nginxFiles(ready bool) []byte {
 	b := &strings.Builder{}
 	b.WriteString(p.Nginx(ready))
@@ -336,6 +345,9 @@ func (p Proxy) nginxFiles(ready bool) []byte {
 		for _, u := range p.Users {
 			b.WriteString(u.Name + ":" + u.Hash + "\n")
 		}
+	}
+	if p.Guard != "" && ready {
+		b.WriteString("@@guard\n" + p.GuardRules())
 	}
 	return []byte(b.String())
 }
@@ -434,14 +446,20 @@ up() { systemctl enable "$1" >/dev/null 2>&1; systemctl reload-or-restart "$1" &
 `
 
 // nginxScript: $3 name, $4 "off" to take the site away.
-const nginxScript = sureScript + admin.SiteDirs + `f="$a/$3$x"; u=/etc/nginx/$3.users; l=; [ -z "$e" ] || l="$e/$3"
-byhand "$1" "$2" "$f"; save "$f" "$u"; had=; [ -z "$l" ] || [ ! -e "$l" ] || had=1
-undo() { back "$f" "$u"; [ -z "$l" ] || if [ -n "$had" ]; then [ -e "$l" ] || ln -s "$f" "$l"; else rm -f "$l"; fi; }
-if [ "$4" = off ]; then rm -f "$f" "$u"; [ -z "$l" ] || rm -f "$l"
+const nginxScript = sureScript + admin.SiteDirs + `f="$a/$3$x"; u=/etc/nginx/$3.users; g=/etc/nginx/$3.guard; j=` + guardLog + `${3#virtomir-proxy-}.json; l=; [ -z "$e" ] || l="$e/$3"
+byhand "$1" "$2" "$f"; save "$f" "$u" "$g"; had=; [ -z "$l" ] || [ ! -e "$l" ] || had=1
+undo() { back "$f" "$u" "$g"; [ -z "$l" ] || if [ -n "$had" ]; then [ -e "$l" ] || ln -s "$f" "$l"; else rm -f "$l"; fi; }
+if [ "$4" = off ]; then rm -f "$f" "$u" "$g" "$j"; [ -z "$l" ] || rm -f "$l"
 else
-  mkdir -p ` + acmeRoot + `; awk -v f="$keep/site" -v u="$keep/users" '$0=="@@users"{f=u;next}{print >f}' && cat "$keep/site" >"$f" || { undo; exit 1; }
-  if [ -s "$keep/users" ]; then ( umask 077; cat "$keep/users" >"$u" ); g=$(sed -n 's/^[ \t]*user[ \t][ \t]*\([^ ;]*\).*/\1/p' /etc/nginx/nginx.conf | head -1); chgrp "$(id -gn "${g:-nginx}" 2>/dev/null || echo root)" "$u"; chmod 640 "$u"; else rm -f "$u"; fi
-  [ -z "$l" ] || [ -e "$l" ] || ln -s "$f" "$l"; label -R "$f" ` + acmeRoot + `; reach httpd_can_network_connect
+  mkdir -p ` + acmeRoot + `; awk -v f="$keep/site" -v u="$keep/users" -v g="$keep/guard" '$0=="@@users"{f=u;next}$0=="@@guard"{f=g;next}{print >f}' && cat "$keep/site" >"$f" || { undo; exit 1; }
+  if [ -s "$keep/users" ]; then ( umask 077; cat "$keep/users" >"$u" ); w=$(sed -n 's/^[ \t]*user[ \t][ \t]*\([^ ;]*\).*/\1/p' /etc/nginx/nginx.conf | head -1); chgrp "$(id -gn "${w:-nginx}" 2>/dev/null || echo root)" "$u"; chmod 640 "$u"; else rm -f "$u"; fi
+  if [ -s "$keep/guard" ]; then
+    s=/etc/modsecurity/crs/crs-setup.conf; r=/usr/share/modsecurity-crs/rules
+    [ -d $r ] || { s=/etc/httpd/modsecurity.d/crs-setup.conf; r=/usr/share/mod_modsecurity_crs/rules; }
+    sed -e "s#@setup@#$s#" -e "s#@rules@#$r#" "$keep/guard" >"$g"
+    [ ! -d /etc/logrotate.d ] || printf '%s\n' "` + guardLog + `*.json {" '  size 20M' '  rotate 2' '  copytruncate' '  compress' '  missingok' '  notifempty' '}' >/etc/logrotate.d/virtomir-guard
+  else rm -f "$g" "$j"; fi
+  [ -z "$l" ] || [ -e "$l" ] || ln -s "$f" "$l"; label -R "$f" "$g" ` + acmeRoot + `; reach httpd_can_network_connect
 fi
 if ! why=$(nginx -t 2>&1); then undo; echo "Not changed. Nginx says:" >&2; echo "$why" | tail -4 >&2; exit 1; fi
 if [ "$4" != off ] && ! nginx -T 2>/dev/null | grep -qxF "# configuration file ${l:-$f}:"; then undo; echo "Not changed: nginx.conf does not read the files in $a." >&2; exit 1; fi
@@ -612,6 +630,11 @@ func (m *Manager) SaveProxy(ctx context.Context, p Proxy, force bool, w io.Write
 			say(w, "Installing %s…", s)
 			return admin.Install(ctx, h, s, w)
 		}); err != nil {
+			return p, err
+		}
+	}
+	if p.Guard != "" {
+		if err := m.ensureGuard(ctx, h, w); err != nil {
 			return p, err
 		}
 	}

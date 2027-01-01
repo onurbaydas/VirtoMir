@@ -26,13 +26,21 @@ export interface Proxy {
   id: string; server: string; engine: 'nginx' | 'caddy'; domains: string[]; backends: Backend[]; balance: 'round' | 'least' | 'address'; health?: string
   https: 'auto' | 'files' | 'none'; email?: string; certificate?: string; key?: string; remember?: boolean
   headers?: { name: string; value: string }[]; users?: { name: string; password?: string }[]; forward?: { url: string; signIn?: string; headers?: string[] } | null
-  allow?: string[]; maxBodyMiB?: number; perSecond?: number; timeout?: number; last?: Answer; changed?: string
+  allow?: string[]; maxBodyMiB?: number; perSecond?: number; timeout?: number; guard?: '' | 'watch' | 'block'; fine?: { rule: number; path?: string }[]; last?: Answer; changed?: string
 }
+export interface Catch { rule: number; what: string; times: number; stopped: number; last: string; paths: string[]; from: string[]; example: string }
+export interface Caught { mode: 'watch' | 'block'; requests: number; stopped: number; since?: string; catches: Catch[] }
 export interface ReverseTunnel { id: string; name: string; relay: string; address: string; sshPort: number; port: number; publicKey: string; created: string }
 export interface Connections { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[] }
 export interface Profile { device: NetDevice; text: string; qr: string }
 
 const q = (force: boolean) => (force ? '?force=true' : '')
+
+/** The exceptions with one more rule, on some paths or ([]) everywhere; each stands there once. */
+export const exceptions = (fine: NonNullable<Proxy['fine']>, rule: number, paths: string[]): NonNullable<Proxy['fine']> => [
+  ...fine.filter((f) => f.rule !== rule || (paths.length > 0 && !paths.includes(f.path ?? ''))),
+  ...(paths.length ? paths.map((path) => ({ rule, path })) : [{ rule }]),
+]
 
 export const connections = {
   list: async (): Promise<Connections> => {
@@ -61,6 +69,10 @@ export const connections = {
   saveProxy: (p: Proxy, force: boolean) => api.put<Job>(`${BASE}/proxies${q(force)}`, sent(p)),
   previewProxy: (p: Proxy) => api.post<{ text: string }>(`${BASE}/proxies/preview`, sent(p)),
   testProxy: (id: string) => api.post<Answer>(`${BASE}/proxies/${enc(id)}/test`, {}),
+  caught: async (id: string): Promise<Caught> => {
+    const c = await api.get<Caught>(`${BASE}/proxies/${enc(id)}/caught`)
+    return { ...c, catches: list(c.catches).map((x) => ({ ...x, paths: list(x.paths), from: list(x.from) })) }
+  },
   deleteProxy: (id: string, force = false) => api.delete<void>(`${BASE}/proxies/${enc(id)}${q(force)}`),
   createTunnel: (b: { name: string; relay: string; address: string }) => api.post<{ tunnel: ReverseTunnel; script: string }>(`${BASE}/tunnels`, b),
   tunnelUp: (id: string) => api.get<{ up: boolean }>(`${BASE}/tunnels/${enc(id)}`),

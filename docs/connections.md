@@ -27,6 +27,11 @@ own; your other sites stay as they are.
 - HTTPS with Let's Encrypt (Caddy by itself, nginx through certbot), with certificates that are on the server, or none.
 - Own headers, a sign-in with a password, an outside sign-in service, allowed addresses, size and time limits;
   requests per second with nginx only.
+- **Web application firewall** (nginx only): looks for attacks on the site itself, like SQL injection, with ModSecurity and the OWASP
+  Core Rule Set from the packages of Debian, Ubuntu, Fedora, or Red Hat systems with EPEL. Let it **only watch** first: **Attacks…**
+  lists what it would have stopped, and a click makes an exception where your site does something unusual by itself. Then let it
+  stop them. Answers and everything after the first 12 MiB of a request are not looked at. Its log has addresses, paths and the
+  piece of the request that was found, but no headers. On Fedora and Red Hat systems the rules bring the httpd package along, which stays off.
 - **Preview** shows the file before anything changes. **Test** asks the site on its server and shows what it answers.
 
 ## Servers behind NAT

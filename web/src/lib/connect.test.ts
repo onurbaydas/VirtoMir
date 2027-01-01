@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('./router.svelte', () => ({ router: {} }))
-import { deviceLink, memberState, missing, newProxy, sent, shareable, type Health, type PrivateNetwork } from './connect'
+import { deviceLink, exceptions, memberState, missing, newProxy, sent, shareable, type Caught, type Health, type PrivateNetwork, type Proxy } from './connect'
 
 const net = { members: [{ server: 'a' }, { server: 'b' }, { server: 'c' }], devices: [] } as unknown as PrivateNetwork
 const link = (from: string, to: string, up: boolean, seen = '') => ({ from, to, up, seen, receivedBytes: 0, sentBytes: 0 })
@@ -58,6 +58,22 @@ describe('the demo', async () => {
     expect(connectDemo(here, 'DELETE', ['networks', n.id, 'devices', d.device.id], null)!.status).toBe(204)
     expect(n.devices).toEqual([])
     expect(connectDemo(here, 'GET', ['networks', n.id, 'health'], null)!.status).toBe(200)
+  })
+  it('keeps each exception of the firewall once', () => {
+    const one = exceptions([], 942100, ['/search', '/login'])
+    expect(one).toEqual([{ rule: 942100, path: '/search' }, { rule: 942100, path: '/login' }])
+    expect(exceptions([...one, { rule: 930120 }], 942100, ['/login', '/a'])).toHaveLength(4)
+    expect(exceptions([...one, { rule: 930120 }], 942100, [])).toEqual([{ rule: 930120 }, { rule: 942100 }])
+    expect(exceptions([{ rule: 942100 }], 942100, ['/a'])).toHaveLength(2)
+  })
+  it('the demo shows what the firewall found until it is excepted', () => {
+    const p = (connectDemo(here, 'GET', [], null)!.json as { proxies: Proxy[] }).proxies[0]
+    const rules = () => (connectDemo(here, 'GET', ['proxies', p.id, 'caught'], null)!.json as Caught).catches.map((c) => c.rule)
+    expect(rules()).toContain(941160)
+    p.fine = [{ rule: 941160 }]
+    expect(rules()).not.toContain(941160)
+    p.guard = ''
+    expect(connectDemo(here, 'GET', ['proxies', p.id, 'caught'], null)!.status).toBe(409)
   })
   it('says what needs a real host', () => {
     expect(connectDemo(here, 'POST', ['tunnels'], {})!.status).toBe(422)

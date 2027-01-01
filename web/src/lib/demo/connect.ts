@@ -27,7 +27,7 @@ function state(here: Here[]) {
       members: two.map((s, i) => ({ server: s.id, address: `10.86.0.${i + 1}`, endpoint: i ? '' : s.address, publicKey: key(s.id), keyMade: iso(-20 * DAY) })),
       devices: [{ id: 'a1b2c3d4', name: 'My phone', address: '10.86.0.20', publicKey: key('phone'), gateway: here[0].id, full: false, created: iso(-9 * DAY), expires: iso(356 * DAY) }],
     }],
-    proxies: [{ id: '5d6e7f80', server: here[0].id, engine: 'caddy', domains: ['shop.example.com'], backends: [{ address: web.address, machine: web.id.startsWith('vm-') ? web.id.slice(3) : undefined, port: 80 }], balance: 'round', https: 'auto', email: 'admin@example.com', last: { at: iso(-3600e3), status: 200, millis: 14, leads: true }, changed: iso(-4 * DAY) }],
+    proxies: [{ id: '5d6e7f80', server: here[0].id, engine: 'nginx', guard: 'watch', fine: [], domains: ['shop.example.com'], backends: [{ address: web.address, machine: web.id.startsWith('vm-') ? web.id.slice(3) : undefined, port: 80 }], balance: 'round', https: 'auto', email: 'admin@example.com', last: { at: iso(-3600e3), status: 200, millis: 14, leads: true }, changed: iso(-4 * DAY) }],
     tunnels: [{ id: '90abcdef', name: 'Branch office', relay: here[0].id, address: 'vpn.example.com', sshPort: 22, port: 22100, publicKey: 'ssh-ed25519 AAAA', created: iso(-2 * DAY) }],
   }
   return st
@@ -85,6 +85,16 @@ export function connectDemo(here: Here[], method: string, parts: string[], body:
     const p = s.proxies.find((x) => x.id === one)
     if (!p) return gone
     if (op === 'POST 3' && sub === 'test') return { status: 200, json: (p.last = { at: iso(), status: 200, millis: 9 + Math.floor(Math.random() * 20), leads: true }) }
+    if (op === 'GET 3' && sub === 'caught') {
+      if (!p.guard) return { status: 409, json: { error: 'this site has no web application firewall' } }
+      const caught = [
+        { rule: 942100, what: 'SQL Injection Attack Detected via libinjection', times: 41, stopped: 41, last: iso(-2 * 3600e3), paths: ['/search', '/login'], from: ['203.0.113.50', '198.51.100.7'], example: "Matched Data: s&sos found within ARGS:q: 1' OR '1'='1" },
+        { rule: 930120, what: 'OS File Access Attempt', times: 9, stopped: 9, last: iso(-9 * 3600e3), paths: ['/download'], from: ['203.0.113.50'], example: 'Matched Data: etc/passwd found within ARGS:file: ../../etc/passwd' },
+        { rule: 941160, what: 'NoScript XSS InjectionChecker: HTML Injection', times: 6, stopped: 6, last: iso(-DAY), paths: ['/admin/pages'], from: ['192.168.1.23'], example: 'Matched Data: <iframe found within ARGS:body: <p>Our map</p><iframe' },
+      ].filter((c) => !p.fine?.some((f) => f.rule === c.rule && !f.path))
+      const n = caught.reduce((a, c) => a + c.times, 0)
+      return { status: 200, json: { mode: p.guard, requests: n + 23, stopped: n, since: iso(-6 * DAY), catches: caught } }
+    }
     if (op === 'DELETE 2') {
       s.proxies = s.proxies.filter((x) => x !== p)
       return { status: 204 }

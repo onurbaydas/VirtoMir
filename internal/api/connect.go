@@ -88,6 +88,7 @@ func (a *connectAPI) routes(mux *routeMux) {
 		"PUT /api/v1/connections/proxies":                                      a.putWebProxy,
 		"POST /api/v1/connections/proxies/preview":                             a.previewWebProxy,
 		"POST /api/v1/connections/proxies/{proxy}/test":                        a.testWebProxy,
+		"GET /api/v1/connections/proxies/{proxy}/caught":                       a.caughtByWebProxy,
 		"DELETE /api/v1/connections/proxies/{proxy}":                           a.deleteWebProxy,
 		"POST /api/v1/connections/tunnels":                                     a.createReverseTunnel,
 		"GET /api/v1/connections/tunnels/{tunnel}":                             a.reverseTunnelState,
@@ -274,6 +275,10 @@ func (a *connectAPI) previewWebProxy(w http.ResponseWriter, r *http.Request) {
 
 func (a *connectAPI) testWebProxy(w http.ResponseWriter, r *http.Request) {
 	a.answer(w, r, func(ctx context.Context) (any, error) { return a.m.TestProxy(ctx, r.PathValue("proxy")) })
+}
+
+func (a *connectAPI) caughtByWebProxy(w http.ResponseWriter, r *http.Request) {
+	a.answer(w, r, func(ctx context.Context) (any, error) { return a.m.CaughtBy(ctx, r.PathValue("proxy")) })
 }
 
 func (a *connectAPI) deleteWebProxy(w http.ResponseWriter, r *http.Request) {
