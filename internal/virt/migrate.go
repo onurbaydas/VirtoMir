@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/digitalocean/go-libvirt"
+	"libvirt.org/go/libvirtxml"
 )
 
 // Live migration between cluster members (ADR-0020) uses libvirt's "client-managed" v3
@@ -314,6 +316,21 @@ func joinNames(xs []string) string {
 			out += ", "
 		}
 		out += x
+	}
+	return out
+}
+
+// DiskFiles are the files behind the disks with these targets (vda …) in a machine's XML.
+func DiskFiles(xml string, targets []string) []string {
+	var x libvirtxml.Domain
+	if x.Unmarshal(xml) != nil || x.Devices == nil {
+		return nil
+	}
+	var out []string
+	for _, d := range x.Devices.Disks {
+		if d.Target != nil && slices.Contains(targets, d.Target.Dev) && d.Source != nil && d.Source.File != nil {
+			out = append(out, d.Source.File.File)
+		}
 	}
 	return out
 }

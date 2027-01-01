@@ -31,6 +31,7 @@ type fakeCluster struct {
 	witness  bool
 	calls    []string
 	gate     chan struct{} // when set, jobs wait for it
+	restart  func()        // called when h3, where the plan runs, has its update installed
 	nextID   int
 }
 
@@ -135,6 +136,10 @@ func (f *fakeCluster) InstallVirtomir(_ context.Context, id string) (string, err
 	defer f.mu.Unlock()
 	f.log("install " + id)
 	return f.newJob(&fakeJob{host: id, kind: "install", onDone: func() {
+		if id == "h3" && f.restart != nil {
+			time.AfterFunc(5*time.Millisecond, f.restart) // it answers with the old version until then
+			return
+		}
 		if id != f.stuck {
 			f.host(id).Version = "0.10.0"
 		}
@@ -446,5 +451,35 @@ func TestPrecheckAsksForTheMigrationAndNamesContainers(t *testing.T) {
 	f.noMove = "h2"
 	if c = r.Precheck(t.Context(), Plan{}, f.hosts[0], f.hosts); c.OK || !strings.Contains(c.Problems[0], "different CPU") {
 		t.Errorf("impossible migration: %+v", c)
+	}
+}
+
+// The daemon that runs the plan is stopped in the middle of its own update: the plan is not
+// failed by that, and goes on in the new one.
+func TestPlanSurvivesItsOwnRestart(t *testing.T) {
+	f := newFake(3)
+	r, s := newOrch(t, f)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	f.restart = stop
+	_ = s.SavePlan(Plan{ID: "p1", HostOrder: []string{"h1", "h2", "h3"}, TargetVersion: "0.10.0", MoveBack: true, State: PlanPlanned})
+	if err := r.Start(ctx, "p1"); err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	p, ok := s.Active()
+	if last := p.Steps[len(p.Steps)-1]; !ok || p.State != PlanRunning || last.HostID != "h3" || last.State != StateRunning {
+		t.Fatalf("after the stop: %s, last %+v", p.State, last)
+	}
+	f.host("h3").Version = "0.10.0"
+	if err := New(Options{Driver: f, Store: s, SelfID: "h3", PollInterval: time.Millisecond, RejoinTimeout: 50 * time.Millisecond}).Start(context.Background(), "p1"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 500 && p.State == PlanRunning; i++ {
+		time.Sleep(2 * time.Millisecond)
+		p, _ = s.Plan("p1")
+	}
+	if p.State != PlanSucceeded || len(p.Maintenance) != 0 || len(f.vms["h3"]) != 1 {
+		t.Fatalf("after the restart: %s, maintenance %v, machines %v: %+v", p.State, p.Maintenance, f.vms["h3"], p.Steps)
 	}
 }

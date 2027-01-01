@@ -138,6 +138,12 @@ func (s *Server) lcmStart(w http.ResponseWriter, r *http.Request) {
 		}
 		versions = append(versions, m.Version)
 	}
+	if b.TargetVersion == "" && s.updater != nil {
+		// The plan has to know what it waits for: a host answers with its old version until it restarts.
+		if st := s.updater.Check(r.Context(), false); st.Latest != nil {
+			b.TargetVersion = st.Latest.Version
+		}
+	}
 	if b.TargetVersion != "" {
 		versions = append(versions, b.TargetVersion)
 	}

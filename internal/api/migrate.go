@@ -137,6 +137,7 @@ func (s *Server) migrateCheck(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &b) {
 		return
 	}
+	s.sweepArrivals() // what an earlier, cut off migration left would be in the way
 	res, err := m.CheckPaths(b.Paths)
 	if err != nil {
 		s.writeError(w, err)
@@ -154,8 +155,11 @@ func (s *Server) migratePrepare(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &b) {
 		return
 	}
+	s.arrivals.expect(b.Name, ownDisks(b.XML, b.Disks))
 	cookie, uri, err := m.MigratePrepare(b.Name, b.XML, b.URI, b.Cookie, b.Flags, b.Disks)
+	s.arrivals.prepared(b.Name)
 	if err != nil {
+		s.sweepArrivals()
 		s.writeError(w, err)
 		return
 	}
@@ -171,7 +175,17 @@ func (s *Server) migrateFinish(w http.ResponseWriter, r *http.Request) {
 	if !s.decode(w, r, &b) {
 		return
 	}
+	if !b.Cancelled {
+		// Before it runs: a disk of a machine that is here must never count as a leftover.
+		if err := s.arrivals.arrived(b.Name); err != nil {
+			s.writeError(w, err)
+			return
+		}
+	}
 	cookie, err := m.MigrateFinish(b.Name, b.URI, b.Cookie, b.Flags, b.Disks, b.Cancelled)
+	if b.Cancelled {
+		s.sweepArrivals()
+	}
 	if !b.Cancelled {
 		s.live.Refresh()
 	}

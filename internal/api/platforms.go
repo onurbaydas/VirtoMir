@@ -307,6 +307,12 @@ if [ -n "$fresh" ] && virtomird -h 2>&1 | grep -q root-login; then
 	again=1
 fi
 for f in /etc/default/virtomird /etc/sysconfig/virtomird; do [ ! -f "$f" ] || listen "$f"; done
+# The packages of 1.6.0 started libvirt before it was set up, and systemd gave up on it.
+if [ "$(systemctl show -p Result --value libvirtd.service 2>/dev/null)" = start-limit-hit ]; then
+	echo "Starting libvirt again"
+	systemctl reset-failed libvirtd.service libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket >/dev/null 2>&1 || true
+	systemctl start libvirtd.service || true
+fi
 systemctl enable --now virtomird
 [ "$again" = 0 ] || systemctl restart virtomird
 VIRTOMIRD_ARGS=""

@@ -420,6 +420,7 @@ type Server struct {
 	fencer          *ha.Fencer
 	netboot         netboot
 	lcmRun          lcmState
+	arrivals        *arrivals // disks made here for machines on their way
 	upgrader        SystemUpgrader
 	engines         *engines.Manager
 	servers         *serverSet
@@ -536,6 +537,7 @@ func NewServer(o Options) *Server {
 		s.contentSync.SetPeers(s)
 	}
 	s.business = newBusinessAPI(s)
+	s.arrivals = openArrivals(s.stateDir, s.log)
 	if s.stateDir != "" {
 		var err error
 		if s.envs, err = newEnvsAPI(s, s.stateDir); err != nil {

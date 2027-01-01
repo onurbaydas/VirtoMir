@@ -238,6 +238,9 @@ func (s stepRun) do(ctx context.Context, kind StepKind, fn func() (string, error
 	s.log(kind, StateRunning, "")
 	msg, err := fn()
 	if err != nil {
+		if ctx.Err() != nil {
+			return err // this host is restarting: the step is still running and goes on afterwards
+		}
 		s.log(kind, StateFailed, err.Error())
 		return err
 	}
@@ -259,6 +262,9 @@ func doneSteps(p Plan, hostID string) map[StepKind]bool {
 func (r *Orchestrator) run(ctx context.Context, planID string) {
 	p, _ := r.o.Store.Plan(planID)
 	members, err := r.o.Driver.Members(ctx)
+	if ctx.Err() != nil {
+		return
+	}
 	if err != nil {
 		r.finish(planID, Member{Name: "cluster"}, PlanFailed, "cannot list the members: "+err.Error())
 		return
@@ -277,7 +283,7 @@ func (r *Orchestrator) run(ctx context.Context, planID string) {
 		if err := r.upgradeHost(ctx, cur, host, members); err != nil {
 			if errors.Is(err, errAborted) {
 				r.finish(planID, host, PlanAborted, "aborted by an administrator; the hosts done so far stay upgraded")
-			} else {
+			} else if ctx.Err() == nil { // else this host restarts with its new version, and goes on then
 				_ = r.o.Store.SetPlanState(planID, PlanFailed, r.o.Now())
 			}
 			return
@@ -419,6 +425,10 @@ func (r *Orchestrator) upgradeHost(ctx context.Context, p Plan, host Member, mem
 				if err := r.gate(ctx); err != nil {
 					return "", err
 				}
+				if r.runsOn(ctx, host.ID, m.VMUUID) { // from before an interruption
+					back++
+					continue
+				}
 				jobID, err := d.MoveVM(ctx, m.TargetHostID, m.VMUUID, host.ID)
 				if err == nil {
 					err = r.waitJob(ctx, m.TargetHostID, jobID)
@@ -434,6 +444,12 @@ func (r *Orchestrator) upgradeHost(ctx context.Context, p Plan, host Member, mem
 		}
 	}
 	return nil
+}
+
+// runsOn reports whether a machine runs on a host.
+func (r *Orchestrator) runsOn(ctx context.Context, hostID, uuid string) bool {
+	vms, err := r.o.Driver.RunningVMs(ctx, hostID)
+	return err == nil && slices.ContainsFunc(vms, func(v VM) bool { return v.UUID == uuid && v.Running })
 }
 
 func joinProblems(p []string) string {

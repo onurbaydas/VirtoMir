@@ -617,6 +617,7 @@ func run(c config, log *slog.Logger) error {
 	safeGo(ctx, log, "connections", apiServer.RunConnections)
 	safeGo(ctx, log, "DR RPO", apiServer.RunDRRPO)
 	apiServer.RunLCM(ctx)
+	go apiServer.RunArrivals(ctx)
 	apiServer.RunK8s(ctx)
 	apiServer.RunBaremetal(ctx)
 	safeGo(ctx, log, "wifi bridges", apiServer.RunWifiBridges)
