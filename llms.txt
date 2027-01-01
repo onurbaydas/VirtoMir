@@ -16,6 +16,7 @@ Install on Debian or Ubuntu with the signed apt repository, on Fedora, RHEL or o
 
 - [Operating systems](https://onurbaydas.github.io/VirtoMir/docs/servers.html): Services, updates, disks, users and more inside hosts, machines and servers
 - [Public clouds](https://onurbaydas.github.io/VirtoMir/docs/clouds.html): AWS, Azure, Google Cloud and Oracle Cloud
+- [Customers and invoices](https://onurbaydas.github.io/VirtoMir/docs/customers.html): Metering, price lists, invoices, credit notes and budgets
 - [Bridge to Wi-Fi](https://onurbaydas.github.io/VirtoMir/docs/wifi-bridge.html): How machines get addresses of a wireless network
 - [Image catalogue](https://onurbaydas.github.io/VirtoMir/docs/image-catalog.html): Cloud images and your own entries
 - [Below other platforms](https://onurbaydas.github.io/VirtoMir/docs/platforms.html): VirtoMir under Terraform, Morpheus, ManageIQ, Foreman and others

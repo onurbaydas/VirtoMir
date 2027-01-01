@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customers, metering and invoices · VirtoMir</title>
+<meta name="description" content="Metering, price lists, invoices, credit notes and budgets.">
+<link rel="canonical" href="https://onurbaydas.github.io/VirtoMir/docs/customers.html">
+<link rel="icon" href="../img/logo.svg" type="image/svg+xml">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="This site as plain text">
+<meta property="og:type" content="website"><meta property="og:title" content="Customers, metering and invoices · VirtoMir"><meta property="og:description" content="Metering, price lists, invoices, credit notes and budgets.">
+<meta property="og:url" content="https://onurbaydas.github.io/VirtoMir/docs/customers.html"><meta property="og:image" content="https://onurbaydas.github.io/VirtoMir/img/social-preview.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css"></head>
+<body><a class="skip" href="#main">Skip to the text</a>
+<header><a class="brand" href="../index.html"><img src="../img/logo.svg" alt="" width="28" height="28">VirtoMir</a>
+<nav aria-label="Site"><a href="../docs/index.html">Docs</a><a href="../demo/">Demo</a><a href="https://github.com/onurbaydas/VirtoMir">GitHub</a></nav></header>
+<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html">All features</a></li><li><a href="../docs/try-in-a-vm.html">Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/clouds.html">Public clouds</a></li><li><a href="../docs/customers.html" aria-current=page>Customers and invoices</a></li><li><a href="../docs/wifi-bridge.html">Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html">Image catalogue</a></li><li><a href="../docs/platforms.html">Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html">Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html">virt-manager</a></li></ul></nav></aside><article><h1 id="customers-metering-and-invoices">Customers, metering and invoices</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#a-customer">A customer</a></li><li><a href="#metering">Metering</a></li><li><a href="#prices">Prices</a></li><li><a href="#invoices">Invoices</a></li><li><a href="#budgets">Budgets</a></li></ul></nav>
+<p>For whoever runs machines for others. Everything here is for admins, under <strong>Customers</strong> and <strong>Invoices</strong>.</p>
+<h2 id="a-customer">A customer</h2>
+<p>A customer owns one or more projects. The members of those projects are its people: they sign in as usual and see only
+the machines of their projects. A project belongs to one customer at most.</p>
+<p>A customer can have a title, a colour, a logo and a domain name of its own. The colour is made darker or lighter where text
+could not be read on it. Logos are PNG files of at most 512 KiB; the page converts JPEG and WebP, and SVG is refused because it
+can carry scripts. The domain has to point to the host, and a proxy in front needs a certificate for it. Before signing in, the
+domain shows the title, the colour and the logo, and nothing else about the customer.</p>
+<h2 id="metering">Metering</h2>
+<p>Every minute VirtoMir writes down what the machines of each project have: processors, memory, disks, backups, traffic, GPUs
+and public IPv4 addresses. A machine that is off counts with its disks and backups. When VirtoMir did not run, those hours are
+not charged; the Invoices page says how many they were.</p>
+<ul>
+<li>Months, days and hours are in UTC.</li>
+<li>Only libvirt machines of VirtoMir hosts are metered, not machines of other platforms or clouds.</li>
+<li>The hours are kept in <code>billing/usage/</code> of the state folder, one file per month, and come out as CSV:
+  <code>GET /api/v1/business/usage?month=2026-12&amp;format=csv</code>.</li>
+</ul>
+<h2 id="prices">Prices</h2>
+<p>A price list has one currency and versions, each valid from a day. New prices begin on a new day, so invoices of earlier months
+still add up. Amounts are exact decimal numbers, never floating point; each line is rounded once, halves away from zero.</p>
+<h2 id="invoices">Invoices</h2>
+<p>A month can be invoiced when it is over. An issued invoice gets the next number without gaps and cannot be changed or deleted,
+only corrected with a credit note. Each document carries the checksum of the one before, so a changed or missing one is noticed
+and shown. Documents can be printed, or fetched as HTML, CSV and JSON.</p>
+<p>VirtoMir takes no payments. The documents are <strong>not</strong> electronic invoices in the sense of a law, such as e-Fatura, XRechnung or
+Factur-X; ask whoever does your taxes what is needed where you are.</p>
+<p>In a cluster, customers, prices and invoices are kept on the host where they were entered. That host asks the others for their
+usage, and issues nothing while one of them does not answer.</p>
+<h2 id="budgets">Budgets</h2>
+<p>A project can have a budget per month. Admins are told at 50, 80 and 100 %. On request new catalogue orders are refused once it
+is used up. Machines that exist are never switched off by a budget.</p><p class="edit"><a href="https://github.com/onurbaydas/VirtoMir/edit/main/docs/customers.md">Improve this page on GitHub</a></p></article></div></main>
+<footer><p>VirtoMir is free software under the AGPL-3.0. <a href="https://github.com/onurbaydas/VirtoMir/issues">Report a problem</a> · <a href="https://github.com/onurbaydas/VirtoMir/security/policy">Security</a> · <a href="../llms.txt">Plain text</a></p></footer>
+</body></html>
