@@ -117,7 +117,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - **Why is it slow?** *(beta, [how it works](diagnose.md))*: one sentence with the likely cause, one remedy and the measurements behind it, for a machine or a host; a button applies it where that is one safe change
 - **Incidents** *(beta)*: alerts that belong together as one, with the likely root first and what was changed shortly before
 - **What happens if…** *(beta)*: what stops and what goes on when a host, storage pool or network is switched off, and whether the other hosts have room when any one dies
-- **Compliance**: security checks of every host (sVirt confinement, SSH root login, host firewall, kernel pointer hiding, core dumps, time sync) with the FIPS mode shown, and a tamper-evident activity log that can be verified
+- **Compliance**: security checks of every host (sVirt confinement, SSH root login, host firewall, kernel pointer hiding, core dumps, time sync) with the FIPS mode shown, and a tamper-evident activity log that can be verified; what this host can show for KVKK, ISO/IEC 27001 and PCI DSS, control by control, and what is left to you ([details](standards.md))
 - **Approvals** *(experimental)*: deleting machines, disks or backups, switching firewalls off, changing users and other powerful actions can wait for a [second administrator](approvals.md); each runs once, with the rights the requester has then, and running one without approval alerts everybody
 - **Rights for a limited time**: “operate this machine until 18:00”, given by an administrator or asked for with a reason; they end by themselves
 - **Transparent Memory Deduplication (KSM)**: monitor and control Kernel Samepage Merging (`/sys/kernel/mm/ksm`), automatically sharing identical memory pages across virtual machines and displaying live saved GiB
@@ -999,6 +999,53 @@ All are `GET`, for the viewer role; the first also for people who may see only t
 | `/api/v1/inventory` | what the calculation is made from |
 
 Sentences come as an English template with values: `{"t": "Give it {n} vCPUs", "v": {"n": "4"}}`.
+
+
+---
+
+Source: https://onurbaydas.github.io/VirtoMir/docs/standards.html
+
+# KVKK, ISO 27001 and PCI DSS
+
+*Experimental. Found under Operations → Compliance, for administrators.*
+
+The tab lists the controls a virtualization host has a part in, and puts next to each what this host can show:
+the security checks of the host and facts of VirtoMir itself. It is no certificate. A standard also asks about
+people, rooms, contracts and the systems inside the machines, and only an auditor can say that it is met.
+
+| Mark | Meaning |
+|---|---|
+| Shown | Everything VirtoMir looks at for this control is in order |
+| Partly | Some of it is, for example four of five machines are backed up |
+| Missing | At least one thing is not in order |
+| Not known | Something could not be read; it never counts as fine |
+| Up to you | VirtoMir has nothing to show for it |
+
+Under almost every control is a line **Left to you**: what the control asks for besides.
+
+## What is looked at
+
+- **Sign-in**: everybody has an account of their own; administrators who signed in within 90 days have a one-time
+  code in VirtoMir. Codes asked for by your sign-in provider are not seen here.
+- **Connection**: VirtoMir is reached over TLS.
+- **Activity log**: there is one, and its chain of checksums adds up.
+- **Second administrator**: [approvals](approvals.md) are switched on.
+- **Alerts**: they go to an e-mail address or another channel.
+- **Machines**: an automatic backup that is not late, a restore test that worked within 100 days, disks encrypted
+  by VirtoMir, a firewall of their own, high availability. Templates do not count. Encryption done inside a machine
+  or by the storage is not seen.
+- **Host**: the checks of the first tab, such as updates, firewall, SSH and time.
+
+In a cluster the tab is about the host you are looking at; choose another one in the sidebar.
+
+**Download as CSV** gives one line per control with the evidence and the time it was looked at.
+
+## The lists
+
+- **KVKK**: the technical measures in table 4.1 of the "Kişisel Veri Güvenliği Rehberi" of the Turkish data
+  protection authority, all 17 of them.
+- **ISO/IEC 27001:2022**: 17 controls of Annex A.
+- **PCI DSS v4.0.1**: 16 requirements. The names are shortened; the wording of the standard counts.
 
 
 ---
