@@ -41,9 +41,11 @@ export interface Tailnet { server: string; control?: string; routes: string[]; e
 export interface TailPeer { name: string; os?: string; addresses: string[]; online: boolean; seen?: string; direct?: boolean; networks: string[]; receivedBytes: number; sentBytes: number }
 export interface TailnetState { state: string; signIn?: string; name?: string; host?: string; addresses: string[]; waiting: string[]; peers: TailPeer[]; health: string[] }
 /** A TCP port of a server with several machines behind it; spare: the first, and the others when it is down. */
-export interface Service { id: string; name: string; server: string; port: number; backends: Backend[]; balance: 'round' | 'least' | 'address' | 'spare'; allow?: string[]; tell?: boolean; changed?: string }
+export interface Service { id: string; name: string; server: string; port: number; backends: Backend[]; balance: 'round' | 'least' | 'address' | 'spare'; allow?: string[]; tell?: boolean; protocol?: 'udp' | ''; once?: boolean; partner?: string; address?: string; changed?: string }
 export interface BackendState { up: boolean; seconds: number; connections: number; total: number; why?: string }
 export interface ServiceState { connections: number; total: number; refused: number; receivedBytes: number; sentBytes: number; backends: BackendState[] }
+/** How the services of one server do; has: the shared addresses it has now. */
+export interface ServerServices { services: Record<string, ServiceState>; has: string[] }
 export interface Connections { networks: PrivateNetwork[]; proxies: Proxy[]; tunnels: ReverseTunnel[]; gateways: Gateway[]; tailnets: Tailnet[]; services: Service[] }
 export interface Profile { device: NetDevice; text: string; qr: string }
 
@@ -94,8 +96,10 @@ export const connections = {
   tunnelUp: (id: string) => api.get<{ up: boolean }>(`${BASE}/tunnels/${enc(id)}`),
   deleteTunnel: (id: string) => api.delete<void>(`${BASE}/tunnels/${enc(id)}`),
   saveService: (b: Service) => api.put<Job>(`${BASE}/services`, b),
-  servicesState: async (server: string): Promise<Record<string, ServiceState>> =>
-    Object.fromEntries(Object.entries((await api.get<Record<string, ServiceState>>(`${BASE}/services/${enc(server)}`)) ?? {}).map(([k, v]) => [k, { ...v, backends: list(v.backends) }])),
+  servicesState: async (server: string): Promise<ServerServices> => {
+    const r = await api.get<Partial<ServerServices>>(`${BASE}/services/${enc(server)}`)
+    return { services: Object.fromEntries(Object.entries(r.services ?? {}).map(([k, v]) => [k, { ...v, backends: list(v.backends) }])), has: list(r.has) }
+  },
   deleteService: (id: string, force = false) => api.delete<Job>(`${BASE}/services/${enc(id)}${q(force)}`),
   saveTailnet: (b: Tailnet & { key?: string }) => api.put<Job>(`${BASE}/tailnets`, b),
   tailnetState: async (server: string): Promise<TailnetState> => {
@@ -172,16 +176,19 @@ export function gatewayLacks(g: NewGateway): '' | 'name' | 'server' | 'address' 
 }
 
 /** What is often shared: its name, its port, and whether only one of them may be used at a time. */
-export const KNOWN_SERVICES: [string, number, Service['balance']][] = [
+/** Name, port, how it is shared, and for UDP whether a question has one answer. */
+export const KNOWN_SERVICES: [string, number, Service['balance'], { udp: true; once: boolean }?][] = [
   ['PostgreSQL', 5432, 'spare'], ['MariaDB / MySQL', 3306, 'spare'], ['Redis', 6379, 'spare'], ['SMTP', 25, 'round'], ['IMAP', 993, 'address'], ['LDAP', 636, 'round'], ['RDP', 3389, 'address'], ['Kubernetes API', 6443, 'round'], ['MQTT', 1883, 'address'],
+  ['DNS (UDP)', 53, 'round', { udp: true, once: true }], ['RADIUS (UDP)', 1812, 'address', { udp: true, once: true }], ['Syslog (UDP)', 514, 'round', { udp: true, once: false }],
 ]
 
 /** What a service still lacks. */
-export function serviceLacks(s: Service): '' | 'name' | 'server' | 'port' | 'backend' {
+export function serviceLacks(s: Service): '' | 'name' | 'server' | 'port' | 'backend' | 'shared' {
   const port = (p: number) => Number.isInteger(p) && p >= 1 && p <= 65535
   if (!s.name.trim()) return 'name'
   if (!s.server) return 'server'
   if (!port(s.port)) return 'port'
   if (!s.backends.length || s.backends.some((b) => (!b.machine && !b.address.trim()) || !port(b.port))) return 'backend'
+  if (s.partner !== undefined && (!s.partner || s.partner === s.server || !/^\d+(\.\d+){3}$/.test(s.address?.trim() ?? ''))) return 'shared'
   return ''
 }

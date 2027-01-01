@@ -71,8 +71,9 @@ own; your other sites stay as they are.
 
 ## Shared services
 
-One TCP port of a server for a database, mail, a game or remote desktops, with several machines behind it. HAProxy does the work,
-as a service of its own (`virtomir-balance`): an HAProxy that is on the server already stays as it is.
+One port of a server for a database, mail, a game or remote desktops, with several machines behind it. HAProxy does the work,
+as a service of its own (`virtomir-balance`): an HAProxy that is on the server already stays as it is. UDP goes through an Nginx of its
+own in the same way (`virtomir-balance-udp`).
 
 - **Shared** in turn, to the least busy, each client to the same machine, or **the first does the work and the others step in**. For
   databases that is the one to choose; copying the data between them is up to the database (replication), and so is making the spare
@@ -81,8 +82,15 @@ as a service of its own (`virtomir-balance`): an HAProxy that is on the server a
   clients connect again. Machines of this host are followed when their address changes.
 - Only the networks you name may come in. The port is opened in firewalld or ufw.
 - The page shows who answers, and how much goes through.
+- **A second server** can have the same service. The two share a free IPv4 address of a network both are in, which clients connect to;
+  keepalived (`virtomir-vrrp`) moves it to the other server within a few seconds when one is gone or its service stops. It stays there
+  when the first comes back, so that nobody is cut off twice. Connections that were open have to be made again.
+- **UDP**: for DNS, RADIUS and the like, say that each question gets one answer; then a machine that gives none is left out for ten
+  seconds. Otherwise nobody can know whether a UDP machine works, and the page does not claim to. The machines see the address of the
+  server in the middle, not the client's.
 
-Linux with systemd is needed. UDP is not passed on. The server in the middle is itself a single one: when it is off, so is the service.
+Linux with systemd is needed. Without a second server the one in the middle is a single one: when it is off, so is the service. In a
+network that only lets known addresses through (most public clouds), a shared address does not work.
 
 ## Servers behind NAT
 

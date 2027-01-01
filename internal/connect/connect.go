@@ -67,6 +67,7 @@ type State struct {
 	Gateways []Gateway `json:"gateways"`
 	Tailnets []Tailnet `json:"tailnets"`
 	Services []Service `json:"services"`
+	Floats   []Float   `json:"floats"`
 }
 
 // Open reads the state of path; empty: it lives in memory. The Manager works also with an error.

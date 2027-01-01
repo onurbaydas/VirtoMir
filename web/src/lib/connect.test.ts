@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock('./router.svelte', () => ({ router: {} }))
-import { deviceLink, exceptions, gatewayLacks, memberState, missing, netsOf, newProxy, sent, serviceLacks, shareable, type Caught, type Health, type PrivateNetwork, type Proxy, type Service } from './connect'
+import { deviceLink, exceptions, gatewayLacks, memberState, missing, netsOf, newProxy, sent, serviceLacks, shareable, type Caught, type Health, type PrivateNetwork, type Proxy, type ServerServices, type Service } from './connect'
 
 const net = { members: [{ server: 'a' }, { server: 'b' }, { server: 'c' }], devices: [] } as unknown as PrivateNetwork
 const link = (from: string, to: string, up: boolean, seen = '') => ({ from, to, up, seen, receivedBytes: 0, sentBytes: 0 })
@@ -106,9 +106,16 @@ describe('the demo', async () => {
     expect(serviceLacks(x)).toBe('')
     expect(serviceLacks({ ...x, port: 0 })).toBe('port')
     expect(serviceLacks({ ...x, backends: [{ address: ' ', port: 3306 }] })).toBe('backend')
+    expect(serviceLacks({ ...x, partner: x.server, address: '10.0.0.3' })).toBe('shared')
+    expect(serviceLacks({ ...x, partner: here[1].id, address: '' })).toBe('shared')
+    expect(serviceLacks({ ...x, partner: here[1].id, address: '10.0.0.3' })).toBe('')
     connectDemo(here, 'PUT', ['services'], x)!.job!.run()
+    expect(connectDemo(here, 'PUT', ['services'], { ...x, protocol: 'udp' })!.status).toBe(202)
     expect(connectDemo(here, 'PUT', ['services'], x)!.status).toBe(409)
-    expect(Object.keys(connectDemo(here, 'GET', ['services', here[0].id], null)!.json as object)).toHaveLength(2)
+    const first = connectDemo(here, 'GET', ['services', here[0].id], null)!.json as ServerServices
+    expect(Object.keys(first.services)).toHaveLength(3)
+    expect(first.has).toEqual(['192.168.50.250'])
+    expect((connectDemo(here, 'GET', ['services', here[1].id], null)!.json as ServerServices).has).toEqual([])
   })
   it('says what needs a real host', () => {
     expect(connectDemo(here, 'POST', ['tunnels'], {})!.status).toBe(422)

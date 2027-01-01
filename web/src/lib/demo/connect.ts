@@ -33,7 +33,8 @@ function state(here: Here[]) {
     tunnels: [{ id: '90abcdef', name: 'Branch office', relay: here[0].id, address: 'vpn.example.com', sshPort: 22, port: 22100, publicKey: 'ssh-ed25519 AAAA', created: iso(-2 * DAY) }],
     gateways: [{ id: '7c8d9e0f', name: 'Ankara office', server: here[0].id, address: '203.0.113.5', peer: '198.51.100.9', ours: ['192.168.50.0/24'], theirs: ['192.168.70.0/24'], changed: iso(-5 * DAY) }],
     tailnets: [{ server: here[0].id, routes: ['192.168.50.0/24'], changed: iso(-3 * DAY) }],
-    services: [{ id: '1b2c3d4e', name: 'PostgreSQL', server: here[0].id, port: 5432, balance: 'spare', backends: [{ address: web.address, machine: web.id.startsWith('vm-') ? web.id.slice(3) : undefined, port: 5432 }, { address: '192.168.50.32', port: 5432 }], allow: ['192.168.50.0/24'], changed: iso(-6 * DAY) }],
+    services: [{ id: '1b2c3d4e', name: 'PostgreSQL', server: here[0].id, port: 5432, balance: 'spare', backends: [{ address: web.address, machine: web.id.startsWith('vm-') ? web.id.slice(3) : undefined, port: 5432 }, { address: '192.168.50.32', port: 5432 }], allow: ['192.168.50.0/24'], changed: iso(-6 * DAY) },
+      ...(here[1] ? [{ id: '1b2c3d4f', name: 'DNS', server: here[0].id, partner: here[1].id, address: '192.168.50.250', port: 53, protocol: 'udp' as const, once: true, balance: 'round' as const, backends: [{ address: '192.168.50.53', port: 53 }, { address: '192.168.50.54', port: 53 }], changed: iso(-2 * DAY) }] : [])],
   }
   return st
 }
@@ -107,16 +108,16 @@ export function connectDemo(here: Here[], method: string, parts: string[], body:
   }
   if (what === 'services') {
     if (op === 'PUT 1') {
-      if (s.services.some((x) => x.id !== body.id && x.server === body.server && x.port === body.port)) return { status: 409, json: { error: `port ${body.port} is used already` } }
+      if (s.services.some((x) => x.id !== body.id && x.port === body.port && (x.protocol || '') === (body.protocol || '') && [x.server, x.partner].some((y) => y && [body.server, body.partner].includes(y)))) return { status: 409, json: { error: `port ${body.port} is used already` } }
       const x: Service = { ...body, id: body.id || id(), changed: iso() }
       x.backends = x.backends.map((b) => (b.machine ? { ...b, address: here.find((y) => y.id === 'vm-' + b.machine)?.address ?? '' } : b))
       return { status: 202, job: { title: `Service ${x.name}`, ms: 2500, run: () => (s.services = [...s.services.filter((y) => y.id !== x.id), x]) } }
     }
     if (op === 'GET 2') {
-      const own = s.services.filter((x) => x.server === one)
+      const own = s.services.filter((x) => x.server === one || x.partner === one)
       if (!own.length) return gone
-      return { status: 200, json: Object.fromEntries(own.map((x) => [x.id, { connections: 14, total: 20931, refused: 3, receivedBytes: 1_900_000_000, sentBytes: 7_400_000_000,
-        backends: x.backends.map((_, i) => ({ up: true, seconds: 5 * 86400, connections: x.balance === 'spare' ? (i ? 0 : 14) : Math.ceil(14 / x.backends.length), total: x.balance === 'spare' ? (i ? 212 : 20719) : Math.ceil(20931 / x.backends.length) })) }])) }
+      return { status: 200, json: { has: own.filter((x) => x.server === one && x.address).map((x) => x.address), services: Object.fromEntries(own.map((x) => [x.id, x.protocol === 'udp' ? { connections: 0, total: 0, refused: 0, receivedBytes: 0, sentBytes: 0, backends: [] } : { connections: 14, total: 20931, refused: 3, receivedBytes: 1_900_000_000, sentBytes: 7_400_000_000,
+        backends: x.backends.map((_, i) => ({ up: true, seconds: 5 * 86400, connections: x.balance === 'spare' ? (i ? 0 : 14) : Math.ceil(14 / x.backends.length), total: x.balance === 'spare' ? (i ? 212 : 20719) : Math.ceil(20931 / x.backends.length) })) }])) } }
     }
     const x = s.services.find((y) => y.id === one)
     if (!x) return gone
