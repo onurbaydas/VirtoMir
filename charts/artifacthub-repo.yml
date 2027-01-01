@@ -1,0 +1,5 @@
+# Read by Artifact Hub from the chart repository. The ID appears there once the repository was
+# added; with it the charts are marked as coming from a verified publisher:
+# repositoryID:
+owners:
+  - name: onurbaydas

@@ -1,0 +1,52 @@
+apiVersion: v1
+entries:
+  virtomir-csi:
+  - annotations:
+      artifacthub.io/category: storage
+      artifacthub.io/license: MPL-2.0
+    apiVersion: v2
+    appVersion: 1.6.0
+    created: "2027-01-01T10:14:56.79720327Z"
+    description: Persistent volumes for Kubernetes on VirtoMir machines (KVM), as
+      virtio disks of the nodes
+    digest: e47af6454c153da2314a1d8edadd67b0c099eee70ec2d2409220ae618f8314f1
+    home: https://github.com/onurbaydas/VirtoMir
+    icon: https://raw.githubusercontent.com/onurbaydas/VirtoMir/main/docs/brand/logo-512.png
+    keywords:
+    - csi
+    - storage
+    - kvm
+    - libvirt
+    - virtualization
+    name: virtomir-csi
+    sources:
+    - https://github.com/onurbaydas/VirtoMir/tree/main/integrations/virtomir-csi
+    type: application
+    urls:
+    - https://onurbaydas.github.io/VirtoMir/charts/virtomir-csi-1.6.0.tgz
+    version: 1.6.0
+  virtomir-operator:
+  - annotations:
+      artifacthub.io/category: integration-delivery
+      artifacthub.io/license: MPL-2.0
+    apiVersion: v2
+    appVersion: 1.6.0
+    created: "2027-01-01T10:14:56.797511229Z"
+    description: VirtoMir virtual machines and projects as Kubernetes objects
+    digest: daaeadd94f2802b95f32e90f4a242075095fee622ce275f9f4c1cbafaf48d369
+    home: https://github.com/onurbaydas/VirtoMir
+    icon: https://raw.githubusercontent.com/onurbaydas/VirtoMir/main/docs/brand/logo-512.png
+    keywords:
+    - operator
+    - kvm
+    - libvirt
+    - virtualization
+    - virtual-machines
+    name: virtomir-operator
+    sources:
+    - https://github.com/onurbaydas/VirtoMir/tree/main/integrations/virtomir-operator
+    type: application
+    urls:
+    - https://onurbaydas.github.io/VirtoMir/charts/virtomir-operator-1.6.0.tgz
+    version: 1.6.0
+generated: "2027-01-01T10:14:56.796680648Z"
