@@ -73,6 +73,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/virt"
 	"github.com/onurbaydas/virtomir/internal/vmware"
 	"github.com/onurbaydas/virtomir/internal/wifibridge"
+	"github.com/onurbaydas/virtomir/internal/workflows"
 	"github.com/onurbaydas/virtomir/internal/zfsrep"
 )
 
@@ -347,6 +348,7 @@ type Server struct {
 	envs            *envsAPI // nil without a state folder
 	traffic         *flowsAPI
 	gitops          *gitops.Engine // machines from YAML files in Git
+	workflows       *workflows.Engine
 	diagnose        *diagnoseAPI
 	journal         *journalAPI
 	resilience      *resilienceAPI // health of this host, application checks
@@ -523,8 +525,14 @@ func NewServer(o Options) *Server {
 	}
 	if s.stateDir != "" {
 		var err error
-		if s.gitops, err = gitops.Open(s.stateDir, gitopsHost{s}, s.log); err != nil {
+		if s.gitops, err = gitops.Open(s.stateDir, gitopsHost{s, "from YAML files"}, s.log); err != nil {
 			s.log.Error("machines from Git", "err", err)
+		}
+	}
+	if s.stateDir != "" {
+		var err error
+		if s.workflows, err = workflows.Open(s.stateDir, workflowHost{gitopsHost{s, "by a workflow"}}, s.log); err != nil {
+			s.log.Error("workflows", "err", err)
 		}
 	}
 	s.traffic = newFlowsAPI(s, s.stateDir)
@@ -638,6 +646,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	s.traffic.routes(mux)
 	s.gitopsRoutes(mux)
+	s.workflowRoutes(mux)
 	s.complianceRoutes(mux)
 	s.contentRoutes(mux)
 	s.drRoutes(mux)

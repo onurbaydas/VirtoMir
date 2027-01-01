@@ -24,7 +24,7 @@ func TestGitOpsAsksApprovals(t *testing.T) {
 	if _, err := g.a.store.SetPolicy(approval.Policy{Enabled: true, Kinds: []string{"firewall", "machine"}}, []string{"ada", "bo"}); err != nil {
 		t.Fatal(err)
 	}
-	h := gitopsHost{g.a.s}
+	h := gitopsHost{s: g.a.s}
 	for method, path := range map[string]string{http.MethodPut: "/firewall", http.MethodDelete: ""} {
 		err := h.Call(t.Context(), "git: x", "", method, "/api/v1/domains/"+heldUUID+path, map[string]any{"enabled": true}, nil)
 		if !errors.Is(err, errNeedsApproval) {

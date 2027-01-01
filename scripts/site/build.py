@@ -43,6 +43,7 @@ PAGES = [
         ("go-back-in-time.md", "Going back in time", "Keep what a machine writes and get its disks as they were at any moment"),
         ("traffic.md", "Traffic between machines", "Who talks to whom, proposed firewall rules, segments and why something does not get through"),
         ("instant.md", "Machines from backups", "Start from a backup, prove backups and notice encrypted ones"),
+        ("workflows.md", "Workflows", "Steps in order, started by hand, at a time, by an alert or by another system"),
         ("gitops.md", "Machines from Git", "YAML files in a Git repository say what machines there are; what differs is shown or applied"),
         ("environments.md", "Environments", "Copies of several machines at once, copies for branches, changes tried first"),
         ("customers.md", "Customers and invoices", "Metering, price lists, invoices, credit notes and budgets"),

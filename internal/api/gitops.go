@@ -41,8 +41,11 @@ func (s *Server) RunGitOps(ctx context.Context) {
 	}
 }
 
-// gitopsHost gives internal/gitops the API of this host and the other members.
-type gitopsHost struct{ s *Server }
+// gitopsHost gives internal/gitops, and workflows, the API of this host and the other members.
+type gitopsHost struct {
+	s      *Server
+	detail string // for the activity log: whose work it is
+}
 
 func (h gitopsHost) Notice(subject, text string) { h.s.alerts.Notice(subject, text) }
 
@@ -60,8 +63,8 @@ func (h gitopsHost) Members() (self string, all []gitops.Member) {
 	return self, all
 }
 
-// errNeedsApproval: what a second person has to approve is never done on the word of a file.
-var errNeedsApproval = &httpError{http.StatusForbidden, "this needs a second administrator's approval, which a file cannot ask for: do it on the machine's page"}
+// errNeedsApproval: what a second person has to approve is never done on the word of a file or a workflow.
+var errNeedsApproval = &httpError{http.StatusForbidden, "this needs a second administrator's approval, which files and workflows cannot ask for: do it on the machine's page"}
 
 func (h gitopsHost) Call(ctx context.Context, by, hostID, method, path string, in, out any) error {
 	id := auth.Identity{Name: by, Role: auth.Admin}
@@ -72,7 +75,7 @@ func (h gitopsHost) Call(ctx context.Context, by, hostID, method, path string, i
 	if err == nil {
 		err = h.s.callHost(ctx, id, hostID, method, path, in, out)
 	}
-	e := activity.Entry{User: by, Method: method, Path: path, Status: http.StatusOK, Detail: "from YAML files"}
+	e := activity.Entry{User: by, Method: method, Path: path, Status: http.StatusOK, Detail: h.detail}
 	if h.s.cluster != nil && hostID != h.s.cluster.SelfID() {
 		e.Path = "/api/v1/hosts/" + hostID + strings.TrimPrefix(path, "/api/v1")
 	}

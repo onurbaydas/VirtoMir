@@ -39,6 +39,7 @@ import { resilienceDemo } from './resilience'
 import { businessDemo } from './business'
 import { envsDemo } from './envs'
 import { gitopsDemo } from './gitops'
+import { workflowsDemo } from './workflows'
 import { cloudOf, cloudsDemo, importsDemo } from './imports'
 import { cloudHypervisors, copyToHvDemo, hypervisorsDemo, hypervisorsOf } from './hypervisors'
 import * as w from './world'
@@ -1862,6 +1863,7 @@ export function handle(method: string, url: URL, body: any): Reply {
   if (parts[0] === 'network-acls') return aclsDemo(host.id, method, parts.slice(1), body)
   if (['envs', 'env-copies', 'env-trials', 'env-hooks'].includes(parts[0])) return envsDemo(method, parts, body, job)
   if (parts[0] === 'gitops') return gitopsDemo(method, parts.slice(1), body, job)
+  if (['workflows', 'workflow-runs', 'workflow-hooks'].includes(parts[0])) return workflowsDemo(method, parts, body)
   if (parts[0] === 'business') return businessDemo(method, parts.slice(1), q, body)
   if ((parts[0] === 'account' || parts[0] === 'auth') && parts[1] === 'portal') return json({ portal: null })
   if (parts[0] === 'profiles') return profilesDemo(method, parts.slice(1), body)

@@ -83,9 +83,13 @@ func (s *Server) JobFinished(j jobs.Job) {
 	s.otel.Trace(sp)
 }
 
-// AlertChanged sends an alert that opened or resolved as a log record.
+// AlertChanged sends an alert that opened or resolved as a log record, and starts the
+// workflows that wait for it.
 func (s *Server) AlertChanged(ev alerts.Event) {
 	a, sev := ev.Alert, 13
+	if s.workflows != nil && ev.Type == alerts.Firing {
+		s.workflows.Alert(string(a.Kind), a.SubjectID, a.Subject, a.Message)
+	}
 	switch {
 	case a.Resolved != nil:
 		sev = 9
