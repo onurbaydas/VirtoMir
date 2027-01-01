@@ -161,6 +161,9 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 
 - **Projects**: tenants with members and roles, limits on machines, vCPUs, memory, disk and GPUs, and the pools and networks they may use; operators of a project manage only its machines
 - **Self-service catalog**: blueprints people order machines from, with approval, leases that expire (and can be extended) and showback prices
+- **Customers and invoices** ([how it works](customers.md)): projects belong to customers, whose portal can have its own title, colour, logo and domain
+  - Metering of every machine, price lists with validity dates, discounts and tax; invoices numbered without gaps and credit notes, as HTML, CSV or JSON. No payments, and no electronic invoices in the legal sense
+  - Budgets per project with warnings at 50, 80 and 100 percent; new orders can be refused once one is used up, and what runs keeps running
 
 ### Security
 

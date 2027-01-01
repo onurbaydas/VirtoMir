@@ -108,6 +108,8 @@ internal/confighist/ ← every version of each machine's definition, diff + reve
 internal/timeline/   ← what happened to a machine, one list: libvirt's lifecycle reports kept per machine (Store), and
                        the activity log, configuration history, snapshots, backups and alerts folded into one story (Fold)
 internal/quota/      ← per-user/group quotas, machine ownership, operator self-service (ADR-0022)
+internal/billing/     ← customers of projects (ADR-0090): hourly metering (meter.go), price lists, invoices and credit notes chained by checksum (book.go),
+                       budgets; money is whole minor units, never floating point. API: internal/api/business.go; docs/customers.md
 internal/activity/   ← who did what: -state-dir/activity.jsonl (ADR-0015)
 internal/alerts/     ← alert rules on live snapshots, webhook/e-mail channels (ADR-0017)
 internal/hostsetup/  ← host chores done for the admin: feature packages (apt/dnf), IOMMU on the kernel command line,

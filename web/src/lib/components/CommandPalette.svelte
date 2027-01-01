@@ -93,6 +93,8 @@
       { path: '/baremetal', title: t('Bare metal'), detail: t('Install new hosts over the network (experimental)') },
       { path: '/projects', title: t('Projects'), detail: t('Tenants with their own quotas, pools and networks') },
       { path: '/catalog', title: t('Catalog'), detail: t('Blueprints people order machines from') },
+      { path: '/customers', title: t('Customers'), detail: t('Who owns which projects, what they use, prices and budgets') },
+      { path: '/invoices', title: t('Invoices'), detail: t('What customers are charged for each month') },
       { path: '/account', title: t('Account'), detail: t('Your role, two-step sign-in and API tokens') },
       { path: '/settings', title: t('Host settings'), detail: t('Updates, sign-in, quotas, integrations and the host setup') },
     ]

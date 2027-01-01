@@ -32,6 +32,7 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
   import SquareTerminal from '@lucide/svelte/icons/square-terminal'
   import Settings from '@lucide/svelte/icons/settings'
+  import Building2 from '@lucide/svelte/icons/building-2'
   import MessageSquarePlus from '@lucide/svelte/icons/message-square-plus'
   import { cluster } from '../cluster.svelte'
   import { alerts } from '../alerts.svelte'
@@ -119,6 +120,7 @@
         items: [
           { name: 'projects', href: '/projects', label: t('Projects'), icon: FolderKanban, role: 'admin' },
           { name: 'catalog', href: '/catalog', label: t('Catalog'), icon: ShoppingBag, role: 'viewer' },
+          { name: 'customers', href: '/customers', label: t('Customers'), icon: Building2, role: 'admin' },
         ] satisfies NavItem[],
       },
     ]
@@ -146,7 +148,7 @@
       /* private mode: the choice lasts until the page reloads */
     }
   }
-  const isAt = (n: NavItem) => n.name === router.route.name || (n.name === 'hypervisors' && router.route.name === 'hypervisor-machine') || (n.name === 'servers' && router.route.name === 'server')
+  const isAt = (n: NavItem) => n.name === router.route.name || (n.name === 'hypervisors' && router.route.name === 'hypervisor-machine') || (n.name === 'servers' && router.route.name === 'server') || (n.name === 'customers' && router.route.name === 'invoices')
   const holdsRoute = (g: Group) => g.items.some(isAt)
   function isOpen(id: string): boolean {
     return opened[id] ?? (id === 'dc' && cluster.clustered)

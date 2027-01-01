@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from '../i18n.svelte'
   import Composition from '../components/Composition.svelte'
+  import MyPortal from '../components/MyPortal.svelte'
   import LogIn from '@lucide/svelte/icons/log-in'
   import KeyRound from '@lucide/svelte/icons/key-round'
   import ShieldCheck from '@lucide/svelte/icons/shield-check'
@@ -61,6 +62,7 @@
 <div class="wrap">
   <div class="art"><Composition /><div class="claim">{t('Every')}<br />{t('setting.')}<br />{t('Nothing')}<br />{t('hidden.')}</div></div>
   <form class="card" onsubmit={submit}>
+    <MyPortal signin />
     <div class="brand">
       <img src={import.meta.env.BASE_URL + 'favicon.svg'} alt="" width="40" height="40" />
       <div>

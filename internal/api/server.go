@@ -332,6 +332,7 @@ type Server struct {
 	hostnet         *hostnet.Manager
 	offsite         *offsite.Store
 	clouds          *imports.Accounts
+	business        *businessAPI
 	importSlots     chan struct{} // one for each machine copied at the same time
 	vmwareStore     ConnectionStorer
 	vmwareWaves     WaveRunner
@@ -490,8 +491,12 @@ func NewServer(o Options) *Server {
 	if s.contentSync != nil {
 		s.contentSync.SetPeers(s)
 	}
+	s.business = newBusinessAPI(s)
 	return s
 }
+
+// RunBusiness meters what customers use and watches their budgets.
+func (s *Server) RunBusiness(ctx context.Context) { s.business.run(ctx) }
 
 // FIPSInfo returns the FIPS cryptographic posture and TLS restriction details.
 func (s *Server) FIPSInfo() compliance.FIPSInfo {
@@ -562,6 +567,7 @@ func (s *Server) Handler() http.Handler {
 	s.placementRoutes(mux)
 	s.projectRoutes(mux)
 	s.catalogRoutes(mux)
+	s.business.routes(mux)
 	s.complianceRoutes(mux)
 	s.contentRoutes(mux)
 	s.drRoutes(mux)

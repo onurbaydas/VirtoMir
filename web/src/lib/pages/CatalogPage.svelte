@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MyPortal from '../components/MyPortal.svelte'
   import { t } from '../i18n.svelte'
   // Catalog (ADR-0065): admins publish blueprints, members of a project order machines
   // from them, approvers answer the pending orders, showback turns what runs into money.
@@ -261,6 +262,7 @@
 
 <svelte:head><title>{t('Catalog · VirtoMir')}</title></svelte:head>
 
+<MyPortal />
 <header class="page-head">
   <div>
     <div class="title-row">

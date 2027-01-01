@@ -378,6 +378,9 @@ func (s *Server) createCatalogRequest(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	if !s.business.mayOrder(w, r, req.ProjectID) {
+		return
+	}
 	saved, err := catalog.SubmitRequest(s.catalog, s.projects, id.Name, s.groupsOf(id.Name), req)
 	if err != nil {
 		s.writeJSON(w, catalogErrStatus(err), map[string]string{"error": err.Error()})
@@ -414,6 +417,9 @@ func (s *Server) approveCatalogRequest(w http.ResponseWriter, r *http.Request) {
 		Comment string `json:"comment"`
 	}
 	if !s.decodeOptional(w, r, &b) {
+		return
+	}
+	if req, ok := s.catalog.GetRequest(r.PathValue("id")); ok && !s.business.mayOrder(w, r, req.ProjectID) {
 		return
 	}
 	saved, err := catalog.ApproveRequest(s.catalog, s.projects, r.PathValue("id"), id.Name, id.Role, s.groupsOf(id.Name), b.Comment)

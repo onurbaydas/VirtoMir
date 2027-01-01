@@ -35,6 +35,7 @@ PAGES = [
     ("Guides", [
         ("servers.md", "Operating systems", "Services, updates, disks, users and more inside hosts, machines and servers"),
         ("clouds.md", "Public clouds", "AWS, Azure, Google Cloud and Oracle Cloud"),
+        ("customers.md", "Customers and invoices", "Metering, price lists, invoices, credit notes and budgets"),
         ("wifi-bridge.md", "Bridge to Wi-Fi", "How machines get addresses of a wireless network"),
         ("image-catalog.md", "Image catalogue", "Cloud images and your own entries"),
         ("platforms.md", "Below other platforms", "VirtoMir under Terraform, Morpheus, ManageIQ, Foreman and others"),

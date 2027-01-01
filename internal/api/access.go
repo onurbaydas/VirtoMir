@@ -163,6 +163,7 @@ func requiredRole(method, path string) auth.Role {
 		strings.HasPrefix(path, "/api/v1/domains/") && (strings.Contains(path, "/backup-sessions") || strings.Contains(path, "/checkpoints")),
 		path == "/api/v1/backup-sessions", strings.HasPrefix(path, "/api/v1/restore-sessions"),
 		path == "/api/v1/offsite/key", path == "/api/v1/archives", strings.HasPrefix(path, "/api/v1/remotes"), strings.HasPrefix(path, "/api/v1/clouds"),
+		path == "/api/v1/business", strings.HasPrefix(path, "/api/v1/business/"), // customers, prices and invoices
 		strings.HasPrefix(path, "/api/v1/domains/") && strings.HasSuffix(path, "/export"), // the contents of its disks
 		strings.HasSuffix(path, "/guest/files"),                                           // any file of the machine, read as root
 		strings.HasSuffix(path, "/files/download"),                                        // the contents of disk images

@@ -38,6 +38,8 @@
   import BaremetalPage from './lib/pages/BaremetalPage.svelte'
   import ProjectsPage from './lib/pages/ProjectsPage.svelte'
   import CatalogPage from './lib/pages/CatalogPage.svelte'
+  import CustomersPage from './lib/pages/CustomersPage.svelte'
+  import InvoicesPage from './lib/pages/InvoicesPage.svelte'
   import NotFound from './lib/pages/NotFound.svelte'
   import ActivityPage from './lib/pages/ActivityPage.svelte'
   import AccountPage from './lib/pages/AccountPage.svelte'
@@ -216,6 +218,10 @@
           <ClusterPage />
         {:else if route.name === 'projects'}
           <ProjectsPage />
+        {:else if route.name === 'customers'}
+          <CustomersPage />
+        {:else if route.name === 'invoices'}
+          <InvoicesPage />
         {:else if route.name === 'catalog'}
           <CatalogPage tab={route.tab} />
         {:else}

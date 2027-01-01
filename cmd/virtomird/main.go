@@ -556,6 +556,7 @@ func run(c config, log *slog.Logger) error {
 	safeGo(ctx, log, "cluster sync", func(ctx context.Context) { syncCluster(ctx, apiServer) })
 	safeGo(ctx, log, "report schedules", apiServer.RunReportSchedules)
 	safeGo(ctx, log, "DRS", apiServer.RunDRS)
+	safeGo(ctx, log, "metering", apiServer.RunBusiness)
 	safeGo(ctx, log, "heartbeat", apiServer.RunHeartbeat)
 	safeGo(ctx, log, "snmp", apiServer.RunSNMP)
 	safeGo(ctx, log, "watched servers", apiServer.WatchServers)
