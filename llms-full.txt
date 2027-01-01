@@ -92,7 +92,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - **Restore tests**: on a schedule the newest backup is restored, started without a network, checked and deleted again; a backup that does not come up raises an alert
 - **Start from a backup** *(experimental, [how it works](instant.md))*: a machine runs from its backup within seconds, without copying it first; the backup is never written to. Move it to its pool while it runs, or throw it away
 - **Files, mail and databases out of a backup** *(experimental, [how it works](instant.md))*: a file or folder, one message or a whole mailbox (Maildir, mbox), a database or a single table of MariaDB, MySQL, PostgreSQL or MongoDB, without restoring the machine
-- **Go back in time** *(experimental, [how it works](go-back-in-time.md))*: every write of a machine, or a state every few minutes, is kept for hours or days on other storage; choose a moment on a slider and get a new machine of it, or put the machine back with its present disks kept. On an NFS pool another host can make the machine again after a crash, with about a second lost
+- **Go back in time** *(experimental, [how it works](go-back-in-time.md))*: every write of a machine, or a state every few minutes, is kept for hours or days on other storage; choose a moment on a slider and get a new machine of it, or put the machine back with its present disks kept. With a second copy on another member of the cluster, or on an NFS pool, another host can make the machine again after a crash, with about a second lost
 - **Proof that backups work** *(experimental)*: backups of one machine, several or a recovery plan start in a network that leads nowhere; their ports, services and web pages are asked through the guest agent, the screen is photographed, and a dated report is kept. By hand or on a schedule
 - **Backups that look encrypted** *(experimental)*: each new backup is compared with the machine's own past; when it looks like ransomware was there, the last clean backup is named and kept
 - **Backup API** for other backup software: whole disks or only what changed since the last time, over HTTPS with a token that can do nothing else ([the API](backup-api.md), [which products](backup-products.md)); with a plug-in for **Bareos**
@@ -1610,8 +1610,8 @@ Source: https://onurbaydas.github.io/VirtoMir/docs/go-back-in-time.html
 
 # Going back in time
 
-*Experimental: tried with a real QEMU and made-up machines, not yet with libvirt under load, on NFS or through a
-real power cut.*
+*Experimental: tried with real machines under libvirt, also with the copy on another host after both hosts'
+services were killed; not yet under heavy load, on NFS or through a real power cut.*
 
 VirtoMir can keep what a machine writes to its disks and give you the disks as they were at a moment you choose.
 Find it on the machine's **Backups** tab under **Go back in time**. It does not replace backups: the journal
@@ -1651,7 +1651,16 @@ copy and stores only the differences. Nothing can be chosen between the break an
 
 ## When a host fails
 
-With the journal on an NFS pool that other hosts also have, its machines can be made again elsewhere:
+Its machines can be made again elsewhere if another host has the journal. There are two ways to that:
+
+- **A second copy on another member of the cluster.** Choose the host and its pool in the settings. It gets the
+  full copy of the disks once and then every record, about a second after this host has it on its disk. The panel
+  shows how far the copy is. Nothing waits for it: if the line is slow or down, recording here goes on, the copy
+  continues where it was, and an alert comes when it stays behind. Only if it was away for longer than the journal
+  reaches back are the disks sent again. The copy takes as much room there as the journal does here.
+- **An NFS pool** that both hosts have. Nothing is sent, but the journal is lost with that storage.
+
+Then:
 
 1. Make sure the failed host is off. VirtoMir cannot switch it off for you here.
 2. Open **Backups** on another host. Machines recorded by other hosts are listed there; choose **Take over**.
