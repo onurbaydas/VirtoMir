@@ -37,6 +37,7 @@ PAGES = [
         ("approvals.md", "Approvals", "A second person for powerful actions, and rights that end by themselves"),
         ("connections.md", "Connections", "Private networks between servers, phones, published sites and servers behind NAT"),
         ("storage-rules.md", "Storage rules and encrypted disks", "Rules for disks, moves between tiers, and disks encrypted with your own keys"),
+        ("moving.md", "Move or copy a machine", "Hosts, clouds and other platforms, with what each costs"),
         ("clouds.md", "Public clouds", "AWS, Azure, Google Cloud and Oracle Cloud"),
         ("diagnose.md", "Why is it slow?", "Causes of slowness, incidents and what happens if something fails"),
         ("standards.md", "KVKK, ISO 27001, PCI DSS", "What a host can show an auditor, and what is left to you"),

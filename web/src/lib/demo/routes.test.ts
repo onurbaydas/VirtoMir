@@ -978,7 +978,7 @@ describe('demo API', () => {
     vi.useFakeTimers()
     try {
       const hosts = call('GET', '/api/v1/hypervisors/hosts').json.hosts
-      expect(hosts.map((h: { kind: string }) => h.kind)).toEqual(['proxmox', 'vmware', 'hetzner'])
+      expect(hosts.map((h: { kind: string }) => h.kind)).toEqual(['proxmox', 'vmware', 'hetzner', 'aws'])
       expect(hosts[0].nodes[0].usage.cpuPercent).toBeGreaterThan(0)
       const hv = '/api/v1/hypervisors/proxmox%40pve-01'
       const at = `${hv}/machines/101`

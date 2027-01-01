@@ -7,7 +7,7 @@
   import { router } from '../router.svelte'
   import Dialog from './Dialog.svelte'
 
-  let { uuid, name, active, disks, onclose }: { uuid: string; name: string; active: boolean; disks: number; onclose: () => void } = $props()
+  let { uuid, name, active, disks, place = '', onclose }: { uuid: string; name: string; active: boolean; disks: number; place?: string; onclose: () => void } = $props()
 
   let hvs = $state<Hypervisor[] | null>(null)
   let all = $state<HvMachine[]>([])
@@ -23,7 +23,7 @@
       .then(([l, m]) => {
         all = m.items
         hvs = l.filter((x) => MOVE_KINDS.includes(x.kind) && x.state === 'running')
-        id = hvs[0]?.id ?? ''
+        id = (hvs.find((x) => x.id === place) ?? hvs[0])?.id ?? ''
       })
       .catch((e) => (error = errorText(e)))
   })

@@ -37,10 +37,8 @@
   import Dialog from '../components/Dialog.svelte'
   import ArchiveDialogs, { type ArchiveDialog } from '../components/ArchiveDialogs.svelte'
   import CopyToHypervisor from '../components/CopyToHypervisor.svelte'
+  import MoveDialog, { type MoveTarget } from '../components/MoveDialog.svelte'
   import FileDown from '@lucide/svelte/icons/file-down'
-  import Boxes from '@lucide/svelte/icons/boxes'
-  import CloudUpload from '@lucide/svelte/icons/cloud-upload'
-  import Send from '@lucide/svelte/icons/send'
   import ManageDialogs, { type ManageDialog } from '../components/ManageDialogs.svelte'
   import ChangesPanel from '../components/ChangesPanel.svelte'
   import MachineTimeline from '../components/MachineTimeline.svelte'
@@ -153,6 +151,15 @@
 
   let archiveDlg = $state<ArchiveDialog>(null)
   let toHypervisor = $state(false)
+  let moving = $state(false)
+  let place = $state('') // what was chosen in the list of places
+  function goTo(to: MoveTarget) {
+    moving = false
+    place = to.id
+    if (to.way === 'host') dlg = 'move'
+    else if (to.way === 'platform') toHypervisor = true
+    else archiveDlg = to.way === 'cloud' ? 'cloud' : 'copy'
+  }
   let manageItems = $derived.by((): MenuItem[] => {
     if (!detail) return []
     const admin = session.why('admin') || undefined
@@ -160,14 +167,11 @@
       { label: t('Rename…'), icon: Pencil, run: () => (dlg = 'rename'), disabled: session.whyManage(dom) || undefined },
       { label: t('Clone…'), icon: CopyPlus, run: () => (dlg = 'clone'), disabled: admin },
     ]
-    if (cluster.clustered && detail.persistent)
-      items.push({ label: t('Move to another host…'), icon: ArrowRightLeft, run: () => (dlg = 'move'), disabled: admin })
+    if (detail.persistent && (!container || cluster.clustered))
+      items.push({ label: t('Move or copy…'), icon: ArrowRightLeft, run: () => (moving = true), disabled: admin })
     if (detail.persistent && !container)
       items.push(
         { label: t('Export…'), icon: FileDown, run: () => (archiveDlg = 'export'), disabled: admin },
-        { label: t('Copy to another VirtoMir…'), icon: Send, run: () => (archiveDlg = 'copy'), disabled: admin },
-        { label: t('Copy to a cloud…'), icon: CloudUpload, run: () => (archiveDlg = 'cloud'), disabled: admin },
-        { label: t('Copy to another hypervisor…'), icon: Boxes, run: () => (toHypervisor = true), disabled: admin },
         dom?.template
           ? { label: t('Turn into a normal machine'), icon: LayoutTemplate, run: () => void setTemplate(false), disabled: admin }
           : { label: t('Make template…'), icon: LayoutTemplate, run: () => (dlg = 'template'), disabled: admin },
@@ -715,9 +719,13 @@
     </div>
   {/if}
 
-  {#if toHypervisor}<CopyToHypervisor {uuid} name={detail.name} {active} disks={disks.length} onclose={() => (toHypervisor = false)} />{/if}
-  <ArchiveDialogs which={archiveDlg} {uuid} name={detail.name} {active} onclose={() => (archiveDlg = null)} />
-  <ManageDialogs which={dlg} {detail} drive={mediaDrive} {active} onclose={() => (dlg = null)} onchange={load} />
+  {#if moving}
+    <MoveDialog {uuid} name={detail.name} {active} {container} onpick={goTo} onclose={() => (moving = false)}
+      needs={{ vcpus: detail.vcpus, memoryMiB: Math.ceil(detail.maxMemoryKiB / 1024), diskGiB: disks.reduce((a, d) => a + (d.capacityBytes ?? 0), 0) / 2 ** 30, arch: detail.system.arch }} />
+  {/if}
+  {#if toHypervisor}<CopyToHypervisor {uuid} {place} name={detail.name} {active} disks={disks.length} onclose={() => (toHypervisor = false)} />{/if}
+  <ArchiveDialogs which={archiveDlg} {place} {uuid} name={detail.name} {active} onclose={() => (archiveDlg = null)} />
+  <ManageDialogs which={dlg} host={place} {detail} drive={mediaDrive} {active} onclose={() => (dlg = null)} onchange={load} />
 
   <Dialog open={projectDlg} title={t('Move to project')} width={440} onclose={() => (projectDlg = false)}>
     <p class="dlg-lead">

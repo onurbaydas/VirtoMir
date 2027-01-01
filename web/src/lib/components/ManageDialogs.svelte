@@ -25,12 +25,14 @@
     detail: DomainDetail
     /** Drive for the media dialog. */
     drive?: Device
+    /** The host chosen already, for moving. */
+    host?: string
     active: boolean
     onclose: () => void
     /** Called after a change so the page reloads its data. */
     onchange: () => void
   }
-  let { which, detail, drive, active, onclose, onchange }: Props = $props()
+  let { which, detail, drive, host = '', active, onclose, onchange }: Props = $props()
 
   let busy = $state(false)
   let error = $state('')
@@ -126,7 +128,7 @@
         .catch((e) => (error = errorText(e)))
     }
     if (which === 'move') {
-      moveHost = targets[0]?.id ?? ''
+      moveHost = (targets.find((m) => m.id === host) ?? targets[0])?.id ?? ''
       targetPools = null
     }
     if (which === 'nic') {

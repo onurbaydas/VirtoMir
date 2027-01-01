@@ -166,6 +166,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - Install VirtoMir on each host and join them with a **one-time join code** — no shared database, no extra services; if one host is down, the others carry on
 - Manage every host from any of them: **cluster overview** with live host cards and all machines in one list, host switcher, consoles and live charts of any host
 - **Single-Pane Fleet Deck & DRS**: every machine of the cluster in one list, and a Distributed Resource Scheduler that measures the load skew, honours affinity/anti-affinity rules, recommends live migrations you apply with one click — or, fully automated, carries them out itself — and suggests the best host for a new machine
+- **Move or copy…**: one list of every place a machine can go (hosts, clouds, other platforms, another VirtoMir), what going there means, and what each connected cloud would cost a month ([Move or copy a machine](moving.md))
 - **Move machines between hosts**: stopped ones are copied, running ones are **live-migrated** — without copying disks on shared NFS storage, or copying them live
 - Alerts, activity and backups of all hosts in one place, history charts of every host side by side; roles apply on every host
 - Alert rules, notifications and the backup location saved **the same on every host** in one step

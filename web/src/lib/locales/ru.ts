@@ -321,7 +321,6 @@ export const dict: Record<string, string> = {
   "More memory than the host has ({memoryKiB}). Lower it to create the machine.": "Больше памяти, чем есть у хоста ({memoryKiB}). Уменьшите её, чтобы создать машину.",
   "More vCPUs than the host has ({maxCPUs} threads): the machine will run slowly.": "vCPU больше, чем есть у хоста (потоков: {maxCPUs}): машина будет работать медленно.",
   "Move": "Перенести",
-  "Move to another host…": "Перенести на другой хост…",
   "Move to project": "Перенести в проект",
   "Move to project…": "Перенести в проект…",
   "Move…": "Перенести…",

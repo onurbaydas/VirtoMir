@@ -45,7 +45,8 @@ is administered under Servers, over SSH.
 
 - **Here:** Machines → Import → Another platform → the cloud. Only instances that are stopped are
   copied, and they are only read. The copy stays off until you start it.
-- **There:** a machine's menu → Copy to a cloud…. The result is an image (AWS, Google, Oracle) or
+- **There:** a machine's menu → **Move or copy…** → the cloud (see [Move or copy a machine](moving.md), which also compares
+  prices). The result is an image (AWS, Google, Oracle) or
   managed disks (Azure), from which you start an instance there. A running machine is copied as it
   is at that moment.
 

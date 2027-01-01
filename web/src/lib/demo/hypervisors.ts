@@ -106,13 +106,20 @@ const choice = (value: string, label = value, types?: string[]): Choice => ({ va
 const SIZES: HvSize[] = [
   { name: 'cx23', vcpus: 2, memoryMiB: 4096, diskGiB: 40, arch: 'x86_64', monthly: 3.49 }, { name: 'cax11', vcpus: 2, memoryMiB: 4096, diskGiB: 40, arch: 'arm64', monthly: 3.79 },
   { name: 'cx33', vcpus: 4, memoryMiB: 8192, diskGiB: 80, arch: 'x86_64', monthly: 5.49 }, { name: 'cx43', vcpus: 8, memoryMiB: 16384, diskGiB: 160, arch: 'x86_64', monthly: 9.49 },
+  { name: 'cx53', vcpus: 16, memoryMiB: 32768, diskGiB: 320, arch: 'x86_64', monthly: 17.5 },
 ]
+// Round numbers, not a price list.
+const AWS_SIZES: HvSize[] = [
+  { name: 't3.medium', vcpus: 2, memoryMiB: 4096, arch: 'x86_64', monthly: 35 }, { name: 'm7i.xlarge', vcpus: 4, memoryMiB: 16384, arch: 'x86_64', monthly: 175 },
+  { name: 'm7i.2xlarge', vcpus: 8, memoryMiB: 32768, arch: 'x86_64', monthly: 350 },
+]
+const SOLD = [...SIZES, ...AWS_SIZES]
 const REGIONS = [choice('fsn1', 'Falkenstein, DE (fsn1)'), choice('hel1', 'Helsinki, FI (hel1)')]
 let rules = 0
 const rule = (protocol: string, ports: string, more: Partial<CloudRule> = {}): CloudRule => ({ id: `r${++rules}`, protocol, ports, source: '0.0.0.0/0', ...more })
 const STARTER = () => [rule('tcp', '22'), rule('icmp', '')]
 function rented(hypervisor: string, id: string, name: string, size: string, region: string, address: string, more: Partial<HvDetail> = {}): HvDetail {
-  const s = SIZES.find((x) => x.name === size)!
+  const s = SOLD.find((x) => x.name === size)!
   return machine(hypervisor, name, 'vm', {
     id, node: region, vcpus: s.vcpus, memoryMiB: s.memoryMiB, size, monthly: s.monthly, currency: 'EUR', image: 'Debian 13', autostart: false, addresses: [address], disks: [{ name: 'disk', source: '', sizeBytes: (s.diskGiB ?? 0) * GiB }],
     nics: [{ name: 'public', network: 'Public network' }], canSnapshot: true, console: false, firewall: { on: false, rules: [] }, definition: JSON.stringify({ id: Number(id), name, server_type: { name: size }, location: { name: region } }, null, 2), ...more,
@@ -134,7 +141,8 @@ export function hypervisorsOf(host: string, isFirst: boolean): DemoHypervisors {
       ? {
           list: [hyper('incus', 'running', { version: '6.0.5' }), missing[0], hyper('firecracker', 'running', { version: '1.14.0' }), ...missing.slice(1), 
             hyper('proxmox', 'running', { id: 'proxmox@pve-01', name: 'pve-01', address: 'pve-01.example.com', version: '9.1.2' }), hyper('vmware', 'running', { id: 'vmware@vcenter', name: 'vcenter', address: 'vcenter.example.com', version: '8.0.3' }),
-            hyper('hetzner', 'running', { id: 'hetzner@web-shop', name: 'Web shop', address: 'fsn1', product: 'Hetzner Cloud', cloud: true })],
+            hyper('hetzner', 'running', { id: 'hetzner@web-shop', name: 'Web shop', address: 'fsn1', product: 'Hetzner Cloud', cloud: true }),
+            hyper('aws', 'running', { id: 'aws@company-aws', name: 'Company AWS', address: 'eu-central-1', product: 'Amazon Web Services', cloud: true })],
           machines: [
             machine('incus', 'git-runner', 'container', { image: 'Debian trixie amd64', addresses: ['10.47.86.12'], snapshots: [{ name: 'before-upgrade', created: iso(4 * DAY) }] }),
             machine('incus', 'build-vm', 'vm', { image: 'Ubuntu noble amd64', vcpus: 4, memoryMiB: 8192, addresses: ['10.47.86.31'] }),
@@ -161,7 +169,8 @@ const NEEDS_HOST = 'the demo has no other hosts or clusters to reach; this needs
 
 function options(h: Hypervisor): HvOptions {
   const none = { types: [], images: [], kernels: [], networks: [], storages: [], groups: [] }
-  if (h.cloud) return { ...none, types: [choice('vm', 'Virtual machine')], groups: REGIONS, region: 'fsn1', regional: true, sizes: SIZES, currency: 'EUR', images: [{ ...choice('1', 'Debian 13'), arch: 'x86_64' }, { ...choice('2', 'Debian 13 · ARM'), arch: 'arm64' }, { ...choice('3', 'Ubuntu 24.04'), arch: 'x86_64' }], networks: [choice('public', 'Public addresses only')], sshKey: true, sshKeyNeeded: true, autostart: false }
+  const aws = h.kind === 'aws'
+  if (h.cloud) return { ...none, types: [choice('vm', 'Virtual machine')], groups: aws ? [choice('eu-central-1', 'Europe (Frankfurt)')] : REGIONS, region: aws ? 'eu-central-1' : 'fsn1', regional: true, sizes: aws ? AWS_SIZES : SIZES, currency: aws ? 'USD' : 'EUR', chooseDisk: aws, minDiskGiB: aws ? 8 : undefined, images: [{ ...choice('1', 'Debian 13'), arch: 'x86_64' }, { ...choice('2', 'Debian 13 · ARM'), arch: 'arm64' }, { ...choice('3', 'Ubuntu 24.04'), arch: 'x86_64' }], networks: [choice('public', 'Public addresses only')], sshKey: true, sshKeyNeeded: true, autostart: false }
   const p = PLACES[h.id]
   if (p) return { ...none, types: [choice('vm', 'Virtual machine')], images: [choice('none', 'Nothing: an empty disk'), choice('iso:debian-13.2.0-amd64-netinst.iso', 'debian-13.2.0-amd64-netinst.iso')], networks: p.networks.map((n) => choice(n)), storages: p.stores.map((s) => choice(s.name)), groups: p.nodes.filter((n) => n.state === 'online').map((n) => choice(n.name)), autostart: h.kind === 'proxmox', sshKey: false }
   if (h.kind === 'incus')
@@ -220,7 +229,7 @@ export function hypervisorsDemo(d: DemoHypervisors, method: string, parts: strin
           if (s.memoryMiB > host.memoryMiB) throw new Error(`invalid: the memory must be between 64 MiB and what the host has (${host.memoryMiB} MiB)`)
           const p = PLACES[h.id]
           if (h.cloud) {
-            if (!SIZES.some((x) => x.name === s.size)) throw new Error('invalid: choose the size from the list')
+            if (!SOLD.some((x) => x.name === s.size)) throw new Error('invalid: choose the size from the list')
             if (!s.sshKey) throw new Error('invalid: give an SSH key: without one nobody could sign in')
             const made = rented(h.id, String(4711100 + d.machines.length), s.name, s.size!, s.group, '203.0.113.99', { created: iso(0), state: s.start ? 'running' : 'stopped' })
             d.machines.push(made)
@@ -264,7 +273,7 @@ export function hypervisorsDemo(d: DemoHypervisors, method: string, parts: strin
   }
   if (h.cloud && parts[3] === 'address') return fail(409, 'refused: addresses of this cloud always stay')
   if (h.cloud && parts[3] === 'hardware' && method === 'PUT') {
-    const s = SIZES.find((x) => x.name === body?.size)
+    const s = SOLD.find((x) => x.name === body?.size)
     if (!s) return fail(422, 'a cloud has sizes: choose one')
     if (m.state !== 'stopped') return fail(422, 'Switch the machine off first: its size can only be changed then.')
     Object.assign(m, { size: s.name, vcpus: s.vcpus, memoryMiB: s.memoryMiB, monthly: s.monthly })

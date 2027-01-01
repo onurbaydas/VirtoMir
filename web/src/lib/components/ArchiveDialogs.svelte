@@ -22,9 +22,11 @@
     uuid: string
     name: string
     active: boolean
+    /** The installation or cloud account chosen already. */
+    place?: string
     onclose: () => void
   }
-  let { which, uuid, name, active, onclose }: Props = $props()
+  let { which, uuid, name, active, place = '', onclose }: Props = $props()
 
   let error = $state('')
   let busy = $state(false)
@@ -44,7 +46,11 @@
     untrack(() => {
       error = ''
       if (w === 'export') void run(openExport)
-      if (w === 'copy') void run(openCopy)
+      if (w === 'copy') {
+        if (place) remote = place
+        void run(openCopy)
+      }
+      if (w === 'cloud' && place) account = place
     })
   })
 
