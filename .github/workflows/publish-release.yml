@@ -92,5 +92,6 @@ jobs:
           gh workflow run release.yml --ref "$TAG"
           gh workflow run packages.yml --ref "$TAG"
           gh workflow run ansible-galaxy.yml --ref "$TAG"
+          gh workflow run copr.yml --ref main -f ref="$TAG"
           gh workflow run mirror.yml --ref main
           gh workflow run sync-terraform-provider.yml --ref main -f tag="$TAG"
