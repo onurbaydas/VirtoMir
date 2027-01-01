@@ -98,6 +98,10 @@ func (s *Server) deleteCloud(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	old, _ := st.Get(r.PathValue("name"))
+	if s.standby != nil && s.standby.svc.Uses(old.Name) {
+		s.writeJSON(w, http.StatusConflict, map[string]string{"error": "copies or rules under Cloud standby use this account; delete them first, or what they made stays in the cloud and is billed"})
+		return
+	}
 	found, err := st.Delete(r.PathValue("name"))
 	switch {
 	case err != nil:

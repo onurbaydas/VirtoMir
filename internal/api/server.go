@@ -69,6 +69,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/schedule"
 	"github.com/onurbaydas/virtomir/internal/sdn"
 	"github.com/onurbaydas/virtomir/internal/sharedstore"
+	"github.com/onurbaydas/virtomir/internal/standby"
 	"github.com/onurbaydas/virtomir/internal/storageeff"
 	"github.com/onurbaydas/virtomir/internal/storconn"
 	"github.com/onurbaydas/virtomir/internal/timeline"
@@ -140,8 +141,10 @@ type Live interface {
 
 type Options struct {
 	Backend Backend
-	Live    Live
-	Jobs    *jobs.Manager
+	// Load is fed by the live view; nil: rules that need it do nothing.
+	Load *LiveLoad
+	Live Live
+	Jobs *jobs.Manager
 	// Auth nil means no sign-in (development only; virtomird warns loudly).
 	Auth    *auth.Manager
 	UI      fs.FS // nil: no UI bundled
@@ -357,6 +360,7 @@ type Server struct {
 	traffic         *flowsAPI
 	attacks         *attacksAPI
 	desktops        *desktopsAPI
+	standby         *standbyAPI
 	gpuWork         *gpuWorkAPI    // model server and GPU jobs
 	gitops          *gitops.Engine // machines from YAML files in Git
 	workflows       *workflows.Engine
@@ -549,6 +553,7 @@ func NewServer(o Options) *Server {
 	s.traffic = newFlowsAPI(s, s.stateDir)
 	s.attacks = newAttacksAPI(s, o.StateDir)
 	s.desktops = newDesktopsAPI(s, o.StateDir)
+	s.standby = newStandbyAPI(s, o.StateDir, o.Load)
 	s.gpuWork = newGPUWorkAPI(s, o.StateDir)
 	s.resilience = newResilienceAPI(s, o.StateDir)
 	var journalErr error
@@ -680,6 +685,7 @@ func (s *Server) Handler() http.Handler {
 	s.attacks.routes(mux)
 	s.gpuWork.routes(mux)
 	s.desktops.routes(mux)
+	s.standby.routes(mux)
 	s.gitopsRoutes(mux)
 	s.workflowRoutes(mux)
 	s.complianceRoutes(mux)
@@ -922,17 +928,17 @@ func (s *Server) writeError(w http.ResponseWriter, err error) {
 	case errors.As(err, &httpErr):
 		status = httpErr.status
 	case errors.Is(err, virt.ErrNotFound), errors.Is(err, zfsrep.ErrNotFound), errors.Is(err, drs.ErrNotFound), errors.Is(err, placement.ErrNotFound), errors.Is(err, dr.ErrNotFound), errors.Is(err, gpool.ErrNotFound), errors.Is(err, sdn.ErrNotFound), errors.Is(err, sharedstore.ErrNotFound),
-		errors.Is(err, ceph.ErrNotFound), errors.Is(err, storageeff.ErrNotFound), errors.Is(err, dsbrowse.ErrNotFound), errors.Is(err, physnet.ErrNotFound), errors.Is(err, k8s.ErrNotFound), errors.Is(err, baremetal.ErrNotFound), errors.Is(err, engines.ErrNotFound), errors.Is(err, gpuwork.ErrNotFound), errors.Is(err, desktops.ErrNotFound), errors.Is(err, admin.ErrNotFound):
+		errors.Is(err, ceph.ErrNotFound), errors.Is(err, storageeff.ErrNotFound), errors.Is(err, dsbrowse.ErrNotFound), errors.Is(err, physnet.ErrNotFound), errors.Is(err, k8s.ErrNotFound), errors.Is(err, baremetal.ErrNotFound), errors.Is(err, engines.ErrNotFound), errors.Is(err, gpuwork.ErrNotFound), errors.Is(err, desktops.ErrNotFound), errors.Is(err, standby.ErrNotFound), errors.Is(err, admin.ErrNotFound):
 		status = http.StatusNotFound
 	case errors.As(err, &invErr), errors.Is(err, zfsrep.ErrInvalid), errors.Is(err, drs.ErrInvalid), errors.Is(err, placement.ErrInvalid), errors.Is(err, dr.ErrInvalid), errors.Is(err, gpool.ErrInvalid), errors.Is(err, sdn.ErrInvalid), errors.Is(err, sharedstore.ErrInvalid),
 		errors.Is(err, ceph.ErrInvalid), errors.Is(err, ceph.ErrDiskNotEmpty), errors.Is(err, storageeff.ErrInvalid), errors.Is(err, carve.ErrInvalid), errors.Is(err, storconn.ErrInvalid), errors.Is(err, dsbrowse.ErrInvalid), errors.Is(err, ids.ErrInvalid),
-		errors.Is(err, physnet.ErrInvalid), errors.Is(err, k8s.ErrInvalid), errors.Is(err, baremetal.ErrInvalid), errors.Is(err, hostsetup.ErrInvalid), errors.Is(err, hostsetup.ErrPassword), errors.Is(err, engines.ErrInvalid), errors.Is(err, gpuwork.ErrInvalid), errors.Is(err, desktops.ErrInvalid), errors.Is(err, admin.ErrInvalid):
+		errors.Is(err, physnet.ErrInvalid), errors.Is(err, k8s.ErrInvalid), errors.Is(err, baremetal.ErrInvalid), errors.Is(err, hostsetup.ErrInvalid), errors.Is(err, hostsetup.ErrPassword), errors.Is(err, engines.ErrInvalid), errors.Is(err, gpuwork.ErrInvalid), errors.Is(err, desktops.ErrInvalid), errors.Is(err, standby.ErrInvalid), errors.Is(err, admin.ErrInvalid):
 		status = http.StatusUnprocessableEntity
 	case errors.As(err, &opErr), errors.As(err, &busyErr), errors.Is(err, zfsrep.ErrBusy), errors.Is(err, dr.ErrBusy), errors.Is(err, dr.ErrConflict), errors.Is(err, gpool.ErrExists), errors.Is(err, gpool.ErrBusy), errors.Is(err, sdn.ErrExists), errors.Is(err, sharedstore.ErrExists), errors.Is(err, sdn.ErrBusy),
 		errors.Is(err, ceph.ErrExists), errors.Is(err, ceph.ErrBusy), errors.Is(err, dsbrowse.ErrInUse),
 		errors.Is(err, physnet.ErrExists), errors.Is(err, physnet.ErrBusy), errors.Is(err, physnet.ErrConflict),
 		errors.Is(err, k8s.ErrExists), errors.Is(err, k8s.ErrBusy), errors.Is(err, baremetal.ErrExists), errors.Is(err, baremetal.ErrBusy),
-		errors.Is(err, hostsetup.ErrUnsupported), errors.Is(err, storageeff.ErrUnsupported), errors.Is(err, engines.ErrBusy), errors.Is(err, gpuwork.ErrBusy), errors.Is(err, desktops.ErrBusy), errors.Is(err, admin.ErrRefused), errors.Is(err, admin.ErrChanged):
+		errors.Is(err, hostsetup.ErrUnsupported), errors.Is(err, storageeff.ErrUnsupported), errors.Is(err, engines.ErrBusy), errors.Is(err, gpuwork.ErrBusy), errors.Is(err, desktops.ErrBusy), errors.Is(err, standby.ErrBusy), errors.Is(err, admin.ErrRefused), errors.Is(err, admin.ErrChanged):
 		status = http.StatusConflict
 	case errors.Is(err, dsbrowse.ErrNoSpace):
 		status = http.StatusInsufficientStorage

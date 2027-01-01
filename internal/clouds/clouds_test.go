@@ -28,6 +28,7 @@ type fake struct {
 	routes map[string]any
 	sent   []string // METHOD path body
 	lax    bool     // a change that is not in routes is fine
+	absent string   // what has this in its path is not there
 }
 
 func (f *fake) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -60,9 +61,12 @@ func (f *fake) RoundTrip(r *http.Request) (*http.Response, error) {
 			v = `{"status":"DONE"}`
 		}
 	}
+	if !ok && f.absent != "" && r.Method == http.MethodGet && strings.Contains(key, f.absent) {
+		ok, res.StatusCode, res.Status, v = true, 404, "404", "{}"
+	}
 	if !ok {
 		f.t.Errorf("nobody expected %s %s", key, body)
-		res.StatusCode, res.Status, v = 500, "500", "{}"
+		res.StatusCode, res.Status, v = 418, "418", "{}" // not 500: that would be tried again for half a minute
 	}
 	text, is := v.(string)
 	if !is {
@@ -511,6 +515,7 @@ func TestAzure(t *testing.T) {
 			return jso{"Items": []jso{{"armSkuName": "Standard_B2s", "productName": "Virtual Machines BS Series", "skuName": "B2s", "unitOfMeasure": "1 Hour", "retailPrice": 0.048},
 				{"armSkuName": "Standard_B2s", "productName": "Virtual Machines BS Series Windows", "skuName": "B2s", "unitOfMeasure": "1 Hour", "retailPrice": 0.9}, {"armSkuName": "Standard_B2s", "productName": "Virtual Machines BS Series", "skuName": "B2s Spot", "unitOfMeasure": "1 Hour", "retailPrice": 0.001}}}
 		},
+		"GET " + rg + "Microsoft.Compute/disks":                              jso{"value": []jso{}},
 		"GET " + rg + "Microsoft.Compute/snapshots":                          jso{"value": []jso{{"id": "/subscriptions/s-1/snap", "tags": jso{mark: "web", "name": "before"}}}},
 		"PUT " + rg + "Microsoft.Network/networkSecurityGroups/virtomir-web": "{}",
 		"PUT " + rg + "Microsoft.Network/networkInterfaces/web-nic":          "{}",
@@ -646,6 +651,7 @@ func TestOracle(t *testing.T) {
 		"POST " + h + "/networkSecurityGroups/nsg1/actions/addSecurityRules": "{}",
 		"GET apexapps.oracle.com/pls/apex/cetools/api/v1/products/":          jso{"items": []jso{price("Compute - Standard - E5 - OCPU", 0.03), price("Compute - Standard - E5 - Memory", 0.002)}},
 		"GET " + h + "/shapes":                                               []jso{{"shape": "VM.Standard.E5.Flex", "isFlexible": true, "ocpuOptions": jso{"min": 1, "max": 2}, "memoryOptions": jso{"minInGBs": 1, "maxInGBs": 16, "maxPerOcpuInGBs": 64}}},
+		"GET " + h + "/images/new":                                           jso{"id": "new", "freeformTags": jso{"uefi": "true"}},
 		"GET " + h + "/images":                                               []jso{{"id": "new", "operatingSystem": "Oracle Linux", "operatingSystemVersion": "9", "displayName": "a"}, {"id": "old", "operatingSystem": "Oracle Linux", "operatingSystemVersion": "9", "displayName": "b"}},
 		"GET " + h + "/subnets":                                              []jso{{"id": "sub1", "displayName": "main", "cidrBlock": "10.0.0.0/24"}},
 		"POST " + h + "/instances":                                           jso{"id": id},

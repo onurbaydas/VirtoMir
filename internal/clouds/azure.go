@@ -12,6 +12,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -633,6 +634,8 @@ func (a *azure) Offer(ctx context.Context, region string) (Offer, error) {
 			}
 		}
 	}
+	own, _ := a.copies(ctx, region) // an account that may not see disks can still make machines
+	o.Images = append(slices.Clone(o.Images), own...)
 	if len(o.Networks) == 0 {
 		o.Networks = []Choice{{ID: "new", Name: "A new network"}}
 	}
@@ -641,12 +644,84 @@ func (a *azure) Offer(ctx context.Context, region string) (Offer, error) {
 
 const azVNets = "Microsoft.Network/virtualNetworks"
 
+// azCopied is a disk that internal/imports made here.
+type azCopied struct {
+	ID         string            `json:"id"`
+	Name       string            `json:"name"`
+	Location   string            `json:"location"`
+	Tags       map[string]string `json:"tags"`
+	Properties struct {
+		OS       string `json:"osType"`
+		Security *struct {
+			Type string `json:"securityType"`
+		} `json:"securityProfile"`
+		Can struct {
+			Arch string `json:"architecture"`
+		} `json:"supportedCapabilities"`
+	} `json:"properties"`
+}
+
+func (a *azure) copiedDisks(ctx context.Context) ([]azCopied, error) {
+	return azAll[azCopied](ctx, a, a.sub()+"/resourceGroups/"+esc(a.c.Group)+"/providers/Microsoft.Compute/disks?"+azDisks)
+}
+
+// copies are the boot disks of machines copied from here: what other clouds keep as images.
+func (a *azure) copies(ctx context.Context, region string) (out []Choice, err error) {
+	ds, err := a.copiedDisks(ctx)
+	for _, d := range ds {
+		if d.Tags["made-by"] == "virtomir" && d.Properties.OS != "" && strings.EqualFold(d.Location, region) {
+			out = append(out, Choice{ID: d.ID, Name: d.Name + " (own copy)", Arch: map[bool]string{true: "arm64", false: "x86_64"}[strings.EqualFold(d.Properties.Can.Arch, "arm64")]})
+		}
+	}
+	return out, err
+}
+
+// fromCopy makes the disks of a new machine from a copy, which stays as it is.
+func (a *azure) fromCopy(ctx context.Context, n New, put func(what, kind, name, version string, body map[string]any) (string, error)) (storage map[string]any, trusted bool, err error) {
+	all, err := a.copiedDisks(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	i := slices.IndexFunc(all, func(d azCopied) bool { return strings.EqualFold(d.ID, n.Image) })
+	if i < 0 || all[i].Tags["made-by"] != "virtomir" || all[i].Properties.OS == "" {
+		return nil, false, imports.Invalidf("Choose the image from the list.")
+	}
+	boot, data := all[i], []map[string]any{}
+	trusted = boot.Properties.Security != nil && boot.Properties.Security.Type == "TrustedLaunch"
+	stamp := strconv.FormatInt(time.Now().Unix(), 36) // never the name of a disk that is there
+	copyOf := func(d azCopied, no int) (azRef, error) {
+		id, err := put("Making its disks…", "Microsoft.Compute/disks", fmt.Sprintf("%s-%s-disk%d", n.Name, stamp, no), azDisks, map[string]any{"sku": map[string]string{"name": "StandardSSD_LRS"},
+			"properties": map[string]any{"creationData": map[string]string{"createOption": "Copy", "sourceResourceId": d.ID}}})
+		return azRef{id}, err
+	}
+	first, err := copyOf(boot, 0)
+	if err != nil {
+		return nil, false, err
+	}
+	base := strings.TrimSuffix(boot.Name, "-0")
+	for no := 1; base != boot.Name; no++ {
+		j := slices.IndexFunc(all, func(d azCopied) bool {
+			return d.Name == fmt.Sprintf("%s-%d", base, no) && d.Tags["made-by"] == "virtomir"
+		})
+		if j < 0 {
+			break
+		}
+		ref, err := copyOf(all[j], no)
+		if err != nil {
+			return nil, false, err
+		}
+		data = append(data, map[string]any{"lun": no - 1, "createOption": "Attach", "managedDisk": ref, "deleteOption": "Delete"})
+	}
+	return map[string]any{"osDisk": map[string]any{"createOption": "Attach", "osType": boot.Properties.OS, "managedDisk": first, "deleteOption": "Delete"}, "dataDisks": data}, trusted, nil
+}
+
 func (a *azure) Create(ctx context.Context, n New, report func(string)) (string, error) {
-	if n.SSHKey == "" {
+	whole := strings.HasPrefix(n.Image, "/subscriptions/")
+	if n.SSHKey == "" && !whole {
 		return "", imports.Invalidf("Give an SSH key: without one nobody could sign in.")
 	}
 	img := strings.Split(n.Image, ":")
-	if len(img) != 3 {
+	if len(img) != 3 && !whole {
 		return "", imports.Invalidf("Choose the image from the list.")
 	}
 	g := a.c.Group
@@ -705,16 +780,27 @@ func (a *azure) Create(ctx context.Context, n New, report func(string)) (string,
 	if err != nil {
 		return undo(err)
 	}
-	disk := map[string]any{"createOption": "FromImage", "deleteOption": "Delete", "managedDisk": map[string]string{"storageAccountType": "StandardSSD_LRS"}}
-	if n.DiskGiB > 0 {
-		disk["diskSizeGB"] = n.DiskGiB
+	props := map[string]any{"hardwareProfile": map[string]string{"vmSize": n.Size},
+		"networkProfile": map[string]any{"networkInterfaces": []map[string]any{{"id": nic, "properties": map[string]any{"primary": true, "deleteOption": "Delete"}}}}}
+	if whole {
+		storage, trusted, err := a.fromCopy(ctx, n, put)
+		if err != nil {
+			return undo(err)
+		}
+		props["storageProfile"] = storage
+		if trusted {
+			props["securityProfile"] = map[string]any{"securityType": "TrustedLaunch", "uefiSettings": map[string]bool{"secureBootEnabled": false, "vTpmEnabled": true}}
+		}
+	} else {
+		disk := map[string]any{"createOption": "FromImage", "deleteOption": "Delete", "managedDisk": map[string]string{"storageAccountType": "StandardSSD_LRS"}}
+		if n.DiskGiB > 0 {
+			disk["diskSizeGB"] = n.DiskGiB
+		}
+		props["storageProfile"] = map[string]any{"imageReference": map[string]string{"publisher": img[0], "offer": img[1], "sku": img[2], "version": "latest"}, "osDisk": disk}
+		props["osProfile"] = map[string]any{"computerName": n.Name, "adminUsername": azureUser, "linuxConfiguration": map[string]any{"disablePasswordAuthentication": true,
+			"ssh": map[string]any{"publicKeys": []map[string]string{{"path": "/home/" + azureUser + "/.ssh/authorized_keys", "keyData": n.SSHKey}}}}}
 	}
-	_, err = put("Azure makes the machine…", "Microsoft.Compute/virtualMachines", n.Name, azCompute, map[string]any{"properties": map[string]any{
-		"hardwareProfile": map[string]string{"vmSize": n.Size},
-		"storageProfile":  map[string]any{"imageReference": map[string]string{"publisher": img[0], "offer": img[1], "sku": img[2], "version": "latest"}, "osDisk": disk},
-		"osProfile": map[string]any{"computerName": n.Name, "adminUsername": azureUser, "linuxConfiguration": map[string]any{"disablePasswordAuthentication": true,
-			"ssh": map[string]any{"publicKeys": []map[string]string{{"path": "/home/" + azureUser + "/.ssh/authorized_keys", "keyData": n.SSHKey}}}}},
-		"networkProfile": map[string]any{"networkInterfaces": []map[string]any{{"id": nic, "properties": map[string]any{"primary": true, "deleteOption": "Delete"}}}}}})
+	_, err = put("Azure makes the machine…", "Microsoft.Compute/virtualMachines", n.Name, azCompute, map[string]any{"properties": props})
 	if err != nil {
 		return undo(err)
 	}

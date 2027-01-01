@@ -410,19 +410,32 @@ func (a *awsCloud) download(ctx context.Context, snapshot string, f *os.File, si
 	}
 }
 
-func (a *awsCloud) export(ctx context.Context, m Outgoing, report func(string)) (string, error) {
+func (a *awsCloud) export(ctx context.Context, m Outgoing, before map[string]*Known, report func(string)) (Made, error) {
 	if m.Arch != "x86_64" && m.Arch != "aarch64" {
-		return "", invalidf("AWS has no machines for %s.", m.Arch)
+		return Made{}, invalidf("AWS has no machines for %s.", m.Arch)
 	}
 	name := cloudName(m.Name)
 	var snaps []string
+	known := map[string]*Known{}
 	drop := func() {
 		for _, s := range snaps {
 			a.dropSnapshot(ctx, s)
 		}
 	}
 	for i, d := range m.Disks {
-		id, err := a.upload(ctx, name, d, progress(fmt.Sprintf("Disk %d of %d to AWS", i+1, len(m.Disks)), dataBytes(d.Data), report))
+		say := progress(fmt.Sprintf("Disk %d of %d to AWS", i+1, len(m.Disks)), dataBytes(d.Data), report)
+		old := before[d.Name]
+		if old != nil && old.GiB > gib(d.Size) {
+			old = nil
+		}
+		id, now, err := a.upload(ctx, name, d, old, say)
+		if err != nil && old != nil && ctx.Err() == nil { // the last copy is gone there: send everything
+			if id != "" {
+				a.dropSnapshot(ctx, id)
+			}
+			id, now, err = a.upload(ctx, name+"-all", d, nil, say)
+		}
+		known[d.Name] = now
 		if id != "" {
 			snaps = append(snaps, id)
 		}
@@ -432,7 +445,7 @@ func (a *awsCloud) export(ctx context.Context, m Outgoing, report func(string)) 
 		}
 		if err != nil {
 			drop()
-			return "", err
+			return Made{}, err
 		}
 	}
 	arch := map[string]string{"aarch64": "arm64"}[m.Arch]
@@ -463,19 +476,26 @@ func (a *awsCloud) export(ctx context.Context, m Outgoing, report func(string)) 
 	}
 	if err := a.ec2(ctx, "RegisterImage", q, &ami); err != nil {
 		drop()
-		return "", err
+		return Made{}, err
 	}
-	return "AMI " + ami.ID + " (" + name + ")", nil
+	return Made{Text: "AMI " + ami.ID + " (" + name + ")", Image: ami.ID, Parts: append([]string{ami.ID}, snaps...), Known: known}, nil
 }
 
-// upload fills a new snapshot. It returns the snapshot's ID also when it fails later.
-func (a *awsCloud) upload(ctx context.Context, name string, d OutgoingDisk, done func(int64)) (string, error) {
+// upload fills a new snapshot, with old only with what is different from there. It returns the
+// snapshot's ID also when it fails later.
+func (a *awsCloud) upload(ctx context.Context, name string, d OutgoingDisk, old *Known, done func(int64)) (string, *Known, error) {
 	var snap struct {
 		SnapshotId string //nolint:revive // as AWS writes it
 		BlockSize  int64
 	}
-	body, _ := json.Marshal(map[string]any{"VolumeSize": gib(d.Size), "Description": "From VirtoMir: " + name, "Timeout": 60, "ClientToken": name + "-" + d.Name,
-		"Tags": []map[string]string{{"Key": "Name", "Value": name}}})
+	ask := map[string]any{"VolumeSize": gib(d.Size), "Description": "From VirtoMir: " + name, "Timeout": 60, "ClientToken": name + "-" + d.Name,
+		"Tags": []map[string]string{{"Key": "Name", "Value": name}}}
+	now := &Known{GiB: gib(d.Size), Sums: map[int64][16]byte{}}
+	had := map[int64][16]byte{}
+	if old != nil {
+		ask["ParentSnapshotId"], had = old.Snapshot, old.Sums
+	}
+	body, _ := json.Marshal(ask)
 	err := retry(ctx, func() error {
 		res, err := a.ebs(ctx, http.MethodPost, "/snapshots", nil, http.Header{"Content-Type": {"application/json"}}, body)
 		if err != nil {
@@ -485,28 +505,17 @@ func (a *awsCloud) upload(ctx context.Context, name string, d OutgoingDisk, done
 		return json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&snap)
 	})
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
+	now.Snapshot = snap.SnapshotId
 	if snap.BlockSize != ebsBlock {
-		return snap.SnapshotId, sourcef("AWS uses blocks of %d bytes, which this version does not know.", snap.BlockSize)
+		return snap.SnapshotId, nil, sourcef("AWS uses blocks of %d bytes, which this version does not know.", snap.BlockSize)
 	}
 	var count, sent atomic.Int64
 	pool := sync.Pool{New: func() any { b := make([]byte, ebsBlock); return &b }}
 	g, up := errgroup.WithContext(ctx)
 	g.SetLimit(16)
-	err = blocks(d.Data, d.Size, ebsBlock, func(i int64) error {
-		if up.Err() != nil {
-			return up.Err()
-		}
-		p := pool.Get().(*[]byte)
-		if err := d.readBlock(*p, i); err != nil {
-			return err
-		}
-		done(sent.Add(ebsBlock))
-		if allZero(*p) {
-			pool.Put(p)
-			return nil
-		}
+	put := func(p *[]byte, i int64) {
 		g.Go(func() error {
 			defer pool.Put(p)
 			sum := sha256.Sum256(*p)
@@ -523,15 +532,43 @@ func (a *awsCloud) upload(ctx context.Context, name string, d OutgoingDisk, done
 			}
 			return err
 		})
+	}
+	err = blocks(d.Data, d.Size, ebsBlock, func(i int64) error {
+		if up.Err() != nil {
+			return up.Err()
+		}
+		p := pool.Get().(*[]byte)
+		if err := d.readBlock(*p, i); err != nil {
+			return err
+		}
+		done(sent.Add(ebsBlock))
+		if allZero(*p) { // when it held something before, it is emptied below
+			pool.Put(p)
+			return nil
+		}
+		sum := short(*p)
+		now.Sums[i] = sum
+		if had[i] == sum { // never the sum of nothing: that is not all zeros
+			pool.Put(p)
+			return nil
+		}
+		put(p, i)
 		return nil
 	})
+	for i := range had {
+		if _, still := now.Sums[i]; err == nil && !still && up.Err() == nil {
+			p := pool.Get().(*[]byte)
+			clear(*p)
+			put(p, i)
+		}
+	}
 	if werr := g.Wait(); werr != nil {
 		err = werr
 	}
 	if err != nil {
-		return snap.SnapshotId, err
+		return snap.SnapshotId, nil, err
 	}
-	return snap.SnapshotId, retry(ctx, func() error {
+	return snap.SnapshotId, now, retry(ctx, func() error {
 		res, err := a.ebs(ctx, http.MethodPost, "/snapshots/completion/"+snap.SnapshotId, nil, http.Header{"X-Amz-Changedblockscount": {strconv.FormatInt(count.Load(), 10)}}, nil)
 		if err == nil {
 			res.Body.Close()

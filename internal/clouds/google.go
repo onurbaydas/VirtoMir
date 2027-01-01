@@ -561,9 +561,19 @@ func (g *google) Create(ctx context.Context, n New, report func(string)) (string
 	if n.DiskGiB > 0 {
 		init["diskSizeGb"] = fmt.Sprint(n.DiskGiB)
 	}
+	disks := []map[string]any{{"boot": true, "autoDelete": true, "initializeParams": init}}
+	if proj == g.Project() {
+		more, err := g.moreDisks(ctx, img)
+		if err != nil {
+			return "", err
+		}
+		for _, name := range more {
+			disks = append(disks, map[string]any{"autoDelete": true, "initializeParams": map[string]string{"sourceImage": "projects/" + proj + "/global/images/" + name, "diskType": init["diskType"]}})
+		}
+	}
 	x := gcInstance{Name: n.Name}
 	body := map[string]any{"name": n.Name, "machineType": zone + "/machineTypes/" + n.Size, "labels": map[string]string{mark: "yes"}, "tags": map[string]any{"items": []string{x.tag()}},
-		"disks": []map[string]any{{"boot": true, "autoDelete": true, "initializeParams": init}},
+		"disks": disks,
 		"networkInterfaces": []map[string]any{{"subnetwork": "projects/" + g.Project() + "/regions/" + regionOf(n.Region) + "/subnetworks/" + n.Network,
 			"accessConfigs": []map[string]string{{"type": "ONE_TO_ONE_NAT", "name": "External NAT"}}}}}
 	if n.SSHKey != "" {
@@ -582,6 +592,25 @@ func (g *google) Create(ctx context.Context, n New, report func(string)) (string
 		return id, g.Power(ctx, id, "shutdown")
 	}
 	return id, nil
+}
+
+// moreDisks are the images of the other disks of a machine that was copied from here.
+func (g *google) moreDisks(ctx context.Context, img string) (out []string, err error) {
+	for name := img; ; name = fmt.Sprintf("%s-%d", img, len(out)+1) {
+		var i struct {
+			Description string `json:"description"`
+		}
+		err := g.call(ctx, http.MethodGet, "/global/images/"+esc(name), nil, &i)
+		if notFound(err) || err == nil && i.Description != "From VirtoMir" {
+			return out, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if name != img {
+			out = append(out, name)
+		}
+	}
 }
 
 // openSSH adds a rule when no rule of the network lets SSH in yet.

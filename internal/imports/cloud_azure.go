@@ -522,20 +522,20 @@ func vhdGeometry(sectors int64) (cylinders, heads, perTrack int64) {
 	return th / heads, heads, perTrack
 }
 
-func (a *azureCloud) export(ctx context.Context, m Outgoing, report func(string)) (string, error) {
+func (a *azureCloud) export(ctx context.Context, m Outgoing, _ map[string]*Known, report func(string)) (Made, error) {
 	if m.Arch != "x86_64" && m.Arch != "aarch64" {
-		return "", invalidf("Azure has no machines for %s.", m.Arch)
+		return Made{}, invalidf("Azure has no machines for %s.", m.Arch)
 	}
 	name := cloudName(m.Name)
 	var made []string
-	fail := func(err error) (string, error) {
+	fail := func(err error) (Made, error) {
 		tidy(ctx, func(ctx context.Context) {
 			for _, id := range made {
 				_ = a.endAccess(ctx, id)
 				_, _ = a.call(ctx, http.MethodDelete, id+"?"+azureDisks, nil, nil)
 			}
 		})
-		return "", err
+		return Made{}, err
 	}
 	for i, d := range m.Disks {
 		size := (d.Size + 1<<20 - 1) >> 20 << 20 // Azure wants whole MiB
@@ -568,7 +568,7 @@ func (a *azureCloud) export(ctx context.Context, m Outgoing, report func(string)
 			return fail(err)
 		}
 	}
-	return fmt.Sprintf("%d managed disk(s) %s-0 … in the resource group %s; create the virtual machine from the first", len(made), name, a.c.Group), nil
+	return Made{Text: fmt.Sprintf("%d managed disk(s) %s-0 … in the resource group %s; create the virtual machine from the first", len(made), name, a.c.Group), Image: made[0], Parts: made}, nil
 }
 
 func (a *azureCloud) upload(ctx context.Context, sas string, d OutgoingDisk, size int64, done func(int64)) error {

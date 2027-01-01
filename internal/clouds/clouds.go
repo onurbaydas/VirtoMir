@@ -124,8 +124,9 @@ type New struct {
 	Image   string
 	Network string
 	DiskGiB int64
-	SSHKey  string
-	Start   bool
+	// SSHKey is not needed for a copy of a machine that came from here: it has its own users.
+	SSHKey string
+	Start  bool
 }
 
 // Provider is one account.

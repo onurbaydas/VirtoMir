@@ -28,6 +28,7 @@
   import NetworksPage from './lib/pages/NetworksPage.svelte'
   import SDNPage from './lib/pages/SDNPage.svelte'
   import TrafficPage from './lib/pages/TrafficPage.svelte'
+  import StandbyPage from './lib/pages/StandbyPage.svelte'
   import DesktopsPage from './lib/pages/DesktopsPage.svelte'
   import GPUWorkPage from './lib/pages/GPUWorkPage.svelte'
   import CephPage from './lib/pages/CephPage.svelte'
@@ -200,6 +201,8 @@
           <NetworksPage />
         {:else if route.name === 'traffic'}
           <TrafficPage tab={route.tab} />
+        {:else if route.name === 'cloud-standby'}
+          <StandbyPage tab={route.tab} />
         {:else if route.name === 'desktops'}
           <DesktopsPage />
         {:else if route.name === 'gpu-work'}

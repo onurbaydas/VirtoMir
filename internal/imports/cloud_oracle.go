@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -341,29 +342,29 @@ func (o *oracleCloud) fetch(ctx context.Context, ref, dir string, report func(st
 	return saveBody(res, dir, "qcow2", report)
 }
 
-func (o *oracleCloud) export(ctx context.Context, m Outgoing, report func(string)) (string, error) {
+func (o *oracleCloud) export(ctx context.Context, m Outgoing, _ map[string]*Known, report func(string)) (Made, error) {
 	if len(m.Disks) > 1 {
-		return "", invalidf("Oracle's images hold one disk, and this machine has %d. Detach the others, or copy it to another cloud.", len(m.Disks))
+		return Made{}, invalidf("Oracle's images hold one disk, and this machine has %d. Detach the others, or copy it to another cloud.", len(m.Disks))
 	}
 	if m.Arch != "x86_64" {
-		return "", invalidf("Oracle Cloud imports only machines for x86_64.")
+		return Made{}, invalidf("Oracle Cloud imports only machines for x86_64.")
 	}
 	name := cloudName(m.Name)
 	at, bucket, err := o.object(ctx, name+".qcow2")
 	if err != nil {
-		return "", err
+		return Made{}, err
 	}
 	report("Writing a qcow2 file")
 	file, done, err := m.Disks[0].Qcow2(ctx, report)
 	if err != nil {
-		return "", err
+		return Made{}, err
 	}
 	defer done()
 	defer tidy(ctx, func(ctx context.Context) {
 		_, _ = o.call(ctx, http.MethodDelete, bucket+"/o/"+url.PathEscape(name+".qcow2"), nil, nil)
 	})
 	if err := o.upload(ctx, bucket, name+".qcow2", file, report); err != nil {
-		return "", err
+		return Made{}, err
 	}
 	at["sourceType"], at["sourceImageType"] = "objectStorageTuple", "QCOW2"
 	if m.OS == "windows" {
@@ -372,19 +373,19 @@ func (o *oracleCloud) export(ctx context.Context, m Outgoing, report func(string
 	var image struct {
 		ID string `json:"id"`
 	}
-	if _, err := o.call(ctx, http.MethodPost, o.core("/images"), map[string]any{"compartmentId": o.c.Project, "displayName": name, "launchMode": "PARAVIRTUALIZED", "imageSourceDetails": at}, &image); err != nil {
-		return "", err
+	if _, err := o.call(ctx, http.MethodPost, o.core("/images"), map[string]any{"compartmentId": o.c.Project, "displayName": name, "launchMode": "PARAVIRTUALIZED", "imageSourceDetails": at, "freeformTags": map[string]string{"made-by": "virtomir", "uefi": strconv.FormatBool(m.UEFI)}}, &image); err != nil {
+		return Made{}, err
 	}
 	report("Oracle imports the image")
 	if err := o.imageReady(ctx, image.ID, "The import of the image"); err != nil {
 		o.dropImage(ctx, image.ID)
-		return "", err
+		return Made{}, err
 	}
 	text := "Image " + name + " (" + image.ID + ")"
 	if m.UEFI {
 		text += "; it starts with UEFI, so choose the firmware UEFI_64 in the instance's launch options"
 	}
-	return text, nil
+	return Made{Text: text, Image: image.ID, Parts: []string{image.ID}}, nil
 }
 
 func (o *oracleCloud) upload(ctx context.Context, bucket, name, file string, report func(string)) error {

@@ -5,6 +5,7 @@
   import Sun from '@lucide/svelte/icons/sun'
   import Moon from '@lucide/svelte/icons/moon'
   import MonitorCog from '@lucide/svelte/icons/monitor-cog'
+  import CloudUpload from '@lucide/svelte/icons/cloud-upload'
   import MonitorPlay from '@lucide/svelte/icons/monitor-play'
   import ListChecks from '@lucide/svelte/icons/list-checks'
   import GitBranch from '@lucide/svelte/icons/git-branch'
@@ -128,6 +129,7 @@
           { name: 'physnet', href: '/physnet', label: t('Physical network'), icon: RouterIcon, role: 'viewer' },
           { name: 'k8s', href: '/kubernetes', label: t('Kubernetes'), icon: Ship, role: 'viewer', beta: true },
           { name: 'gpu-work', href: '/gpu-work', label: t('Models and GPU jobs'), icon: Cpu, role: 'viewer', beta: true },
+          { name: 'cloud-standby', href: '/cloud-standby', label: t('Cloud standby'), icon: CloudUpload, role: 'admin', beta: true },
           { name: 'baremetal', href: '/baremetal', label: t('Bare metal'), icon: ServerCog, role: 'viewer', beta: true },
         ] satisfies NavItem[],
       },

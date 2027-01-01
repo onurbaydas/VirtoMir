@@ -192,6 +192,8 @@ func requiredRole(method, path string) auth.Role {
 	case strings.HasPrefix(path, "/api/v1/containers/") && strings.HasSuffix(path, "/logs"),
 		strings.HasPrefix(path, "/api/v1/domains/") && strings.HasSuffix(path, "/container/log"):
 		return auth.Operator // applications write their users' data and tokens there
+	case path == "/api/v1/standby" || strings.HasPrefix(path, "/api/v1/standby/"):
+		return auth.Admin // it spends money
 	case strings.HasPrefix(path, "/api/v1/desktops/mine"):
 		return auth.Viewer // everybody their own; the handlers ask who may have one
 	case modelsPath(path) && method == http.MethodPost, path == "/api/v1/gpu/jobs" && method == http.MethodPost,

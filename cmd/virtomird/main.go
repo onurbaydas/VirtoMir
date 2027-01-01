@@ -319,6 +319,8 @@ func run(c config, log *slog.Logger) error {
 	} else {
 		hub.AddObserver(storageRules.Policy.Observe)
 	}
+	load := &api.LiveLoad{}
+	hub.AddObserver(load.Observe)
 	safeGo(ctx, log, "scheduler", scheduler.Run)
 	hubDone := make(chan struct{})
 	go func() { runSafe(ctx, log, "live hub", hub.Run); close(hubDone) }()
@@ -577,6 +579,7 @@ func run(c config, log *slog.Logger) error {
 	logStoreErr(log, "machines from backups", err)
 	opts.Instant = inst
 	opts.StorageRules = storageRules
+	opts.Load = load
 	apiServer := api.NewServer(opts)
 	if c.otelEndpoint != "" {
 		sent, err := apiServer.EnableOTel(ctx, c.otelEndpoint, os.Getenv("OTEL_EXPORTER_OTLP_HEADERS"))
@@ -599,6 +602,7 @@ func run(c config, log *slog.Logger) error {
 	safeGo(ctx, log, "workflows", apiServer.RunWorkflows)
 	safeGo(ctx, log, "traffic", apiServer.RunTraffic)
 	safeGo(ctx, log, "attacks", apiServer.RunAttacks)
+	safeGo(ctx, log, "cloud standby", apiServer.RunStandby)
 	safeGo(ctx, log, "desktops", apiServer.RunDesktops)
 	safeGo(ctx, log, "GPU work", apiServer.RunGPUWork)
 	safeGo(ctx, log, "host health", apiServer.RunResilience)

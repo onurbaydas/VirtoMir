@@ -98,7 +98,9 @@ func (c Cloud) Check() error {
 type cloudAPI interface {
 	source
 	// export makes an image (or disks) of the machine's disks and says what it made.
-	export(ctx context.Context, m Outgoing, report func(string)) (string, error)
+	export(ctx context.Context, m Outgoing, before map[string]*Known, report func(string)) (Made, error)
+	// discard deletes one part of what export made.
+	discard(ctx context.Context, part string) error
 }
 
 func (c Cloud) open() (cloudAPI, error) {
@@ -146,18 +148,8 @@ type Run struct{ Offset, Length int64 }
 
 // Export copies the machine to the cloud. It returns what was made there, for people to read.
 func Export(ctx context.Context, c Cloud, m Outgoing, report func(string)) (string, error) {
-	if len(m.Disks) == 0 {
-		return "", invalidf("The machine has no disks.")
-	}
-	api, err := c.open()
-	if err != nil {
-		return "", err
-	}
-	defer api.close()
-	if !c.Copies() {
-		return "", errNoBucket
-	}
-	return api.export(ctx, m, report)
+	made, err := ExportMade(ctx, c, m, nil, report)
+	return made.Text, err
 }
 
 // cloudTransport is replaced in tests.

@@ -112,6 +112,9 @@ internal/timeline/   ← what happened to a machine, one list: libvirt's lifecyc
                        the activity log, configuration history, snapshots, backups and alerts folded into one story (Fold)
 internal/gpuwork/     ← the host's own GPUs in containers: cards.go gives a container device nodes and the driver's libraries (no toolkit), models.go runs Ollama
                        behind VirtoMir's sign-in, queue.go is the line of GPU jobs. API: internal/api/gpuwork.go; docs/gpu-work.md; TestLiveGPU, TestLiveModels
+internal/standby/     ← a cloud as the second site: copies kept there and started from (standby.go, start.go), extra machines while this host is busy
+                       (overflow.go); deletes only what it wrote down before making it. imports/made.go: what a copy consists of, AWS gets only
+                       changed blocks. API: internal/api/standby.go; docs/cloud-standby.md
 internal/desktops/    ← pools of desktops: linked clones of a template kept ready, given to people, deleted or shut down when idle; who may use a pool is a
                        permission of kind `desktops`. API: internal/api/desktops.go; docs/desktops.md
 internal/flows/      ← who talks to whom (docs/traffic.md): conntrack.go and netlink_linux.go read the kernel's connections, sniff.go tcpdump inside bridges,

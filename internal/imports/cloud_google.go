@@ -331,7 +331,7 @@ func (g *googleCloud) fetch(ctx context.Context, ref, dir string, report func(st
 	return saveBody(res, dir, "qcow2", report)
 }
 
-func (g *googleCloud) export(ctx context.Context, m Outgoing, report func(string)) (string, error) {
+func (g *googleCloud) export(ctx context.Context, m Outgoing, _ map[string]*Known, report func(string)) (Made, error) {
 	name := cloudName(m.Name)
 	var made []string
 	for i, d := range m.Disks {
@@ -364,11 +364,11 @@ func (g *googleCloud) export(ctx context.Context, m Outgoing, report func(string
 					_ = g.call(ctx, http.MethodDelete, "/global/images/"+x, nil, nil)
 				}
 			})
-			return "", err
+			return Made{}, err
 		}
 		made = append(made, image)
 	}
-	return "Image " + strings.Join(made, ", ") + " in the project " + g.project, nil
+	return Made{Text: "Image " + strings.Join(made, ", ") + " in the project " + g.project, Image: g.project + "/" + made[0], Parts: made}, nil
 }
 
 // upload sends disk.raw in a tar.gz, as Google wants it, without a file on this host.

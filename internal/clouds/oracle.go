@@ -680,6 +680,15 @@ func (o *oracle) Create(ctx context.Context, n New, report func(string)) (string
 		}
 	}
 	source := map[string]any{"sourceType": "image", "imageId": n.Image}
+	var img struct {
+		Tags map[string]string `json:"freeformTags"`
+	}
+	if err := o.call(ctx, http.MethodGet, "/images/"+esc(n.Image), nil, &img); err != nil {
+		return "", err
+	}
+	if img.Tags["uefi"] == "true" { // a copy from here: Oracle would start it with a BIOS
+		body["launchOptions"] = map[string]string{"firmware": "UEFI_64"}
+	}
 	if n.DiskGiB > 0 {
 		source["bootVolumeSizeInGBs"] = max(50, n.DiskGiB)
 	}

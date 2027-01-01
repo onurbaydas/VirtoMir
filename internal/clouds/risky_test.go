@@ -318,6 +318,7 @@ func TestRiskyOracle(t *testing.T) {
 			return jso{}
 		},
 		"DELETE " + h + "/instances/" + id: func(url.Values, string) any { gone = true; return "" },
+		"GET " + h + "/images/i":           jso{"id": "i"},
 		"GET " + h + "/vnicAttachments":    []jso{{"instanceId": id, "vnicId": "vnic1", "lifecycleState": "ATTACHED"}},
 		"GET " + h + "/vnics/vnic1":        jso{"id": "vnic1", "subnetId": "s", "nsgIds": []string{"nsg1"}},
 		"GET " + h + "/privateIps":         []jso{{"id": "pip1", "isPrimary": true}},
