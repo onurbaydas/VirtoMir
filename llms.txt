@@ -3,11 +3,13 @@
 > VirtoMir is a web control panel for KVM, QEMU and libvirt that installs on the Linux you already run. One package, no database, no agents. It also manages Proxmox VE and other platforms, containers and the operating systems of servers.
 
 Source code, releases and issues: https://github.com/onurbaydas/VirtoMir. License: AGPL-3.0. Try it without installing: https://onurbaydas.github.io/VirtoMir/demo/
+In production on bare metal; over 1,600 automated tests with race detection and CodeQL on every change; signed releases. What it is verified on: https://onurbaydas.github.io/VirtoMir/docs/verified.html
 Install on Debian or Ubuntu with the signed apt repository, on Fedora, RHEL or openSUSE with dnf or Copr; the commands are on the start page.
 
 ## Start
 
 - [All features](https://onurbaydas.github.io/VirtoMir/docs/features.html): Everything VirtoMir does, in one list
+- [Verified on](https://onurbaydas.github.io/VirtoMir/docs/verified.html): Systems VirtoMir was run on, and the tests, signatures and rules behind every release
 - [Try it in a VM](https://onurbaydas.github.io/VirtoMir/docs/try-in-a-vm.html): A throwaway host with VirtoMir inside, with one command
 - [Command line](https://onurbaydas.github.io/VirtoMir/docs/cli.html): The virtomir client: install, connect, use in scripts
 - [AI assistants (MCP)](https://onurbaydas.github.io/VirtoMir/docs/mcp.html): Let an assistant look at your machines and servers, read-only unless you allow more
