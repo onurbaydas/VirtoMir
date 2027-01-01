@@ -114,11 +114,21 @@ EOF
 # it the address that people use.
 printf '/etc/pam.d/virtomir\n' >"$PKG/DEBIAN/conffiles"
 
+printf 'interest-noawait virtomir-start\n' >"$PKG/DEBIAN/triggers"
+
 {
 	printf '#!/bin/sh\nset -e\n'
 	cat "$ROOT/packaging/setup.sh"
 	cat <<'EOF'
 
+start() {
+	virtomir_libvirt
+	systemctl start virtomird.service || true
+}
+
+if [ "$1" = triggered ] && [ -d /run/systemd/system ]; then
+	start
+fi
 if [ "$1" = configure ]; then
 	conf=/etc/default/virtomird
 	for g in virtomir-operator virtomir-viewer; do
@@ -129,10 +139,16 @@ if [ "$1" = configure ]; then
 		systemctl daemon-reload
 		systemctl enable virtomird.service >/dev/null 2>&1 || true
 		if [ -n "$2" ]; then
+			virtomir_unlock
 			systemctl try-restart virtomird.service || true # upgrade
 		else
-			virtomir_libvirt
-			systemctl start virtomird.service || true
+			# apt may set VirtoMir up before libvirt, which it only recommends. Anything that
+			# asks for libvirt then starts it without the user of its machines, until systemd
+			# gives up on it. So both start at the end, when dpkg calls the trigger.
+			case "$(dpkg-query -W -f '${Status}' libvirt-daemon-system 2>/dev/null)" in
+			"install ok unpacked" | "install ok half-configured") dpkg-trigger --no-await virtomir-start ;;
+			*) start ;;
+			esac
 		fi
 	fi
 	[ -n "$2" ] || virtomir_hello "$conf"

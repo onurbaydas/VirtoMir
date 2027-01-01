@@ -37,6 +37,14 @@ virtomir_libvirt() {
 	fi
 }
 
+# virtomir_unlock: libvirt that systemd gave up on because it was started too early, before its own
+# package had made the user of its machines (installations of 1.6.0 on Debian and Ubuntu).
+virtomir_unlock() {
+	[ "$(systemctl show -p Result --value libvirtd.service 2>/dev/null)" = start-limit-hit ] || return 0
+	systemctl reset-failed libvirtd.service libvirtd.socket libvirtd-ro.socket libvirtd-admin.socket >/dev/null 2>&1 || true
+	systemctl start libvirtd.service >/dev/null 2>&1 || true
+}
+
 # virtomir_hello FILE: where it is, how to reach it from elsewhere, and who may sign in.
 virtomir_hello() {
 	case "$(grep '^VIRTOMIRD_ARGS=' "$1" 2>/dev/null)" in

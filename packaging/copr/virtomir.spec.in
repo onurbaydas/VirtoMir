@@ -89,8 +89,17 @@ fi
 systemctl daemon-reload >/dev/null 2>&1 || :
 if [ $1 -eq 1 ]; then
   virtomir_config /etc/sysconfig/virtomird
+  systemctl enable virtomird.service >/dev/null 2>&1 || :
+  : >/run/virtomir-new
+fi
+
+# After every package of the transaction: libvirt may come later in it than VirtoMir.
+%posttrans
+@SETUP@
+if [ -e /run/virtomir-new ]; then
+  rm -f /run/virtomir-new
   virtomir_libvirt
-  systemctl enable --now virtomird.service >/dev/null 2>&1 || :
+  systemctl start virtomird.service >/dev/null 2>&1 || :
   virtomir_hello /etc/sysconfig/virtomird
 fi
 

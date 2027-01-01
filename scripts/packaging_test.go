@@ -101,3 +101,29 @@ func TestInstallersLeaveTheHostAlone(t *testing.T) {
 		t.Error("packaging/setup.sh has a percent sign, which rpm reads as a macro")
 	}
 }
+
+// TestLibvirtIsSetUpFirst: a package manager may set VirtoMir up before libvirt. Started then, libvirt
+// has no user for its machines, fails again and again, and systemd gives up on it.
+func TestLibvirtIsSetUpFirst(t *testing.T) {
+	deb := read(t, "build-deb.sh")
+	for _, want := range []string{"interest-noawait virtomir-start", "dpkg-trigger --no-await virtomir-start", `[ "$1" = triggered ]`, "virtomir_unlock"} {
+		if !strings.Contains(deb, want) {
+			t.Errorf("build-deb.sh lacks %q", want)
+		}
+	}
+	for _, f := range []string{"build-rpm.sh", "../packaging/copr/virtomir.spec.in"} {
+		post, trans, ok := strings.Cut(read(t, f), "\n%posttrans\n")
+		if !ok {
+			t.Errorf("%s has no posttrans part", f)
+			continue
+		}
+		_, post, _ = strings.Cut(post, "\n%post\n")
+		if regexp.MustCompile(`(?m)^\s*virtomir_libvirt$|enable --now|systemctl start`).MatchString(post) {
+			t.Errorf("%s starts something before the other packages are set up", f)
+		}
+		trans, _, _ = strings.Cut(trans, "\n%preun\n")
+		if !strings.Contains(trans, "virtomir_libvirt") || !strings.Contains(trans, "systemctl start virtomird.service") {
+			t.Errorf("%s does not start VirtoMir after the transaction", f)
+		}
+	}
+}
