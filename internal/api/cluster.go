@@ -328,7 +328,8 @@ func (s *Server) peerHello(w http.ResponseWriter, _ *http.Request) {
 	if s.noCluster(w) {
 		return
 	}
-	s.writeJSON(w, http.StatusOK, cluster.Hello{ID: s.cluster.SelfID(), Name: s.hostName, Version: s.version})
+	s.writeJSON(w, http.StatusOK, cluster.Hello{ID: s.cluster.SelfID(), Name: s.hostName, Version: s.version,
+		BootID: bootID(), Maintenance: s.lcmMaintenance()})
 }
 
 // peerJoin admits a host that presents a valid one-time secret. Before admitting, this host

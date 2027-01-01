@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -182,14 +184,15 @@ func TestFenceManualNeedsConfirmation(t *testing.T) {
 
 // fakeCluster is three members a, b, c; down members do not answer heartbeats.
 type fakeCluster struct {
-	mu        sync.Mutex
-	self      string
-	nodes     []Node
-	down      map[string]bool
-	reports   map[string]Report
-	recovered []Replica
-	recoverTo []string
-	pushed    map[string][]Replica
+	recoverErr []error // answers of the next Recover calls
+	mu         sync.Mutex
+	self       string
+	nodes      []Node
+	down       map[string]bool
+	reports    map[string]Report
+	recovered  []Replica
+	recoverTo  []string
+	pushed     map[string][]Replica
 }
 
 func (f *fakeCluster) SelfID() string  { return f.self }
@@ -221,6 +224,11 @@ func (f *fakeCluster) Recover(_ context.Context, n Node, r Replica) error {
 	defer f.mu.Unlock()
 	f.recovered = append(f.recovered, r)
 	f.recoverTo = append(f.recoverTo, n.ID)
+	if len(f.recoverErr) > 0 {
+		err := f.recoverErr[0]
+		f.recoverErr = f.recoverErr[1:]
+		return err
+	}
 	return nil
 }
 
@@ -797,5 +805,55 @@ func TestFailoverHonoursFilterTargets(t *testing.T) {
 	// Since b was banned by FilterTargets, it was recovered locally on a:
 	if len(hv.doms) == 0 || hv.doms[0].State != virt.StateRunning {
 		t.Fatalf("machine was not restarted on a: doms = %+v", hv.doms)
+	}
+}
+
+// A member whose answer got lost may be running the machine: it is asked again, and the
+// machine is started on no other member.
+func TestUnclearRestartStaysOnOneMember(t *testing.T) {
+	lost := fmt.Errorf("%w: EOF", ErrUnclear)
+	no := errors.New("start: no such network")
+	start := func(answers ...error) ([]string, error) {
+		m, fc, _, st := newTestManager(t, "a", &fakeHV{})
+		m.unclearWait = time.Microsecond
+		m.Tick(context.Background())
+		fc.recoverErr = answers
+		p := VMPolicy{UUID: "v1", Name: "db", Enabled: true, TargetNode: "b", MaxRetries: 3}
+		err := m.restartOne(context.Background(), st.Config(), Node{ID: "c", Name: "charlie"}, Replica{UUID: "v1", Name: "db", XML: "<domain/>"}, p)
+		return fc.recoverTo, err
+	}
+	if to, err := start(lost); err != nil || !slices.Equal(to, []string{"b", "b"}) {
+		t.Errorf("lost once: asked %v, %v", to, err)
+	}
+	// A "no" after a lost answer may only mean that the first start is still going on.
+	if to, err := start(lost, no, no, no, no); !errors.Is(err, ErrUnclear) || len(to) != unclearTries || slices.Contains(to, "a") {
+		t.Errorf("never clear: asked %v, %v", to, err)
+	}
+	// A clear "no" goes on to the next member, which is this one
+	// (its fake cannot define machines).
+	if to, err := start(no); err == nil || !strings.Contains(err.Error(), "not here") || !slices.Equal(to, []string{"b"}) {
+		t.Errorf("clear no: asked %v, %v", to, err)
+	}
+}
+
+func TestMembersBeingUpgradedComeLast(t *testing.T) {
+	m, _, _, st := newTestManager(t, "a", &fakeHV{})
+	m.Tick(context.Background())
+	r := Replica{UUID: "v1", Name: "db"}
+	before := m.targets(st.Config(), "c", r, VMPolicy{TargetNode: "b"})
+	m.Maintenance = func() []string { return []string{"b"} }
+	after := m.targets(st.Config(), "c", r, VMPolicy{TargetNode: "b"})
+	if len(before) != 2 || before[0].ID != "b" || len(after) != 2 || after[1].ID != "b" {
+		t.Errorf("before %v, after %v", before, after)
+	}
+}
+
+func TestUnknownFenceActionDoesNothing(t *testing.T) {
+	f := &Fencer{Run: func(context.Context, []string, string, ...string) ([]byte, error) {
+		t.Error("the BMC was asked")
+		return nil, nil
+	}}
+	if _, err := f.Fence(context.Background(), FenceAgent{Driver: "ipmi", Endpoint: "bmc"}, "on"); err == nil {
+		t.Error("accepted")
 	}
 }

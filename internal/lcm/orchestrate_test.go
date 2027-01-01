@@ -23,6 +23,9 @@ type fakeCluster struct {
 	running  map[string]int // background jobs per host
 	failMove string         // a machine whose move fails
 	stuck    string         // a host that never comes back upgraded
+	boots    map[string]int // restarts per host
+	slowBoot int            // how many answers the old boot still gives after the reboot was asked for
+	noMove   string         // a host nothing can be migrated to
 	ha       bool
 	votes    int
 	witness  bool
@@ -39,7 +42,7 @@ type fakeJob struct {
 }
 
 func newFake(n int) *fakeCluster {
-	f := &fakeCluster{vms: map[string][]VM{}, free: map[string]int64{}, jobs: map[string]*fakeJob{}, running: map[string]int{}, votes: n}
+	f := &fakeCluster{vms: map[string][]VM{}, free: map[string]int64{}, jobs: map[string]*fakeJob{}, running: map[string]int{}, boots: map[string]int{}, votes: n}
 	for i := 1; i <= n; i++ {
 		id := fmt.Sprintf("h%d", i)
 		f.hosts = append(f.hosts, Member{ID: id, Name: "host" + fmt.Sprint(i), Version: "0.9.0"})
@@ -71,6 +74,21 @@ func (f *fakeCluster) Hello(_ context.Context, id string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.host(id).Version, nil
+}
+func (f *fakeCluster) BootID(_ context.Context, id string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.slowBoot > 0 && f.boots[id] > 0 {
+		f.slowBoot--
+		return fmt.Sprintf("%s-%d", id, f.boots[id]-1), nil
+	}
+	return fmt.Sprintf("%s-%d", id, f.boots[id]), nil
+}
+func (f *fakeCluster) CheckMove(_ context.Context, _, _, target string) error {
+	if target == f.noMove {
+		return errors.New("has a different CPU")
+	}
+	return nil
 }
 func (f *fakeCluster) RunningVMs(_ context.Context, id string) ([]VM, error) {
 	f.mu.Lock()
@@ -126,7 +144,11 @@ func (f *fakeCluster) UpgradeOS(_ context.Context, id string, reboot bool) (stri
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.log(fmt.Sprintf("os %s reboot=%v", id, reboot))
-	return f.newJob(&fakeJob{host: id, kind: "os"}), nil
+	return f.newJob(&fakeJob{host: id, kind: "os", onDone: func() {
+		if reboot {
+			f.boots[id]++
+		}
+	}}), nil
 }
 func (f *fakeCluster) JobState(_ context.Context, _ string, id string) (string, string, error) {
 	if f.gate != nil {
@@ -356,5 +378,73 @@ func TestInterruptedPlanContinues(t *testing.T) {
 	}
 	if got := kinds(p, "h3"); got[len(got)-1] != StepExitMaintenance {
 		t.Errorf("h3 steps %v", got)
+	}
+}
+
+// The old boot still answers for a while after the restart was asked for: machines come
+// back only once the new one does.
+func TestWaitsForTheNewBoot(t *testing.T) {
+	f := newFake(3)
+	f.slowBoot = 5
+	r, s := newOrch(t, f)
+	p := startPlan(t, r, s, Plan{HostOrder: []string{"h1"}, MoveBack: true, OSUpdates: true, Reboot: true})
+	if p.State != PlanSucceeded || f.slowBoot != 0 {
+		t.Fatalf("plan %s, %d answers of the old boot left: %+v", p.State, f.slowBoot, p.Steps)
+	}
+
+	f = newFake(3)
+	f.slowBoot = 1 << 30 // it never restarts
+	r, s = newOrch(t, f)
+	p = startPlan(t, r, s, Plan{HostOrder: []string{"h1"}, MoveBack: true, OSUpdates: true, Reboot: true})
+	if last := p.Steps[len(p.Steps)-1]; p.State != PlanFailed || last.Kind != StepWaitRejoin || !strings.Contains(last.Message, "not restarted") {
+		t.Fatalf("plan %s, last %+v", p.State, last)
+	}
+}
+
+// This host restarted in the middle of its own OS update: it is not upgraded and restarted
+// a second time.
+func TestNoSecondRebootAfterResume(t *testing.T) {
+	f := newFake(3)
+	r, s := newOrch(t, f)
+	f.host("h3").Version = "0.10.0"
+	f.boots["h3"] = 1
+	f.vms["h3"] = nil
+	plan := Plan{ID: "p1", HostOrder: []string{"h3"}, TargetVersion: "0.10.0", State: PlanRunning, OSUpdates: true, Reboot: true,
+		BootIDs: map[string]string{"h3": "h3-0"}}
+	for _, k := range []StepKind{StepPrecheck, StepEnterMaintenance, StepEvacuate, StepUpdateVirtomir} {
+		plan.Steps = append(plan.Steps, Step{Kind: k, HostID: "h3", State: StateDone})
+	}
+	_ = s.SavePlan(plan)
+	if err := r.Start(context.Background(), "p1"); err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	if p, _ := s.Plan("p1"); p.State != PlanSucceeded || len(f.calls) != 0 {
+		t.Fatalf("plan %s, calls %v: %+v", p.State, f.calls, p.Steps)
+	}
+}
+
+func TestMovesAreRememberedOneByOne(t *testing.T) {
+	f := newFake(3)
+	f.vms["h1"] = append(f.vms["h1"], VM{UUID: "small", Name: "small", MemKiB: 1 << 20, Running: true})
+	f.failMove = "small" // the bigger one goes first
+	r, s := newOrch(t, f)
+	p := startPlan(t, r, s, Plan{HostOrder: []string{"h1"}})
+	if m := p.Moved["h1"]; p.State != PlanFailed || len(m) != 1 || m[0].VMUUID != "h1-vm" {
+		t.Fatalf("plan %s moved %+v", p.State, m)
+	}
+}
+
+func TestPrecheckAsksForTheMigrationAndNamesContainers(t *testing.T) {
+	f := newFake(2)
+	f.vms["h1"] = append(f.vms["h1"], VM{UUID: "ct", Name: "proxy", MemKiB: 1 << 50, Running: true, Container: true})
+	r, _ := newOrch(t, f)
+	c := r.Precheck(t.Context(), Plan{}, f.hosts[0], f.hosts)
+	if !c.OK || len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0], "proxy") {
+		t.Errorf("container: %+v", c)
+	}
+	f.noMove = "h2"
+	if c = r.Precheck(t.Context(), Plan{}, f.hosts[0], f.hosts); c.OK || !strings.Contains(c.Problems[0], "different CPU") {
+		t.Errorf("impossible migration: %+v", c)
 	}
 }

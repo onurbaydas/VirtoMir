@@ -218,14 +218,7 @@ func (m *Manager) restartOne(ctx context.Context, cfg Config, dead Node, r Repli
 	for _, t := range targets[:tries] {
 		next := r
 		next.Epoch, next.Owner, next.OwnerName, next.Updated = r.Epoch+1, t.ID, t.Name, m.now()
-		c, cancel := context.WithTimeout(ctx, 3*time.Minute)
-		var err error
-		if t.ID == m.transport.SelfID() {
-			err = m.Recover(next)
-		} else {
-			err = m.transport.Recover(c, t, next)
-		}
-		cancel()
+		err := m.recoverOn(ctx, t, next)
 		if err == nil {
 			m.Accept([]Replica{next})
 			m.mu.Lock()
@@ -236,9 +229,47 @@ func (m *Manager) restartOne(ctx context.Context, cfg Config, dead Node, r Repli
 		lastErr = err
 		m.mu.Lock()
 		m.event("error", dead.Name, r.Name, "Could not restart %s on %s: %v", r.Name, t.Name, err)
+		if errors.Is(err, ErrUnclear) {
+			m.event("error", dead.Name, r.Name, "%s may be running on %s, so it is started nowhere else. Look there and start it by hand if it is not", r.Name, t.Name)
+			m.mu.Unlock()
+			return err
+		}
 		m.mu.Unlock()
 	}
 	return lastErr
+}
+
+// ErrUnclear: the member was asked to start the machine but its answer never came, so the
+// machine may be running there. Starting it on another member could run it twice.
+var ErrUnclear = errors.New("the member did not say whether it started the machine")
+
+const unclearTries = 5
+
+// recoverOn asks t to start r. After an unclear answer the same member is asked again:
+// Recover answers at once when the machine already runs there. From then on only a yes
+// counts, since a no may come from the first start that is still going on.
+func (m *Manager) recoverOn(ctx context.Context, t Node, r Replica) error {
+	if t.ID == m.transport.SelfID() {
+		return m.Recover(r)
+	}
+	unclear := false
+	for try := 1; ; try++ {
+		c, cancel := context.WithTimeout(ctx, 3*time.Minute)
+		err := m.transport.Recover(c, t, r)
+		cancel()
+		unclear = unclear || errors.Is(err, ErrUnclear)
+		switch {
+		case err == nil, !unclear:
+			return err
+		case try == unclearTries:
+			return fmt.Errorf("%w (%w)", ErrUnclear, err)
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%w (%w)", ErrUnclear, ctx.Err())
+		case <-time.After(m.unclearWait):
+		}
+	}
 }
 
 // targets orders the members a machine may restart on: its preferred member first, then
@@ -315,6 +346,20 @@ func (m *Manager) targets(cfg Config, deadID string, r Replica, p VMPolicy) []No
 			out = filtered
 		}
 	}
+	// A member that is being emptied or is about to restart comes last, not never: running
+	// there is still better than not running.
+	resting := map[string]bool{}
+	for _, id := range selfRep.Maintenance {
+		resting[id] = true
+	}
+	for id, rep := range m.reports {
+		if t, ok := m.seen[id]; ok && id != deadID && now.Sub(t) <= timeout {
+			for _, h := range rep.Maintenance {
+				resting[h] = true
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return !resting[out[i].ID] && resting[out[j].ID] })
 	return out
 }
 

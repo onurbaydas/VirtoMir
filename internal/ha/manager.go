@@ -38,6 +38,8 @@ type Report struct {
 	WatchdogTimeoutSec int    `json:"watchdogTimeoutSec"`
 	MemTotalKiB        uint64 `json:"memTotalKiB"`
 	MemFreeKiB         uint64 `json:"memFreeKiB"`
+	// Maintenance lists the members a rolling upgrade run by this member is emptying.
+	Maintenance []string `json:"maintenance,omitempty"`
 }
 
 // Replica is what every member keeps of a protected machine, so it can be started on a
@@ -165,6 +167,9 @@ type Manager struct {
 	// runningOn maps machine UUID → member ID of every protected machine believed running
 	// (built from m.replicas where Running is true → Replica.Owner).
 	FilterTargets func(r Replica, candidates []Node, runningOn map[string]string) []Node
+	// Maintenance, if set, lists the members a rolling upgrade of this member is emptying.
+	Maintenance func() []string
+	unclearWait time.Duration // before asking again after an unclear answer
 
 	mu         sync.Mutex
 	seen       map[string]time.Time // member ID → last heartbeat answer
@@ -209,13 +214,14 @@ func NewManager(store *Store, t Transport, hv Hypervisor, dir string, log *slog.
 			}
 			return err
 		},
-		lease:      acquireLease,
-		watchdog:   NewWatchdog(),
-		seen:       map[string]time.Time{},
-		reports:    map[string]Report{},
-		replicas:   map[string]Replica{},
-		recoveries: map[string]*recovery{},
-		confirmed:  map[string]time.Time{},
+		lease:       acquireLease,
+		unclearWait: 5 * time.Second,
+		watchdog:    NewWatchdog(),
+		seen:        map[string]time.Time{},
+		reports:     map[string]Report{},
+		replicas:    map[string]Replica{},
+		recoveries:  map[string]*recovery{},
+		confirmed:   map[string]time.Time{},
 	}
 	m.started = m.now()
 	_ = os.MkdirAll(dir, 0o700)
@@ -463,6 +469,9 @@ func (m *Manager) report(cfg Config) Report {
 	m.mu.Lock()
 	r.Quorate = m.quorum.Quorate
 	m.mu.Unlock()
+	if m.Maintenance != nil {
+		r.Maintenance = m.Maintenance()
+	}
 	if st, err := m.hv.HostStats(); err == nil {
 		r.MemTotalKiB, r.MemFreeKiB = st.MemTotalKiB, st.MemTotalKiB-min(st.MemUsedKiB, st.MemTotalKiB)
 	}

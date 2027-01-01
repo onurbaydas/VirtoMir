@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"slices"
 	"sync"
@@ -75,6 +76,8 @@ type HostCheck struct {
 	HostName string   `json:"hostName"`
 	OK       bool     `json:"ok"`
 	Problems []string `json:"problems"`
+	// Warnings do not stop the upgrade.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // Plan is one rolling upgrade.
@@ -96,7 +99,10 @@ type Plan struct {
 	Maintenance []string `json:"maintenance"`
 	// Moved remembers which machines each host gave away, for moving them back.
 	Moved map[string][]PlannedMove `json:"moved,omitempty"`
-	Steps []Step                   `json:"steps"`
+	// BootIDs remembers each host's boot before its restart was asked for, to tell the new
+	// one from the old one that still answers.
+	BootIDs map[string]string `json:"bootIds,omitempty"`
+	Steps   []Step            `json:"steps"`
 }
 
 // Store keeps the plans in a JSON file.
@@ -162,6 +168,7 @@ func clonePlan(p Plan) Plan {
 	p.HostOrder = slices.Clone(p.HostOrder)
 	p.Maintenance = slices.Clone(p.Maintenance)
 	p.Steps = slices.Clone(p.Steps)
+	p.BootIDs = maps.Clone(p.BootIDs)
 	if p.Moved != nil {
 		m := make(map[string][]PlannedMove, len(p.Moved))
 		for k, v := range p.Moved {
@@ -266,6 +273,16 @@ func (s *Store) SetMaintenance(planID, hostID string, on bool) error {
 		if on {
 			p.Maintenance = append(p.Maintenance, hostID)
 		}
+	})
+}
+
+// SetBootID records a host's boot before its restart; "" forgets it.
+func (s *Store) SetBootID(planID, hostID, bootID string) error {
+	return s.update(planID, func(p *Plan) {
+		if p.BootIDs == nil {
+			p.BootIDs = map[string]string{}
+		}
+		p.BootIDs[hostID] = bootID
 	})
 }
 

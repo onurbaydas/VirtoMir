@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 
 // fake is a VirtoMir with two hosts; "a" answers the call, "b" is reached through it.
 type fake struct {
+	mu        sync.Mutex
 	platforms bool
 	*httptest.Server
 	calls []string
@@ -48,10 +50,14 @@ func newFake(t *testing.T) *fake {
 			_ = ws.Close(websocket.StatusNormalClosure, "")
 			return
 		}
+		f.mu.Lock() // the MCP server answers several calls at once
+		defer f.mu.Unlock()
 		if r.Method != http.MethodGet {
 			f.calls = append(f.calls, call)
-			f.body = nil
-			_ = json.NewDecoder(r.Body).Decode(&f.body)
+			var body map[string]any
+			if json.NewDecoder(r.Body).Decode(&body); body != nil {
+				f.body = body
+			}
 		}
 		running := map[string]any{"id": "j1", "title": "Create machine", "state": "running", "message": "copying"}
 		switch call {

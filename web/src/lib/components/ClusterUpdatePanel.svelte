@@ -152,7 +152,7 @@
               <tr>
                 <td>{c.hostName}</td>
                 <td><span class="tag {c.ok ? 'ok' : 'danger'}">{c.ok ? t('ready') : t('blocked')}</span></td>
-                <td>{#if c.problems.length}<ul>{#each c.problems as p, i (i)}<li>{p}</li>{/each}</ul>{:else}—{/if}</td>
+                <td>{#if c.problems.length || c.warnings?.length}<ul>{#each [...c.problems, ...(c.warnings ?? [])] as p, i (i)}<li>{p}</li>{/each}</ul>{:else}—{/if}</td>
               </tr>
             {/each}
           </tbody>

@@ -305,6 +305,10 @@ type Hello struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
 	Version string `json:"version"`
+	// BootID changes with every start of the host: a rolling upgrade waits for a new one.
+	BootID string `json:"bootId,omitempty"`
+	// Maintenance lists the members this one is emptying in a rolling upgrade.
+	Maintenance []string `json:"maintenance,omitempty"`
 }
 
 // Join asks the node behind code to admit self. advertisePort is this node's listen port;

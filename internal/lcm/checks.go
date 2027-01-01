@@ -42,6 +42,7 @@ type VM struct {
 	MemKiB        uint64 `json:"memKiB"`
 	Running       bool   `json:"running"`
 	HasHostDevice bool   `json:"hasHostDevice"`
+	Container     bool   `json:"container,omitempty"` // cannot move while it runs
 }
 
 // Target is a member that can take machines, with its free memory.
@@ -68,20 +69,21 @@ func EvacuationFeasible(vms []VM, targets []Target, checkPlacement func(vmUUID, 
 	for _, t := range targets {
 		free[t.HostID] = t.FreeKiB
 	}
-	running := slices.DeleteFunc(slices.Clone(vms), func(v VM) bool { return !v.Running })
+	running := slices.DeleteFunc(slices.Clone(vms), func(v VM) bool { return !v.Running || v.Container })
 	slices.SortStableFunc(running, func(a, b VM) int { return cmp.Compare(b.MemKiB, a.MemKiB) })
 	for _, v := range running {
 		if v.HasHostDevice {
 			problems = append(problems, v.Name+" has a host device (PCI/USB/vGPU): stop it or remove the device first")
 			continue
 		}
-		best := -1
+		best, why := -1, ""
 		for i, t := range targets {
 			if free[t.HostID] < int64(v.MemKiB) {
 				continue
 			}
 			if checkPlacement != nil {
 				if hard, _ := checkPlacement(v.UUID, t.HostID); len(hard) > 0 {
+					why = ": " + t.Name + ": " + hard[0]
 					continue
 				}
 			}
@@ -90,7 +92,7 @@ func EvacuationFeasible(vms []VM, targets []Target, checkPlacement func(vmUUID, 
 			}
 		}
 		if best < 0 {
-			problems = append(problems, fmt.Sprintf("%s (%d MiB) fits on no other member that its placement rules allow", v.Name, v.MemKiB>>10))
+			problems = append(problems, fmt.Sprintf("%s (%d MiB) cannot move to any other member%s", v.Name, v.MemKiB>>10, cmp.Or(why, ": none has enough free memory")))
 			continue
 		}
 		t := targets[best]

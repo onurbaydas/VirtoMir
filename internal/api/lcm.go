@@ -7,11 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"os"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/onurbaydas/virtomir/internal/auth"
+	"github.com/onurbaydas/virtomir/internal/cluster"
 	"github.com/onurbaydas/virtomir/internal/lcm"
 	"github.com/onurbaydas/virtomir/internal/placement"
 	"github.com/onurbaydas/virtomir/internal/virt"
@@ -288,12 +292,37 @@ func (d *lcmDriver) Members(ctx context.Context) ([]lcm.Member, error) {
 }
 
 func (d *lcmDriver) Hello(ctx context.Context, hostID string) (string, error) {
+	h, err := d.hello(ctx, hostID)
+	return h.Version, err
+}
+
+func (d *lcmDriver) BootID(ctx context.Context, hostID string) (string, error) {
+	h, err := d.hello(ctx, hostID)
+	return h.BootID, err
+}
+
+// bootID is the kernel's id of this boot; "" where there is none.
+func bootID() string {
+	b, _ := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	return strings.TrimSpace(string(b))
+}
+
+// lcmMaintenance lists the members a rolling upgrade run by this host is emptying.
+func (s *Server) lcmMaintenance() []string {
+	if s.lcm == nil {
+		return nil
+	}
+	p, _ := s.lcm.Active()
+	return p.Maintenance
+}
+
+func (d *lcmDriver) hello(ctx context.Context, hostID string) (cluster.Hello, error) {
 	if hostID == d.s.cluster.SelfID() {
-		return d.s.version, nil
+		return cluster.Hello{ID: hostID, Version: d.s.version, BootID: bootID()}, nil
 	}
 	n, ok := d.s.cluster.Member(hostID)
 	if !ok {
-		return "", fmt.Errorf("%s is no longer a cluster member", hostID)
+		return cluster.Hello{}, fmt.Errorf("%s is no longer a cluster member", hostID)
 	}
 	c, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -301,7 +330,7 @@ func (d *lcmDriver) Hello(ctx context.Context, hostID string) (string, error) {
 	if err == nil && h.ID != n.ID {
 		err = errors.New("another VirtoMir answers at its address")
 	}
-	return h.Version, err
+	return h, err
 }
 
 func (d *lcmDriver) RunningVMs(ctx context.Context, hostID string) ([]lcm.VM, error) {
@@ -311,12 +340,9 @@ func (d *lcmDriver) RunningVMs(ctx context.Context, hostID string) ([]lcm.VM, er
 	}
 	var out []lcm.VM
 	for _, dom := range list.Domains {
-		if dom.Kind == "container" {
-			continue // containers are not live-migrated
-		}
-		vm := lcm.VM{UUID: dom.UUID, Name: dom.Name, MemKiB: dom.MaxMemoryKiB,
+		vm := lcm.VM{Container: dom.Kind == "container", UUID: dom.UUID, Name: dom.Name, MemKiB: dom.MaxMemoryKiB,
 			Running: dom.State == virt.StateRunning || dom.State == virt.StatePaused || dom.State == virt.StateBlocked}
-		if vm.Running {
+		if vm.Running && !vm.Container {
 			var det virt.DomainDetail
 			if err := d.call(ctx, hostID, http.MethodGet, "/api/v1/domains/"+dom.UUID, nil, &det); err == nil {
 				vm.HasHostDevice = slices.ContainsFunc(det.Devices, func(x virt.Device) bool { return x.Kind == "hostdev" })
@@ -369,9 +395,18 @@ func (d *lcmDriver) CheckPlacement(ctx context.Context, vmUUID, targetHostID str
 	return hard, soft, nil
 }
 
+func (d *lcmDriver) CheckMove(ctx context.Context, hostID, uuid, targetHostID string) error {
+	err := d.call(ctx, hostID, http.MethodGet, "/api/v1/domains/"+uuid+"/move/check?host="+url.QueryEscape(targetHostID), nil, nil)
+	if cluster.IsStatus(err, http.StatusNotFound) || cluster.IsStatus(err, http.StatusNotImplemented) {
+		return nil // an older member cannot say; the move itself still checks
+	}
+	return err
+}
+
 func (d *lcmDriver) MoveVM(ctx context.Context, hostID, uuid, targetHostID string) (string, error) {
 	var job struct{ ID string }
-	err := d.call(ctx, hostID, http.MethodPost, "/api/v1/domains/"+uuid+"/move", map[string]any{"host": targetHostID}, &job)
+	err := d.call(ctx, hostID, http.MethodPost, "/api/v1/domains/"+uuid+"/move",
+		map[string]any{"host": targetHostID, "force": true}, &job) // the pre-check allowed it; preferences give way, hard rules do not
 	return job.ID, err
 }
 

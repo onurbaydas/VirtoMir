@@ -74,6 +74,8 @@ type HostMetrics struct {
 	MemUsedB  uint64  `json:"memUsedB"`
 	MemTotalB uint64  `json:"memTotalB"`
 	VMCount   int     `json:"vmCount"`
+	// Maintenance: a rolling upgrade is emptying it; nothing is placed there.
+	Maintenance bool `json:"maintenance,omitempty"`
 }
 
 // DomainPlacement represents a VM's current host assignment and load.
@@ -421,7 +423,7 @@ func (e *Engine) Evaluate(ctx context.Context, hosts []HostMetrics, domains []Do
 	if maxDev > cfg.ThresholdStdDev {
 		// Identify most overloaded host and most idle host
 		var mostLoaded, leastLoaded HostMetrics
-		for i, h := range reachableHosts {
+		for i, h := range slices.DeleteFunc(slices.Clone(reachableHosts), func(h HostMetrics) bool { return h.Maintenance }) {
 			if i == 0 || (h.CPUPct+h.MemPct) > (mostLoaded.CPUPct+mostLoaded.MemPct) {
 				mostLoaded = h
 			}
@@ -605,7 +607,7 @@ func pickBestHost(
 ) (string, bool) {
 	var candidateIDs []string
 	for _, h := range reachableHosts {
-		if h.ID != culprit.HostID {
+		if h.ID != culprit.HostID && !h.Maintenance {
 			candidateIDs = append(candidateIDs, h.ID)
 		}
 	}
@@ -651,7 +653,7 @@ func randomHex(bytes int) string {
 func Placement(hosts []HostMetrics, memB uint64) (best HostMetrics, ok bool) {
 	lowest := math.MaxFloat64
 	for _, h := range hosts {
-		if !h.Reachable || (h.MemTotalB > 0 && h.MemTotalB-min(h.MemUsedB, h.MemTotalB) < memB) {
+		if !h.Reachable || h.Maintenance || (h.MemTotalB > 0 && h.MemTotalB-min(h.MemUsedB, h.MemTotalB) < memB) {
 			continue
 		}
 		if load := h.CPUPct + h.MemPct; load < lowest {

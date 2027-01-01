@@ -3,8 +3,12 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
+	"net/http/httptrace"
 	"strings"
+	"sync/atomic"
 
 	"github.com/onurbaydas/virtomir/internal/cluster"
 	"github.com/onurbaydas/virtomir/internal/ha"
@@ -29,7 +33,10 @@ func (s *Server) haRoutes(mux *routeMux) {
 }
 
 // SetHA connects the HA manager (it needs the server as its transport, so it comes later).
-func (s *Server) SetHA(m *ha.Manager) { s.haMgr = m }
+func (s *Server) SetHA(m *ha.Manager) {
+	s.haMgr = m
+	m.Maintenance = s.lcmMaintenance
+}
 
 // HATransport is how the HA manager reaches the other members: over the pinned peer links.
 func (s *Server) HATransport() ha.Transport { return haTransport{s} }
@@ -95,7 +102,16 @@ func (t haTransport) Recover(ctx context.Context, n ha.Node, r ha.Replica) error
 	if err != nil {
 		return err
 	}
-	return p.Call(ctx, http.MethodPost, "/api/v1/cluster/peer/ha/recover", r, nil)
+	// Once the request went out, only the member's own answer says what it did: a lost one
+	// may mean that the machine runs there.
+	var sent atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteHeaders: func() { sent.Store(true) }})
+	err = p.Call(ctx, http.MethodPost, "/api/v1/cluster/peer/ha/recover", r, nil)
+	var answer *cluster.StatusError
+	if err != nil && sent.Load() && !errors.As(err, &answer) {
+		return fmt.Errorf("%w: %w", ha.ErrUnclear, err)
+	}
+	return err
 }
 
 // ---- People -------------------------------------------------------------------------------

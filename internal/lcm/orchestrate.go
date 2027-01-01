@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -23,10 +24,14 @@ type Member struct {
 type Driver interface {
 	Members(ctx context.Context) ([]Member, error)
 	Hello(ctx context.Context, hostID string) (version string, err error)
+	// BootID changes whenever the host starts; "" when the member does not say.
+	BootID(ctx context.Context, hostID string) (string, error)
 	RunningVMs(ctx context.Context, hostID string) ([]VM, error)
 	FreeMemory(ctx context.Context, hostID string) (int64, error)
 	RunningJobs(ctx context.Context, hostID string) (int, error)
 	CheckPlacement(ctx context.Context, vmUUID, targetHostID string) (hard, soft []string, err error)
+	// CheckMove says why a running machine could not be migrated live to the target.
+	CheckMove(ctx context.Context, hostID, vmUUID, targetHostID string) error
 	MoveVM(ctx context.Context, hostID, uuid, targetHostID string) (jobID string, err error)
 	JobState(ctx context.Context, hostID, jobID string) (state, msg string, err error)
 	InstallVirtomir(ctx context.Context, hostID string) (jobID string, err error)
@@ -302,13 +307,12 @@ func (r *Orchestrator) upgradeHost(ctx context.Context, p Plan, host Member, mem
 		return s.do(ctx, kind, fn)
 	}
 
-	var moves []PlannedMove
 	if err := run(StepPrecheck, func() (string, error) {
 		check := r.Precheck(ctx, p, host, members)
 		if !check.OK {
 			return "", errors.New(joinProblems(check.Problems))
 		}
-		return "all checks passed", nil
+		return strings.Join(append([]string{"all checks passed"}, check.Warnings...), "; "), nil
 	}); err != nil {
 		return err
 	}
@@ -326,6 +330,7 @@ func (r *Orchestrator) upgradeHost(ctx context.Context, p Plan, host Member, mem
 		if len(problems) > 0 {
 			return "", errors.New(joinProblems(problems))
 		}
+		moves := slices.Clone(cur.Moved[host.ID]) // from before an interruption
 		for _, m := range planned {
 			if err := r.gate(ctx); err != nil {
 				return "", err
@@ -335,12 +340,14 @@ func (r *Orchestrator) upgradeHost(ctx context.Context, p Plan, host Member, mem
 				err = r.waitJob(ctx, host.ID, jobID)
 			}
 			if err != nil {
-				_ = r.o.Store.SetMoved(p.ID, host.ID, moves)
 				return "", fmt.Errorf("moving %s to %s: %w", m.VMName, m.TargetHostName, err)
 			}
-			moves = append(moves, m)
+			// At once: an interruption must not forget what has to come back.
+			moves = append(slices.DeleteFunc(moves, func(x PlannedMove) bool { return x.VMUUID == m.VMUUID }), m)
+			if err := r.o.Store.SetMoved(p.ID, host.ID, moves); err != nil {
+				return "", err
+			}
 		}
-		_ = r.o.Store.SetMoved(p.ID, host.ID, moves)
 		return fmt.Sprintf("%d machines moved away", len(moves)), nil
 	}); err != nil {
 		return err
@@ -364,11 +371,23 @@ func (r *Orchestrator) upgradeHost(ctx context.Context, p Plan, host Member, mem
 	}
 	if p.OSUpdates {
 		if err := run(StepUpdateOS, func() (string, error) {
-			jobID, err := d.UpgradeOS(ctx, host.ID, p.Reboot)
-			if err != nil {
-				return "", err
+			if p.Reboot {
+				restarted, err := r.beforeReboot(ctx, p, host.ID)
+				if err != nil {
+					return "", err
+				}
+				if restarted {
+					return "OS packages upgraded, the host has restarted", nil
+				}
 			}
-			if err := r.waitJob(ctx, host.ID, jobID); err != nil && !errors.Is(err, errJobLost) {
+			jobID, err := d.UpgradeOS(ctx, host.ID, p.Reboot)
+			if err == nil {
+				err = r.waitJob(ctx, host.ID, jobID)
+			}
+			if err != nil && !errors.Is(err, errJobLost) {
+				if p.Reboot && ctx.Err() == nil {
+					_ = r.o.Store.SetBootID(p.ID, host.ID, "") // no restart was asked for
+				}
 				return "", err
 			}
 			return "OS packages upgraded", nil
@@ -382,7 +401,8 @@ func (r *Orchestrator) upgradeHost(ctx context.Context, p Plan, host Member, mem
 		}
 	}
 	if err := run(StepWaitRejoin, func() (string, error) {
-		return r.waitRejoin(ctx, host.ID, p.TargetVersion)
+		cur, _ := r.o.Store.Plan(p.ID)
+		return r.waitRejoin(ctx, host.ID, p.TargetVersion, cur.BootIDs[host.ID])
 	}); err != nil {
 		return err
 	}
@@ -459,6 +479,17 @@ func (r *Orchestrator) Precheck(ctx context.Context, p Plan, host Member, member
 	} else {
 		add(RunningJobsSafe(n))
 	}
+	if vms, err := d.RunningVMs(ctx, host.ID); err == nil {
+		var names []string
+		for _, v := range vms {
+			if v.Container && v.Running {
+				names = append(names, v.Name)
+			}
+		}
+		if len(names) > 0 {
+			c.Warnings = append(c.Warnings, "containers cannot move while they run and stop if the host restarts: "+strings.Join(names, ", "))
+		}
+	}
 	_, problems, err := r.planEvacuation(ctx, p, host, members)
 	if err != nil {
 		add(false, err.Error())
@@ -487,6 +518,9 @@ func (r *Orchestrator) planEvacuation(ctx context.Context, p Plan, host Member, 
 	}
 	moves, problems := EvacuationFeasible(vms, targets, func(vm, target string) ([]string, []string) {
 		hard, soft, err := d.CheckPlacement(ctx, vm, target)
+		if err == nil && len(hard) == 0 {
+			err = d.CheckMove(ctx, host.ID, vm, target)
+		}
 		if err != nil {
 			return []string{err.Error()}, nil
 		}
@@ -522,16 +556,43 @@ func (r *Orchestrator) waitJob(ctx context.Context, hostID, jobID string) error 
 	}
 }
 
-func (r *Orchestrator) waitRejoin(ctx context.Context, hostID, target string) (string, error) {
+// beforeReboot notes the boot the host runs now, so that the wait afterwards does not take
+// the old boot for the new one. restarted: the restart already happened (this host upgrades
+// itself last and its plan goes on after it).
+func (r *Orchestrator) beforeReboot(ctx context.Context, p Plan, hostID string) (restarted bool, err error) {
+	// VirtoMir itself has just been updated and may still be starting.
+	if _, err := r.waitRejoin(ctx, hostID, p.TargetVersion, ""); err != nil {
+		return false, err
+	}
+	now, err := r.o.Driver.BootID(ctx, hostID)
+	if err != nil {
+		return false, err
+	}
+	cur, _ := r.o.Store.Plan(p.ID)
+	if before := cur.BootIDs[hostID]; before != "" && now != "" && before != now {
+		return true, nil
+	}
+	return false, r.o.Store.SetBootID(p.ID, hostID, now)
+}
+
+// waitRejoin waits until the host answers with the target version and, when oldBoot is
+// given, from a later boot than that one.
+func (r *Orchestrator) waitRejoin(ctx context.Context, hostID, target, oldBoot string) (string, error) {
 	deadline := r.o.Now().Add(r.o.RejoinTimeout)
 	last := "it does not answer"
 	for {
 		v, err := r.o.Driver.Hello(ctx, hostID)
 		if err == nil {
-			if AtLeast(v, target) {
-				return "back with " + v, nil
-			}
 			last = "it still runs " + v
+			if AtLeast(v, target) {
+				if oldBoot == "" {
+					return "back with " + v, nil
+				}
+				last = "it has not restarted yet"
+				if b, err := r.o.Driver.BootID(ctx, hostID); err == nil && b != "" && b != oldBoot {
+					return "restarted, back with " + v, nil
+				}
+			}
 		}
 		if r.o.Now().After(deadline) {
 			return "", fmt.Errorf("the host did not come back with %s within %s: %s", orDash(target), r.o.RejoinTimeout, last)

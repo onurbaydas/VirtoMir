@@ -361,6 +361,9 @@ func (s *Server) autoBalance(ctx context.Context, moved map[string]time.Time, no
 		}
 	}
 	hosts, domains := s.collectClusterPlacements(ctx, drsIdentity)
+	if slices.ContainsFunc(hosts, func(h drs.HostMetrics) bool { return h.Maintenance }) {
+		return // a rolling upgrade is moving machines itself
+	}
 	recs := s.drs.Evaluate(ctx, hosts, domains, s.placementView()).Recommendations
 	slices.SortStableFunc(recs, func(a, b drs.Recommendation) int { return b.Priority - a.Priority })
 	var vms []placement.VMRef
@@ -628,6 +631,7 @@ func (s *Server) collectClusterPlacements(ctx context.Context, id auth.Identity)
 	}
 	self, domains := placements(selfID, s.hostName, local)
 	hosts := []drs.HostMetrics{self}
+	maintenance := s.lcmMaintenance()
 
 	if s.cluster != nil && s.cluster.Clustered() {
 		members, _ := s.cluster.Members()
@@ -644,8 +648,13 @@ func (s *Server) collectClusterPlacements(ctx context.Context, id auth.Identity)
 				defer cancel()
 				var snap live.Snapshot
 				err := s.peer(n).As(id.Name, id.Role.String(), id.Token).Call(c, http.MethodGet, "/api/v1/summary", nil, &snap)
+				var hello cluster.Hello
+				if err == nil {
+					hello, _ = s.peer(n).Hello(c)
+				}
 				mu.Lock()
 				defer mu.Unlock()
+				maintenance = append(maintenance, hello.Maintenance...)
 				if err != nil {
 					hosts = append(hosts, drs.HostMetrics{ID: n.ID, Name: n.Name})
 					return
@@ -656,6 +665,9 @@ func (s *Server) collectClusterPlacements(ctx context.Context, id auth.Identity)
 			}(node)
 		}
 		wg.Wait()
+	}
+	for i := range hosts {
+		hosts[i].Maintenance = slices.Contains(maintenance, hosts[i].ID)
 	}
 	return hosts, domains
 }

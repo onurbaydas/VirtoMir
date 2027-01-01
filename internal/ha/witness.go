@@ -86,11 +86,14 @@ type LeaseWitness struct {
 	mu     sync.Mutex
 	leases map[string]lease
 	now    func() time.Time
+	// quiet: leases live in memory, so a witness that just started does not know who holds
+	// one. Until the longest lease has run out it gives none, or two members could hold it.
+	quiet time.Time
 }
 
 // NewLeaseWitness returns an empty witness.
 func NewLeaseWitness() *LeaseWitness {
-	return &LeaseWitness{leases: map[string]lease{}, now: time.Now}
+	return &LeaseWitness{leases: map[string]lease{}, now: time.Now, quiet: time.Now().Add(MaxLeaseTTL)}
 }
 
 // acquire grants or renews the lease of group for holder, unless another holder has it.
@@ -98,6 +101,9 @@ func (w *LeaseWitness) acquire(group, holder string, ttl time.Duration) leaseAns
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	now := w.now()
+	if now.Before(w.quiet) {
+		return leaseAnswer{ExpiresMs: w.quiet.Sub(now).Milliseconds()}
+	}
 	l, ok := w.leases[group]
 	if ok && l.holder != holder && now.Before(l.expires) {
 		return leaseAnswer{Holder: l.holder, ExpiresMs: l.expires.Sub(now).Milliseconds()}

@@ -3,12 +3,14 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/onurbaydas/virtomir/internal/auth"
+	"github.com/onurbaydas/virtomir/internal/ha"
 	"github.com/onurbaydas/virtomir/internal/lcm"
 	"github.com/onurbaydas/virtomir/internal/virt"
 )
@@ -153,5 +155,43 @@ func TestSystemUpgrade(t *testing.T) {
 	}
 	if resp, _ := n.signIn(t, "op").req("POST", "/api/v1/system/upgrade", `{}`); resp.StatusCode != http.StatusForbidden {
 		t.Errorf("operator upgraded the OS: %d", resp.StatusCode)
+	}
+}
+
+// A restart request whose answer is lost is "unclear"; one that never went out, or that the
+// member refused, is not.
+func TestRecoverTellsLostAnswers(t *testing.T) {
+	a, b := lcmNodes(t)
+	n := ha.Node{ID: b.store.SelfID(), Name: "beta"}
+	restart := func() error { return haTransport{a.api}.Recover(t.Context(), n, ha.Replica{UUID: "v1"}) }
+	if err := restart(); err == nil || errors.Is(err, ha.ErrUnclear) {
+		t.Errorf("refused: %v", err)
+	}
+	b.srv.Config.Handler = http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
+	if err := restart(); !errors.Is(err, ha.ErrUnclear) {
+		t.Errorf("the connection broke after the request: %v", err)
+	}
+	b.srv.Close()
+	if err := restart(); err == nil || errors.Is(err, ha.ErrUnclear) {
+		t.Errorf("never reached: %v", err)
+	}
+}
+
+func TestMembersKnowWhoIsInMaintenance(t *testing.T) {
+	a, b := lcmNodes(t)
+	if err := a.api.lcm.SavePlan(lcm.Plan{ID: "p", State: lcm.PlanRunning, Maintenance: []string{b.store.SelfID()}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []*testNode{a, b} {
+		hosts, _ := n.api.collectClusterPlacements(t.Context(), drsIdentity)
+		for _, h := range hosts {
+			if h.Maintenance != (h.ID == b.store.SelfID()) {
+				t.Errorf("seen from %s: %+v", n.store.SelfID(), h)
+			}
+		}
+	}
+	d := &lcmDriver{s: a.api, id: auth.Identity{Name: "onur", Role: auth.Admin}}
+	if id, err := d.BootID(t.Context(), b.store.SelfID()); err != nil || id != bootID() {
+		t.Errorf("boot id %q %v", id, err)
 	}
 }

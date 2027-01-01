@@ -27,6 +27,7 @@ type Mover interface {
 
 func (s *Server) moveRoutes(mux *routeMux) {
 	mux.HandleFunc("POST /api/v1/domains/{uuid}/move", s.moveDomain)
+	mux.HandleFunc("GET /api/v1/domains/{uuid}/move/check", s.moveCheck)
 	mux.HandleFunc("POST /api/v1/domains/import", s.importDomain)
 	mux.HandleFunc("PUT /api/v1/containers/files/{name}", s.putContainerFiles)
 	mux.HandleFunc("DELETE /api/v1/containers/files/{name}", s.dropContainerFiles)
@@ -162,6 +163,35 @@ func (s *Server) running(uuid string) bool {
 }
 
 // migrateLive starts a live migration to the member behind p after checking the target.
+func (s *Server) moveCheck(w http.ResponseWriter, r *http.Request) {
+	m, ok := s.migrator(w, r, false)
+	if !ok || s.noCluster(w) {
+		return
+	}
+	node, ok := s.cluster.Member(r.URL.Query().Get("host"))
+	if !ok || node.ID == s.cluster.SelfID() {
+		s.writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "choose another host of this cluster"})
+		return
+	}
+	uuid := r.PathValue("uuid")
+	if s.gpuMoveRefused(w, uuid) {
+		return
+	}
+	src, err := m.PlanMigration(uuid)
+	if err != nil {
+		s.writeError(w, err)
+		return
+	}
+	id := identity(r)
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	if _, err := planMigration(ctx, s.peer(node).As(id.Name, id.Role.String(), id.Token), m, src); err != nil {
+		s.writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
+	}
+	s.writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
 func (s *Server) migrateLive(w http.ResponseWriter, r *http.Request, p *cluster.Peer) {
 	m, ok := s.migrator(w, r, false)
 	if !ok {

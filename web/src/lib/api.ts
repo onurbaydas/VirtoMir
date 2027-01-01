@@ -1597,6 +1597,7 @@ export interface HostCheck {
   hostName: string
   ok: boolean
   problems: string[]
+  warnings?: string[]
 }
 
 export type LCMStepKind =

@@ -24,6 +24,7 @@ func TestLeaseWitnessGivesOneSideOfASplitQuorum(t *testing.T) {
 	mb, fb, _, stb := newTestManager(t, "b", &fakeHV{})
 	mb.now, mb.started = clk.now, clk.t // one clock for both members and the witness
 	w := NewLeaseWitness()
+	w.quiet = time.Time{}
 	w.now = clk.now
 	for _, x := range []struct {
 		m  *Manager
@@ -97,6 +98,7 @@ func TestTCPWitnessCountsForBothSidesOfASplit(t *testing.T) {
 
 func TestLeaseWitnessServer(t *testing.T) {
 	w := NewLeaseWitness()
+	w.quiet = time.Time{}
 	clk := &clock{t: time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)}
 	w.now = clk.now
 	srv := httptest.NewServer(w)
@@ -173,5 +175,24 @@ func TestWitnessSettings(t *testing.T) {
 	}
 	if leaseTTL(time.Second) != 10*time.Second || leaseTTL(10*time.Second) != 30*time.Second || leaseTTL(time.Hour) != MaxLeaseTTL {
 		t.Error("lease TTL")
+	}
+}
+
+// A witness that restarted forgot who holds its lease: it gives none until that one has
+// run out for sure.
+func TestRestartedWitnessWaits(t *testing.T) {
+	clk := &clock{t: time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)}
+	w := NewLeaseWitness()
+	w.now, w.quiet = clk.now, clk.t.Add(MaxLeaseTTL)
+	clk.add(MaxLeaseTTL - time.Second)
+	if a := w.acquire("prod", "b", time.Minute); a.Granted || a.ExpiresMs != 1000 {
+		t.Errorf("granted right after the start: %+v", a)
+	}
+	clk.add(time.Second)
+	if a := w.acquire("prod", "b", time.Minute); !a.Granted {
+		t.Errorf("still refused: %+v", a)
+	}
+	if fresh := NewLeaseWitness(); fresh.acquire("prod", "a", time.Second).Granted {
+		t.Error("a new witness does not wait")
 	}
 }

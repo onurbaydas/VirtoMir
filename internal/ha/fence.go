@@ -80,6 +80,13 @@ func NewFencer() *Fencer {
 func (f *Fencer) Fence(ctx context.Context, a FenceAgent, action FenceAction) (FenceResult, error) {
 	res := FenceResult{NodeID: a.NodeID, Driver: a.Driver, Action: action, Time: time.Now()}
 	var err error
+	switch action {
+	case FenceStatus, FenceOff, FenceReboot, FencePXE:
+	default: // the drivers would take it for "off"
+		err = fmt.Errorf("unknown fence action %q", action)
+		res.Message = err.Error()
+		return res, err
+	}
 	switch a.Driver {
 	case "ipmi":
 		res.Power, err = f.ipmi(ctx, a, action)
