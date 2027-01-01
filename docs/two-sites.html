@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two sites · VirtoMir</title>
+<meta name="description" content="Hosts in two buildings: votes, witness, and what happens if one is lost.">
+<link rel="canonical" href="https://onurbaydas.github.io/VirtoMir/docs/two-sites.html">
+<link rel="icon" href="../img/logo.svg" type="image/svg+xml">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="This site as plain text">
+<meta property="og:type" content="website"><meta property="og:title" content="Two sites · VirtoMir"><meta property="og:description" content="Hosts in two buildings: votes, witness, and what happens if one is lost.">
+<meta property="og:url" content="https://onurbaydas.github.io/VirtoMir/docs/two-sites.html"><meta property="og:image" content="https://onurbaydas.github.io/VirtoMir/img/social-preview.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css"></head>
+<body><a class="skip" href="#main">Skip to the text</a>
+<header><a class="brand" href="../index.html"><img src="../img/logo.svg" alt="" width="28" height="28">VirtoMir</a>
+<nav aria-label="Site"><a href="../docs/index.html">Docs</a><a href="../demo/">Demo</a><a href="https://github.com/onurbaydas/VirtoMir">GitHub</a></nav></header>
+<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html">All features</a></li><li><a href="../docs/try-in-a-vm.html">Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/approvals.html">Approvals</a></li><li><a href="../docs/connections.html">Connections</a></li><li><a href="../docs/storage-rules.html">Storage rules and encrypted disks</a></li><li><a href="../docs/clouds.html">Public clouds</a></li><li><a href="../docs/diagnose.html">Why is it slow?</a></li><li><a href="../docs/standards.html">KVKK, ISO 27001, PCI DSS</a></li><li><a href="../docs/two-sites.html" aria-current=page>Two sites</a></li><li><a href="../docs/host-health.html">Host health</a></li><li><a href="../docs/go-back-in-time.html">Going back in time</a></li><li><a href="../docs/traffic.html">Traffic between machines</a></li><li><a href="../docs/instant.html">Machines from backups</a></li><li><a href="../docs/workflows.html">Workflows</a></li><li><a href="../docs/gitops.html">Machines from Git</a></li><li><a href="../docs/environments.html">Environments</a></li><li><a href="../docs/customers.html">Customers and invoices</a></li><li><a href="../docs/wifi-bridge.html">Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html">Image catalogue</a></li><li><a href="../docs/platforms.html">Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html">Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html">virt-manager</a></li></ul></nav></aside><article><h1 id="two-sites">Two sites</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#say-where-each-host-stands">Say where each host stands</a></li><li><a href="#what-two-sites-need">What two sites need</a></li><li><a href="#where-a-machine-restarts">Where a machine restarts</a></li><li><a href="#keep-machines-apart-by-site">Keep machines apart by site</a></li><li><a href="#over-the-api">Over the API</a></li></ul></nav>
+<p>Hosts of one cluster can stand in two buildings, so that a fire, a flood or a power cut in one of
+them does not stop everything. VirtoMir knows which host stands where, keeps machines apart by
+building, and says beforehand what would happen if a whole building were gone.</p>
+<h2 id="say-where-each-host-stands">Say where each host stands</h2>
+<p>Open <strong>Cluster → High availability</strong> and type a name in the <strong>Site</strong> column of each host ("north",
+"Ankara 2"). That is all. As soon as two names exist, the page shows <strong>If a whole site goes</strong>:</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>Column</th>
+<th>What it says</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Votes left</td>
+<td>The votes the other hosts keep when this site is gone, and how many they need</td>
+</tr>
+<tr>
+<td>Its machines</td>
+<td>Whether its protected machines restart at the other site, wait for an admin, or stay down</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>If it went…</strong> plays it through with the machines of now: which machine would start where and in
+which order, and which ones find no room. Nothing is done.</p>
+<p>The site is a host label (<code>site</code>), so placement rules see it too.</p>
+<h2 id="what-two-sites-need">What two sites need</h2>
+<p><strong>A witness at a third place.</strong> With the same number of hosts on both sides neither side has a
+majority alone. A lease witness (<code>virtomird -witness :8421</code> on any small machine at a third place,
+entered as <code>lease://host:8421</code>) votes for one side at a time. If it stands at one of the two sites,
+say so under <strong>The witness stands</strong>: its vote goes with that site, and the page then counts it that way.</p>
+<p><strong>The same number of hosts on both sides.</strong> With three hosts here and one there, the one never has a
+majority.</p>
+<p><strong>A watchdog on every host.</strong> Machines only restart elsewhere once their old host is certainly off. A BMC
+loses its power together with its building and cannot answer. VirtoMir asks it first; if it does not
+answer, the armed watchdog counts as proof after its time is up: a host without a majority stops its
+protected machines, and if it cannot, the watchdog resets it. Without a watchdog the machines wait until an admin confirms that the hosts are off.</p>
+<p><strong>Disks both sides can reach.</strong> High availability restarts a machine from the disks it had. Use
+storage that keeps a copy at each site, such as Ceph with a rule that spreads copies over buildings
+or a mirrored storage system. VirtoMir does not check this. For disks that are copied every few
+minutes instead, see ZFS replication and its own failover, which may lose the last minutes.</p>
+<h2 id="where-a-machine-restarts">Where a machine restarts</h2>
+<ol>
+<li>On its preferred host, if it has one and there is room.</li>
+<li>On another host of its own site, close to its disks and users.</li>
+<li>At the other site.</li>
+</ol>
+<p>Placement rules come before all of this.</p>
+<h2 id="keep-machines-apart-by-site">Keep machines apart by site</h2>
+<p>Under <strong>Cluster → Placement</strong>, a rule that keeps machines apart or together has a choice <strong>Apart by</strong>: host,
+site, or any other label your hosts carry, such as <code>rack</code>. Two domain controllers
+"apart by site" never run in the same building while the other one has room. A host without the label
+counts as a place of its own.</p>
+<p>If a rule cannot be kept after a site is lost, high availability restarts the machine anyway and writes that
+down: running in the wrong place is better than not running.</p>
+<h2 id="over-the-api">Over the API</h2>
+<pre><code>PUT  /api/v1/ha/nodes/{id}/site        {&quot;site&quot;: &quot;north&quot;}   (&quot;&quot; takes it away)
+GET  /api/v1/ha/status                 sites: votes, quorum and who waits for an admin
+POST /api/v1/ha/sites/{site}/simulate  what would start where
+</code></pre>
+<p>Every host of the cluster needs a version that knows sites; an older one ignores them, also when it is the
+one that restarts machines.</p><p class="edit"><a href="https://github.com/onurbaydas/VirtoMir/edit/main/docs/two-sites.md">Improve this page on GitHub</a></p></article></div></main>
+<footer><p>VirtoMir is free software under the AGPL-3.0. <a href="https://github.com/onurbaydas/VirtoMir/issues">Report a problem</a> · <a href="https://github.com/onurbaydas/VirtoMir/security/policy">Security</a> · <a href="../llms.txt">Plain text</a></p></footer>
+</body></html>
