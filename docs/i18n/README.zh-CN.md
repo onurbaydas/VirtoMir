@@ -64,9 +64,9 @@ VirtoMir 想同时做到两件事：
 - **毫不费力。** 不太懂虚拟化，也能创建并运行虚拟机。
 - **细致得吓人。** libvirt 的每一项设置都能找到、能修改，当然，也能改坏。
 
-一个内置 Web 界面的单一二进制文件：不需要专用发行版，没有数据库，虚拟机里也不装代理。在运行 KVM 的主机上安装，打开 `https://<主机>:8420/`，用你的 Linux 账户登录即可。
+一个内置 Web 界面的单一二进制文件：不需要专用发行版，没有数据库，虚拟机里也不装代理。在运行 KVM 的主机上安装，打开 `https://127.0.0.1:8420/`，用你的 Linux 账户登录即可。
 
-> **状态：1.5.0。** 已在 Ubuntu 26.04 和 Fedora 44 上测试，包括单台主机和小型集群。它还在一台物理服务器（Ubuntu 22.04、libvirt 8.0、QEMU 6.2、绑定网卡）上的生产环境中运行，管理四台生产虚拟机。高可用尚未在真实的 BMC 硬件上验证，VMware 导入仍属实验性质。从 1.4 起它还能管理其他平台的服务器：Proxmox VE、XCP-ng 和普通 KVM 主机已在真实服务器上试过；VMware、Hyper-V、oVirt、Nutanix 和 OpenStack 仍属实验性质。从 1.5 起它还能管理服务器内部的服务、更新、磁盘、容器等（测试版，[已在六种 Linux 发行版和 Windows 上试过](../servers.md)）。投入生产前请先测试，并在 [#1](https://github.com/onurbaydas/VirtoMir/issues/1) 中告诉我们哪里出了问题。
+> **状态：1.5.0。** 已在 Ubuntu 26.04 和 Fedora 44 上测试，包括单台主机和小型集群。它还在一台物理服务器（Ubuntu 22.04、libvirt 8.0、QEMU 6.2、绑定网卡）上的生产环境中运行，管理四台生产虚拟机。高可用尚未在真实的 BMC 硬件上验证，VMware 导入仍属实验性质。从 1.4 起它还能管理其他平台的服务器：Proxmox VE、XCP-ng 和普通 KVM 主机已在真实服务器上试过；VMware、Hyper-V、oVirt、Nutanix 和 OpenStack 仍属实验性质。从 1.5 起它还能管理服务器内部的服务、更新、磁盘、容器等（测试版，[已在六种 Linux 发行版和 Windows 上试过](../servers.md)）。1.6 新增（实验性）：公有云中的虚拟机、服务器之间的专用网络与网站发布、直接从备份运行的虚拟机，以及回到任意时刻。投入生产前请先测试，并在 [#1](https://github.com/onurbaydas/VirtoMir/issues/1) 中告诉我们哪里出了问题。
 
 > [!TIP]
 > **喜欢这个方向？点个 ⭐ 吧。** VirtoMir 由一个人开发：Star 能让更多人发现它，也让项目持续下去。想收到新版本通知，请点 **Watch → Custom → Releases**。
@@ -84,7 +84,7 @@ VirtoMir 想同时做到两件事：
 | **Fedora / RHEL** | `sudo dnf install ./virtomir-1.5.0-1.x86_64.rpm` — [最新版本](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
-如果缺少 libvirt 和 QEMU/KVM，安装包会自动安装它们，开放 8420 端口并启动服务。不需要再敲任何命令。
+如果缺少 libvirt 和 QEMU/KVM，安装包会自动安装它们，并在 `127.0.0.1:8420` 上启动服务。它不会改动你的防火墙和网络。
 
 ## 为什么选择 VirtoMir？
 
@@ -161,7 +161,7 @@ flowchart LR
 - **只有一个服务 `virtomird`**，以 root 运行，因为它要连接系统的 libvirt 套接字并通过 PAM 校验密码。
 - **自身状态保存在 `/var/lib/virtomir`**：证书、指标历史、设置、活动日志。没有数据库。
 - **从不擅自改动你现有的虚拟机。** 它读取 libvirt 中已有的内容，只修改你要求的部分；每次修改都会记入活动日志。
-- **卸载干净：** `sudo apt purge virtomir` 会删除服务及其状态；你的虚拟机、磁盘和网络都保留。
+- **卸载干净：** `sudo apt purge virtomir` 会删除服务及其设置；你的虚拟机、磁盘、网络、备份和容器都保留。
 
 <a id="install"></a>
 ## 安装
@@ -183,7 +183,7 @@ sudo zypper addrepo https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/
 sudo zypper install virtomir
 ```
 
-然后打开 `https://<主机>:8420/`，以 `root` 或管理员（`sudo`、`wheel` 或 `libvirt` 组成员）登录。浏览器会要求你接受一次自签名证书。第一位登录的管理员会被引导完成主机尚缺的配置：存储、备份位置、第一个镜像。
+然后打开 `https://127.0.0.1:8420/`，以管理员（`sudo`、`wheel` 或 `libvirt` 组成员）登录。浏览器会要求你接受一次自签名证书。第一位登录的管理员会被引导完成主机尚缺的配置：存储、备份位置、第一个镜像。新安装只能从主机本身访问，且 `root` 无法登录；是否开放由你决定（[方法](../../README.md#install)）。
 
 安装包、tar 包、配置以及从源码构建：见[英文 README](../../README.md#install)。
 

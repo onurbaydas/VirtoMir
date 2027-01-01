@@ -64,9 +64,9 @@ VirtoMir は二つのことを同時に目指しています。
 - **手間いらず。** 仮想化にあまり詳しくなくても VM を作って動かせます。
 - **怖いほど詳細。** libvirt のあらゆる設定にたどり着け、編集でき、そう、壊すこともできます。
 
-Web UI を内蔵した単一のバイナリです。専用ディストリビューションも、データベースも、VM 内のエージェントもいりません。KVM が動くホストにインストールし、`https://<ホスト>:8420/` を開いて Linux アカウントでサインインするだけです。
+Web UI を内蔵した単一のバイナリです。専用ディストリビューションも、データベースも、VM 内のエージェントもいりません。KVM が動くホストにインストールし、`https://127.0.0.1:8420/` を開いて Linux アカウントでサインインするだけです。
 
-> **状況: 1.5.0。** Ubuntu 26.04 と Fedora 44 で、単一ホストと小規模クラスタでテスト済みです。さらに、物理サーバーの Ubuntu 22.04（libvirt 8.0、QEMU 6.2、ボンディングした NIC）上で 4 台の本番マシンを動かす本番環境でも稼働しています。高可用性はまだ実機の BMC で試しておらず、VMware からのインポートは実験的です。1.4 からは他のプラットフォームのサーバーも管理できます。Proxmox VE、XCP-ng、通常の KVM ホストは実際のサーバーで試しましたが、VMware、Hyper-V、oVirt、Nutanix、OpenStack は実験的です。1.5 からはサーバーの内部（サービス、更新、ディスク、コンテナなど）も管理できます（ベータ版、[6 種類の Linux ディストリビューションと Windows で確認済み](../servers.md)）。本番で使う前に必ず試し、問題があれば [#1](https://github.com/onurbaydas/VirtoMir/issues/1) で教えてください。
+> **状況: 1.5.0。** Ubuntu 26.04 と Fedora 44 で、単一ホストと小規模クラスタでテスト済みです。さらに、物理サーバーの Ubuntu 22.04（libvirt 8.0、QEMU 6.2、ボンディングした NIC）上で 4 台の本番マシンを動かす本番環境でも稼働しています。高可用性はまだ実機の BMC で試しておらず、VMware からのインポートは実験的です。1.4 からは他のプラットフォームのサーバーも管理できます。Proxmox VE、XCP-ng、通常の KVM ホストは実際のサーバーで試しましたが、VMware、Hyper-V、oVirt、Nutanix、OpenStack は実験的です。1.5 からはサーバーの内部（サービス、更新、ディスク、コンテナなど）も管理できます（ベータ版、[6 種類の Linux ディストリビューションと Windows で確認済み](../servers.md)）。1.6 の新機能（実験的）: パブリッククラウドのマシン、サーバー間のプライベートネットワークとサイトの公開、バックアップから直接動くマシン、任意の時点への復帰。本番で使う前に必ず試し、問題があれば [#1](https://github.com/onurbaydas/VirtoMir/issues/1) で教えてください。
 
 > [!TIP]
 > **この方向性が気に入ったら ⭐ を。** VirtoMir は一人で開発しています。スターがあると他の人に見つけてもらえ、プロジェクトが続きます。新しいバージョンの通知は **Watch → Custom → Releases** から。
@@ -84,7 +84,7 @@ Web UI を内蔵した単一のバイナリです。専用ディストリビュ�
 | **Fedora / RHEL** | `sudo dnf install ./virtomir-1.5.0-1.x86_64.rpm` — [最新リリース](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
-パッケージは libvirt と QEMU/KVM が無ければ導入し、ポート 8420 を開けてサービスを起動します。ほかに入力するものはありません。
+パッケージは libvirt と QEMU/KVM が無ければ導入し、`127.0.0.1:8420` でサービスを起動します。ファイアウォールやネットワークには触れません。
 
 ## なぜ VirtoMir？
 
@@ -161,7 +161,7 @@ flowchart LR
 - **サービスは `virtomird` 一つだけ**。システムの libvirt ソケットと通信し、PAM でパスワードを確認するため root で動きます。
 - **自分の状態は `/var/lib/virtomir` に保存**: 証明書、メトリクス履歴、設定、アクティビティログ。データベースはありません。
 - **既存のマシンに勝手に触れることはありません。** libvirt にあるものを読み、頼まれたことだけを変更します。すべての変更はアクティビティログに残ります。
-- **きれいに削除できます:** `sudo apt purge virtomir` はサービスと状態を削除し、マシン、ディスク、ネットワークは残ります。
+- **きれいに削除できます:** `sudo apt purge virtomir` はサービスと設定を削除し、マシン、ディスク、ネットワーク、バックアップ、コンテナは残ります。
 
 <a id="install"></a>
 ## インストール
@@ -183,7 +183,7 @@ sudo zypper addrepo https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/
 sudo zypper install virtomir
 ```
 
-その後 `https://<ホスト>:8420/` を開き、`root` または管理者（`sudo`、`wheel`、`libvirt` グループ）としてサインインします。自己署名証明書の受け入れを一度だけ求められます。最初の管理者には、ホストにまだ足りないもの（ストレージ、バックアップ先、最初のイメージ）が順に案内されます。
+その後 `https://127.0.0.1:8420/` を開き、管理者（`sudo`、`wheel`、`libvirt` グループ）としてサインインします。自己署名証明書の受け入れを一度だけ求められます。最初の管理者には、ホストにまだ足りないもの（ストレージ、バックアップ先、最初のイメージ）が順に案内されます。新規インストールはホスト自身からしか開けず、`root` はサインインできません。どちらを許可するかは自分で決められます（[手順](../../README.md#install)）。
 
 パッケージ、tarball、設定、ソースからのビルド: [英語版 README](../../README.md#install) を参照してください。
 

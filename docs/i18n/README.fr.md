@@ -64,9 +64,9 @@ VirtoMir essaie d'être deux choses à la fois :
 - **Sans effort.** Créer et faire tourner une VM sans connaître grand-chose à la virtualisation.
 - **Terriblement détaillé.** Chaque réglage de libvirt est accessible, modifiable et, oui, cassable.
 
-Un seul binaire avec l'interface web intégrée : pas de distribution dédiée, pas de base de données, pas d'agents dans vos machines. Installez-le sur un hôte qui fait tourner KVM, ouvrez `https://<hôte>:8420/` et connectez-vous avec votre compte Linux.
+Un seul binaire avec l'interface web intégrée : pas de distribution dédiée, pas de base de données, pas d'agents dans vos machines. Installez-le sur un hôte qui fait tourner KVM, ouvrez `https://127.0.0.1:8420/` et connectez-vous avec votre compte Linux.
 
-> **État : 1.5.0.** Testé sur Ubuntu 26.04 et Fedora 44, sur des hôtes seuls et de petits clusters. Il tourne aussi en production sur un serveur physique Ubuntu 22.04 (libvirt 8.0, QEMU 6.2, cartes réseau agrégées) avec quatre machines de production. La haute disponibilité n'a pas encore été essayée sur du vrai matériel BMC, et l'import VMware est expérimental. Depuis la 1.4, il gère aussi les serveurs d'autres plateformes : Proxmox VE, XCP-ng et de simples hôtes KVM ont été essayés sur de vrais serveurs ; VMware, Hyper-V, oVirt, Nutanix et OpenStack sont expérimentaux. Depuis la 1.5, il gère aussi ce qui tourne à l'intérieur des serveurs (bêta) : services, mises à jour, disques, conteneurs et plus, [essayé sur six distributions Linux et Windows](../servers.md). Testez-le avant de lui confier la production, et signalez ce qui casse dans [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
+> **État : 1.5.0.** Testé sur Ubuntu 26.04 et Fedora 44, sur des hôtes seuls et de petits clusters. Il tourne aussi en production sur un serveur physique Ubuntu 22.04 (libvirt 8.0, QEMU 6.2, cartes réseau agrégées) avec quatre machines de production. La haute disponibilité n'a pas encore été essayée sur du vrai matériel BMC, et l'import VMware est expérimental. Depuis la 1.4, il gère aussi les serveurs d'autres plateformes : Proxmox VE, XCP-ng et de simples hôtes KVM ont été essayés sur de vrais serveurs ; VMware, Hyper-V, oVirt, Nutanix et OpenStack sont expérimentaux. Depuis la 1.5, il gère aussi ce qui tourne à l'intérieur des serveurs (bêta) : services, mises à jour, disques, conteneurs et plus, [essayé sur six distributions Linux et Windows](../servers.md). Nouveautés de la 1.6, expérimentales : machines dans les clouds publics, réseaux privés entre serveurs et sites publiés, machines qui tournent directement depuis une sauvegarde, et retour à n'importe quel instant. Testez-le avant de lui confier la production, et signalez ce qui casse dans [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
 
 > [!TIP]
 > **Vous aimez la direction ? Laissez une ⭐.** VirtoMir est construit par une seule personne : les étoiles permettent aux autres de le trouver et le font vivre. Pour être prévenu des nouvelles versions : **Watch → Custom → Releases**.
@@ -84,7 +84,7 @@ Un seul binaire avec l'interface web intégrée : pas de distribution dédiée, 
 | **Fedora / RHEL** | `sudo dnf install ./virtomir-1.5.0-1.x86_64.rpm` — [dernière version](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
-Le paquet installe libvirt et QEMU/KVM s'ils manquent, ouvre le port 8420 et démarre le service. Il ne reste rien à taper.
+Le paquet installe libvirt et QEMU/KVM s'ils manquent et démarre le service sur `127.0.0.1:8420`. Il ne touche ni au pare-feu ni à vos réseaux.
 
 ## Pourquoi VirtoMir ?
 
@@ -161,7 +161,7 @@ flowchart LR
 - **Un seul service, `virtomird`**, qui tourne en root car il parle au socket libvirt du système et vérifie les mots de passe via PAM.
 - **Son propre état dans `/var/lib/virtomir`** : certificat, historique des métriques, réglages, journal d'activité. Pas de base de données.
 - **Il ne touche jamais de lui-même à vos machines existantes.** Il lit ce que libvirt contient et ne change que ce que vous demandez ; chaque changement figure dans le journal d'activité.
-- **Il se retire proprement :** `sudo apt purge virtomir` supprime le service et son état ; vos machines, disques et réseaux restent.
+- **Il se retire proprement :** `sudo apt purge virtomir` supprime le service et ses réglages ; vos machines, disques, réseaux, sauvegardes et conteneurs restent.
 
 <a id="install"></a>
 ## Installation
@@ -183,7 +183,7 @@ sudo zypper addrepo https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/
 sudo zypper install virtomir
 ```
 
-Ouvrez ensuite `https://<hôte>:8420/` et connectez-vous en `root` ou en administrateur (groupes `sudo`, `wheel` ou `libvirt`). Le navigateur vous demande une fois d'accepter le certificat auto-signé. Le premier administrateur est guidé à travers ce qui manque encore à l'hôte : stockage, emplacement des sauvegardes, première image.
+Ouvrez ensuite `https://127.0.0.1:8420/` et connectez-vous en administrateur (groupes `sudo`, `wheel` ou `libvirt`). Le navigateur vous demande une fois d'accepter le certificat auto-signé. Le premier administrateur est guidé à travers ce qui manque encore à l'hôte : stockage, emplacement des sauvegardes, première image. Une nouvelle installation n'est accessible que depuis l'hôte lui-même et `root` ne peut pas se connecter ; c'est à vous d'ouvrir l'un ou l'autre ([comment faire](../../README.md#install)).
 
 Paquets, archive tar, configuration et compilation depuis les sources : [README anglais](../../README.md#install).
 

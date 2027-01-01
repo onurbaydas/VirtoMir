@@ -64,9 +64,9 @@ VirtoMir aynı anda iki şey olmaya çalışır:
 - **Zahmetsiz.** Sanallaştırmayı pek bilmeden bir VM oluşturup çalıştırırsın.
 - **Korkutucu derecede ayrıntılı.** libvirt'in her ayarına ulaşılabilir, değiştirilebilir ve evet, bozulabilir.
 
-Web arayüzü içine gömülü tek bir ikili dosyadır: ayrı bir dağıtım, veritabanı ya da makinelerinin içinde ajan yok. KVM çalışan bir hosta kur, `https://<host>:8420/` adresini aç ve Linux hesabınla giriş yap.
+Web arayüzü içine gömülü tek bir ikili dosyadır: ayrı bir dağıtım, veritabanı ya da makinelerinin içinde ajan yok. KVM çalışan bir hosta kur, `https://127.0.0.1:8420/` adresini aç ve Linux hesabınla giriş yap.
 
-> **Durum: 1.5.0.** Ubuntu 26.04 ve Fedora 44 üzerinde, tek host ve küçük cluster'larda test edildi. Ayrıca çıplak donanım üzerinde bir Ubuntu 22.04 sunucusunda (libvirt 8.0, QEMU 6.2, bond'lanmış ağ kartları) dört production makinesiyle canlı ortamda çalışıyor. Yüksek erişilebilirlik henüz gerçek BMC donanımında denenmedi, VMware içe aktarma deneyseldir. 1.4'ten beri diğer platformların sunucularını da yönetiyor: Proxmox VE, XCP-ng ve düz KVM host'ları gerçek sunucularda denendi; VMware, Hyper-V, oVirt, Nutanix ve OpenStack deneyseldir. 1.5'ten beri sunucuların içini de yönetiyor (beta): servisler, güncellemeler, diskler, konteynerler ve daha fazlası, [altı Linux dağıtımında ve Windows'ta denendi](../servers.md). Üretimde güvenmeden önce test et ve neyin bozulduğunu [#1](https://github.com/onurbaydas/VirtoMir/issues/1)'de anlat.
+> **Durum: 1.5.0.** Ubuntu 26.04 ve Fedora 44 üzerinde, tek host ve küçük cluster'larda test edildi. Ayrıca çıplak donanım üzerinde bir Ubuntu 22.04 sunucusunda (libvirt 8.0, QEMU 6.2, bond'lanmış ağ kartları) dört production makinesiyle canlı ortamda çalışıyor. Yüksek erişilebilirlik henüz gerçek BMC donanımında denenmedi, VMware içe aktarma deneyseldir. 1.4'ten beri diğer platformların sunucularını da yönetiyor: Proxmox VE, XCP-ng ve düz KVM host'ları gerçek sunucularda denendi; VMware, Hyper-V, oVirt, Nutanix ve OpenStack deneyseldir. 1.5'ten beri sunucuların içini de yönetiyor (beta): servisler, güncellemeler, diskler, konteynerler ve daha fazlası, [altı Linux dağıtımında ve Windows'ta denendi](../servers.md). 1.6 ile gelen ve deneysel olanlar: genel bulutlardaki makineler, sunucular arası özel ağlar ve yayınlanan siteler, doğrudan yedekten çalışan makineler ve geçmişteki herhangi bir ana dönüş. Üretimde güvenmeden önce test et ve neyin bozulduğunu [#1](https://github.com/onurbaydas/VirtoMir/issues/1)'de anlat.
 
 > [!TIP]
 > **Gidişatı beğendin mi? Bir ⭐ ver.** VirtoMir'i tek bir kişi geliştiriyor: başkaları onu yıldızlar sayesinde buluyor ve proje yıldızlarla ayakta kalıyor. Yeni sürümlerden haberdar olmak için **Watch → Custom → Releases**'e tıkla.
@@ -84,7 +84,7 @@ Web arayüzü içine gömülü tek bir ikili dosyadır: ayrı bir dağıtım, ve
 | **Fedora / RHEL** | `sudo dnf install ./virtomir-1.5.0-1.x86_64.rpm` — [son sürüm](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
-Paket eksikse libvirt ve QEMU/KVM'i kendisi kurar, 8420 portunu açar ve servisi başlatır. Elle yazılacak başka bir şey kalmaz.
+Paket eksikse libvirt ve QEMU/KVM'i kendisi kurar ve servisi `127.0.0.1:8420` üzerinde başlatır. Güvenlik duvarına ve ağlarına dokunmaz.
 
 ## Neden VirtoMir?
 
@@ -161,7 +161,7 @@ flowchart LR
 - **Tek servis, `virtomird`**, root olarak çalışır; çünkü sistemin libvirt soketiyle konuşur ve parolaları PAM ile denetler.
 - **Kendi durumunu `/var/lib/virtomir`'de tutar**: sertifika, metrik geçmişi, ayarlar, etkinlik günlüğü. Veritabanı yok.
 - **Mevcut makinelerine kendi kendine dokunmaz.** libvirt'te olanı okur ve yalnızca istediğini değiştirir; her değişiklik etkinlik günlüğündedir.
-- **Temiz kaldırılır:** `sudo apt purge virtomir` servisi ve durumunu siler; makinelerin, disklerin ve ağların yerinde kalır.
+- **Temiz kaldırılır:** `sudo apt purge virtomir` servisi ve ayarlarını siler; makinelerin, disklerin, ağların, yedeklerin ve konteynerlerin yerinde kalır.
 
 <a id="install"></a>
 ## Kurulum
@@ -183,7 +183,7 @@ sudo zypper addrepo https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/
 sudo zypper install virtomir
 ```
 
-Sonra `https://<host>:8420/` adresini aç ve `root` ya da yönetici olarak (`sudo`, `wheel` veya `libvirt` grubu) giriş yap. Tarayıcı kendinden imzalı sertifikayı bir kez onaylamanı ister. İlk giriş yapan yöneticiye hostta eksik olanlar adım adım gösterilir: depolama, yedek yeri, ilk imaj.
+Sonra `https://127.0.0.1:8420/` adresini aç ve yönetici olarak (`sudo`, `wheel` veya `libvirt` grubu) giriş yap. Tarayıcı kendinden imzalı sertifikayı bir kez onaylamanı ister. İlk giriş yapan yöneticiye hostta eksik olanlar adım adım gösterilir: depolama, yedek yeri, ilk imaj. Yeni kurulum yalnızca hostun kendisinden açılır ve `root` giremez; diğer bilgisayarlardan erişimi ve `root` girişini sen açarsın ([nasıl](../../README.md#install)).
 
 Paketler, tarball, yapılandırma ve kaynaktan derleme: [İngilizce README](../../README.md#install).
 

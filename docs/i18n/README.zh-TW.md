@@ -64,9 +64,9 @@ VirtoMir 想同時做到兩件事：
 - **毫不費力。** 不太懂虛擬化，也能建立並執行虛擬機。
 - **細緻得嚇人。** libvirt 的每一項設定都找得到、改得了，當然，也弄得壞。
 
-一個內建 Web 介面的單一執行檔：不需要專用發行版，沒有資料庫，虛擬機裡也不裝代理程式。在執行 KVM 的主機上安裝，開啟 `https://<主機>:8420/`，用你的 Linux 帳號登入即可。
+一個內建 Web 介面的單一執行檔：不需要專用發行版，沒有資料庫，虛擬機裡也不裝代理程式。在執行 KVM 的主機上安裝，開啟 `https://127.0.0.1:8420/`，用你的 Linux 帳號登入即可。
 
-> **狀態：1.5.0。** 已在 Ubuntu 26.04 與 Fedora 44 上測試，包括單台主機與小型叢集。它也在一台實體伺服器（Ubuntu 22.04、libvirt 8.0、QEMU 6.2、綁定網卡）上的正式環境中運行，管理四台正式虛擬機。高可用性尚未在真實的 BMC 硬體上驗證，VMware 匯入仍屬實驗性質。從 1.4 起它也能管理其他平台的伺服器：Proxmox VE、XCP-ng 與一般 KVM 主機已在真實伺服器上試過；VMware、Hyper-V、oVirt、Nutanix 與 OpenStack 仍屬實驗性質。從 1.5 起它也能管理伺服器內部的服務、更新、磁碟、容器等（測試版，[已在六種 Linux 發行版與 Windows 上試過](../servers.md)）。投入正式環境前請先測試，並在 [#1](https://github.com/onurbaydas/VirtoMir/issues/1) 告訴我們哪裡出了問題。
+> **狀態：1.5.0。** 已在 Ubuntu 26.04 與 Fedora 44 上測試，包括單台主機與小型叢集。它也在一台實體伺服器（Ubuntu 22.04、libvirt 8.0、QEMU 6.2、綁定網卡）上的正式環境中運行，管理四台正式虛擬機。高可用性尚未在真實的 BMC 硬體上驗證，VMware 匯入仍屬實驗性質。從 1.4 起它也能管理其他平台的伺服器：Proxmox VE、XCP-ng 與一般 KVM 主機已在真實伺服器上試過；VMware、Hyper-V、oVirt、Nutanix 與 OpenStack 仍屬實驗性質。從 1.5 起它也能管理伺服器內部的服務、更新、磁碟、容器等（測試版，[已在六種 Linux 發行版與 Windows 上試過](../servers.md)）。1.6 新增（實驗性）：公有雲中的虛擬機、伺服器之間的私人網路與網站發布、直接從備份執行的虛擬機，以及回到任意時刻。投入正式環境前請先測試，並在 [#1](https://github.com/onurbaydas/VirtoMir/issues/1) 告訴我們哪裡出了問題。
 
 > [!TIP]
 > **喜歡這個方向嗎？給個 ⭐ 吧。** VirtoMir 由一個人開發：星星能讓更多人發現它，也讓專案持續下去。想收到新版本通知，請點 **Watch → Custom → Releases**。
@@ -84,7 +84,7 @@ VirtoMir 想同時做到兩件事：
 | **Fedora / RHEL** | `sudo dnf install ./virtomir-1.5.0-1.x86_64.rpm` — [最新版本](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
-若缺少 libvirt 與 QEMU/KVM，套件會自動安裝，開放 8420 連接埠並啟動服務。不需要再輸入任何指令。
+若缺少 libvirt 與 QEMU/KVM，套件會自動安裝，並在 `127.0.0.1:8420` 上啟動服務。它不會更動你的防火牆與網路。
 
 ## 為什麼選 VirtoMir？
 
@@ -161,7 +161,7 @@ flowchart LR
 - **只有一個服務 `virtomird`**，以 root 執行，因為它要連到系統的 libvirt 通訊端並透過 PAM 驗證密碼。
 - **自身狀態存放在 `/var/lib/virtomir`**：憑證、指標歷史、設定、活動紀錄。沒有資料庫。
 - **絕不擅自更動你現有的虛擬機。** 它讀取 libvirt 中既有的內容，只修改你要求的部分；每次變更都會記入活動紀錄。
-- **移除乾淨：** `sudo apt purge virtomir` 會刪除服務及其狀態；你的虛擬機、磁碟與網路都會保留。
+- **移除乾淨：** `sudo apt purge virtomir` 會刪除服務及其設定；你的虛擬機、磁碟、網路、備份與容器都會保留。
 
 <a id="install"></a>
 ## 安裝
@@ -183,7 +183,7 @@ sudo zypper addrepo https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/
 sudo zypper install virtomir
 ```
 
-接著開啟 `https://<主機>:8420/`，以 `root` 或管理員（`sudo`、`wheel` 或 `libvirt` 群組成員）登入。瀏覽器會請你接受一次自簽憑證。第一位登入的管理員會被引導完成主機尚缺的設定：儲存、備份位置、第一個映像。
+接著開啟 `https://127.0.0.1:8420/`，以管理員（`sudo`、`wheel` 或 `libvirt` 群組成員）登入。瀏覽器會請你接受一次自簽憑證。第一位登入的管理員會被引導完成主機尚缺的設定：儲存、備份位置、第一個映像。新安裝只能從主機本身存取，且 `root` 無法登入；是否開放由你決定（[方法](../../README.md#install)）。
 
 套件、tar 檔、設定與從原始碼建置：見[英文 README](../../README.md#install)。
 

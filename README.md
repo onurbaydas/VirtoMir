@@ -63,9 +63,9 @@ VirtoMir tries to be two things at once:
 - **Effortless.** Create and run a VM without knowing much about virtualization.
 - **Terrifyingly detailed.** Every libvirt setting is reachable, editable and, yes, breakable.
 
-It is a single binary with the web UI built in: no dedicated distribution, no database, no agents inside your machines. Install it on a host that runs KVM, open `https://<host>:8420/`, and sign in with your Linux account.
+It is a single binary with the web UI built in: no dedicated distribution, no database, no agents inside your machines. Install it on a host that runs KVM, open `https://127.0.0.1:8420/` there, and sign in with your Linux account.
 
-> **Status: 1.5.0.** Tested on Ubuntu 26.04 and Fedora 44, on single hosts and small clusters. It also runs in production on a bare-metal Ubuntu 22.04 server (libvirt 8.0, QEMU 6.2, bonded NICs) with four production machines. High availability has not been tried on real BMC hardware yet, and the VMware import is experimental. Since 1.4 it also manages servers of other platforms: Proxmox VE, XCP-ng and plain KVM hosts were tried on real servers; VMware, Hyper-V, oVirt, Nutanix and OpenStack are experimental. Since 1.5 it also manages what runs inside servers (beta): services, updates, disks, containers and more, [tried on six Linux distributions and Windows](docs/servers.md). Test it before you trust it with production, and tell us what breaks in [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
+> **Status: 1.5.0.** Tested on Ubuntu 26.04 and Fedora 44, on single hosts and small clusters. It also runs in production on a bare-metal Ubuntu 22.04 server (libvirt 8.0, QEMU 6.2, bonded NICs) with four production machines. High availability has not been tried on real BMC hardware yet, and the VMware import is experimental. Since 1.4 it also manages servers of other platforms: Proxmox VE, XCP-ng and plain KVM hosts were tried on real servers; VMware, Hyper-V, oVirt, Nutanix and OpenStack are experimental. Since 1.5 it also manages what runs inside servers (beta): services, updates, disks, containers and more, [tried on six Linux distributions and Windows](docs/servers.md). New in 1.6 and experimental: machines in public clouds, private networks between servers and published sites, machines that run straight from a backup, and going back to any moment. Test it before you trust it with production, and tell us what breaks in [#1](https://github.com/onurbaydas/VirtoMir/issues/1).
 
 > [!TIP]
 > **Like where this is going? Give it a ⭐.** VirtoMir is built by one person: stars are how other people find it, and they keep it going. To hear about new versions, click **Watch → Custom → Releases**.
@@ -83,7 +83,7 @@ It is a single binary with the web UI built in: no dedicated distribution, no da
 | **Fedora / RHEL** | `sudo dnf install ./virtomir-1.5.0-1.x86_64.rpm`, or the [signed repository](#signed-package-repository-apt--dnf). |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir`, built from source on [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/); openSUSE: see [below](#signed-package-repository-apt--dnf). |
 
-The package pulls in libvirt and QEMU/KVM if they are missing, opens port 8420 and starts the service. Nothing else is left to type.
+The package pulls in libvirt and QEMU/KVM if they are missing and starts the service on `127.0.0.1:8420`. It leaves your firewall and networks alone; [Install](#install) says how to let other computers in.
 
 ## Why VirtoMir?
 

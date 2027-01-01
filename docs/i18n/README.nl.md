@@ -64,9 +64,9 @@ VirtoMir probeert twee dingen tegelijk te zijn:
 - **Moeiteloos.** Maak en draai een VM zonder veel van virtualisatie te weten.
 - **Angstaanjagend gedetailleerd.** Elke libvirt-instelling is bereikbaar, aanpasbaar en, ja, ook stuk te maken.
 
-Eén binary met de webinterface ingebouwd: geen eigen distributie, geen database, geen agents in je machines. Installeer het op een host met KVM, open `https://<host>:8420/` en log in met je Linux-account.
+Eén binary met de webinterface ingebouwd: geen eigen distributie, geen database, geen agents in je machines. Installeer het op een host met KVM, open `https://127.0.0.1:8420/` en log in met je Linux-account.
 
-> **Status: 1.5.0.** Getest op Ubuntu 26.04 en Fedora 44, op losse hosts en kleine clusters. Het draait ook in productie op een fysieke Ubuntu 22.04-server (libvirt 8.0, QEMU 6.2, gebundelde netwerkkaarten) met vier productiemachines. Hoge beschikbaarheid is nog niet op echte BMC-hardware geprobeerd en de VMware-import is experimenteel. Sinds 1.4 beheert het ook servers van andere platforms: Proxmox VE, XCP-ng en gewone KVM-hosts zijn op echte servers geprobeerd; VMware, Hyper-V, oVirt, Nutanix en OpenStack zijn experimenteel. Sinds 1.5 beheert het ook wat er binnen de servers draait (bèta): services, updates, schijven, containers en meer, [geprobeerd op zes Linux-distributies en Windows](../servers.md). Test het voordat je er productie aan toevertrouwt en meld in [#1](https://github.com/onurbaydas/VirtoMir/issues/1) wat er misgaat.
+> **Status: 1.5.0.** Getest op Ubuntu 26.04 en Fedora 44, op losse hosts en kleine clusters. Het draait ook in productie op een fysieke Ubuntu 22.04-server (libvirt 8.0, QEMU 6.2, gebundelde netwerkkaarten) met vier productiemachines. Hoge beschikbaarheid is nog niet op echte BMC-hardware geprobeerd en de VMware-import is experimenteel. Sinds 1.4 beheert het ook servers van andere platforms: Proxmox VE, XCP-ng en gewone KVM-hosts zijn op echte servers geprobeerd; VMware, Hyper-V, oVirt, Nutanix en OpenStack zijn experimenteel. Sinds 1.5 beheert het ook wat er binnen de servers draait (bèta): services, updates, schijven, containers en meer, [geprobeerd op zes Linux-distributies en Windows](../servers.md). Nieuw in 1.6 en experimenteel: machines in publieke clouds, privénetwerken tussen servers en gepubliceerde sites, machines die rechtstreeks vanuit een back-up draaien, en terug naar elk gewenst moment. Test het voordat je er productie aan toevertrouwt en meld in [#1](https://github.com/onurbaydas/VirtoMir/issues/1) wat er misgaat.
 
 > [!TIP]
 > **Bevalt de richting? Geef een ⭐.** VirtoMir wordt door één persoon gebouwd: via sterren vinden anderen het, en ze houden het project gaande. Voor nieuwe versies: **Watch → Custom → Releases**.
@@ -84,7 +84,7 @@ Eén binary met de webinterface ingebouwd: geen eigen distributie, geen database
 | **Fedora / RHEL** | `sudo dnf install ./virtomir-1.5.0-1.x86_64.rpm` — [nieuwste release](https://github.com/onurbaydas/VirtoMir/releases/latest) |
 | **Fedora / RHEL / openSUSE (Copr)** | `sudo dnf copr enable onurbaydas/virtomir && sudo dnf install virtomir` — [Fedora Copr](https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/) |
 
-Het pakket installeert libvirt en QEMU/KVM als ze ontbreken, opent poort 8420 en start de dienst. Verder hoef je niets te typen.
+Het pakket installeert libvirt en QEMU/KVM als ze ontbreken en start de dienst op `127.0.0.1:8420`. Van je firewall en netwerken blijft het af.
 
 ## Waarom VirtoMir?
 
@@ -161,7 +161,7 @@ flowchart LR
 - **Eén dienst, `virtomird`**, draait als root omdat hij met de libvirt-socket van het systeem praat en wachtwoorden via PAM controleert.
 - **Eigen status in `/var/lib/virtomir`**: certificaat, metriekgeschiedenis, instellingen, activiteitenlog. Geen database.
 - **Raakt bestaande machines nooit uit zichzelf aan.** Het leest wat libvirt heeft en wijzigt alleen wat jij vraagt; elke wijziging staat in het activiteitenlog.
-- **Verdwijnt netjes:** `sudo apt purge virtomir` verwijdert de dienst en zijn status; je machines, schijven en netwerken blijven.
+- **Verdwijnt netjes:** `sudo apt purge virtomir` verwijdert de dienst en zijn instellingen; je machines, schijven, netwerken, back-ups en containers blijven.
 
 <a id="install"></a>
 ## Installatie
@@ -183,7 +183,7 @@ sudo zypper addrepo https://copr.fedorainfracloud.org/coprs/onurbaydas/virtomir/
 sudo zypper install virtomir
 ```
 
-Open daarna `https://<host>:8420/` en log in als `root` of als beheerder (groepen `sudo`, `wheel` of `libvirt`). De browser vraagt één keer om het zelfondertekende certificaat te accepteren. De eerste beheerder wordt door wat de host nog mist geleid: opslag, een back-uplocatie, een eerste image.
+Open daarna `https://127.0.0.1:8420/` en log in als beheerder (groepen `sudo`, `wheel` of `libvirt`). De browser vraagt één keer om het zelfondertekende certificaat te accepteren. De eerste beheerder wordt door wat de host nog mist geleid: opslag, een back-uplocatie, een eerste image. Een nieuwe installatie is alleen vanaf de host zelf bereikbaar en `root` kan niet inloggen; jij bepaalt of je een van beide openzet ([zo doe je dat](../../README.md#install)).
 
 Pakketten, tarball, configuratie en bouwen vanuit de broncode: [Engelse README](../../README.md#install).
 
