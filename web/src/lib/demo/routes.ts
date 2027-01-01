@@ -35,6 +35,7 @@ import { instantDemo } from './instant'
 import { connectDemo } from './connect'
 import { diagnoseDemo } from './diagnose'
 import { journalDemo } from './journal'
+import { attestationDemo } from './attestation'
 import { resilienceDemo } from './resilience'
 import { businessDemo } from './business'
 import { envsDemo } from './envs'
@@ -1756,6 +1757,8 @@ export function handle(method: string, url: URL, body: any): Reply {
   const parts = path.split('/').slice(3).map(decodeURIComponent) // after /api/v1
   const answer = diagnoseDemo(host, method, parts, q)
   if (answer) return answer
+  const trust = attestationDemo(host.id, method, parts)
+  if (trust) return trust
   const back = journalDemo(host.id, method, parts, q, body, job, (m) => addMachine(host.id, m).uuid)
   if (back) return back
   const rz = resilienceDemo(method, parts, q, body, host.id, job)

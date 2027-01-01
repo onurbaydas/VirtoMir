@@ -608,6 +608,7 @@ func run(c config, log *slog.Logger) error {
 	safeGo(ctx, log, "GPU work", apiServer.RunGPUWork)
 	safeGo(ctx, log, "host health", apiServer.RunResilience)
 	safeGo(ctx, log, "continuous protection", apiServer.RunJournal)
+	safeGo(ctx, log, "attestation", apiServer.RunAttestation)
 	if inst != nil {
 		safeGo(ctx, log, "machines from backups", inst.Run)
 	}

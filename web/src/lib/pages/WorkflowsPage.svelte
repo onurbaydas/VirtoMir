@@ -39,7 +39,7 @@
 
   const nameOf = (id: string) => live.snapshot?.domains?.find((d) => d.uuid.toLowerCase() === id.toLowerCase())?.name ?? id.slice(0, 8)
   const ALERTS: Partial<Record<AlertKind, string>> = {
-    'vm.down': t('Autostart machine not running'), 'vm.crashed': t('Machine crashed'), 'vm.cpu': t('Machine CPU high'), 'vm.anomaly': t('Machine behaves unusually'), 'backup.failed': t('Backup failed'), 'vm.attack': t('Machine may be broken into'),
+    'vm.down': t('Autostart machine not running'), 'vm.crashed': t('Machine crashed'), 'vm.cpu': t('Machine CPU high'), 'vm.anomaly': t('Machine behaves unusually'), 'backup.failed': t('Backup failed'), 'vm.attack': t('Machine may be broken into'), 'host.trust': t('Another host cannot be trusted'),
     'pool.free': t('Pool almost full'), 'host.cpu': t('Host CPU high'), 'host.mem': t('Host memory high'), 'server.down': t('Watched server does not answer'), 'server.service': t('A service of a watched server failed'),
   }
   const DAYS = [t('Sunday'), t('Monday'), t('Tuesday'), t('Wednesday'), t('Thursday'), t('Friday'), t('Saturday')]

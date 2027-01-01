@@ -64,6 +64,11 @@ Machines from YAML files (docs/gitops.md)
 Hosts
   host                       this host
   cluster                    the hosts of the cluster
+  attest [HOST...] [--accept]
+                             have the hosts prove with their TPM what they started; this
+                             computer remembers what it saw (docs/attestation.md)
+  attest machine NAME [--accept]
+                             have a confidential machine prove that it is one
 
 Operating systems (inside the hosts, their machines and servers over SSH)
   server list                every one of them, and how it is reached
@@ -199,7 +204,7 @@ func (a *app) run(ctx context.Context, args []string) error {
 	commands := map[string]func(context.Context, *Client, []string) error{
 		"list": a.list, "ls": a.list, "info": a.info, "create": a.create, "delete": a.delete,
 		"console": a.console, "exec": a.exec, "snapshot": a.snapshot, "backup": a.backup,
-		"migrate": a.migrate, "export": a.export, "import": a.importFile, "host": a.host, "cluster": a.cluster, "server": a.server, "mcp": a.mcp, "plan": a.plan, "apply": a.apply, "complete-names": a.names,
+		"migrate": a.migrate, "export": a.export, "import": a.importFile, "host": a.host, "cluster": a.cluster, "attest": a.attest, "server": a.server, "mcp": a.mcp, "plan": a.plan, "apply": a.apply, "complete-names": a.names,
 	}
 	for verb, action := range map[string]string{"start": "start", "stop": "shutdown", "reboot": "reboot", "force-off": "force-off", "pause": "pause", "resume": "resume"} {
 		commands[verb] = func(ctx context.Context, c *Client, args []string) error { return a.power(ctx, c, action, args) }

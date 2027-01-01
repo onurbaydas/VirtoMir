@@ -30,6 +30,7 @@
   import ConsolePanel from '../components/ConsolePanel.svelte'
   import BackupsPanel from '../components/BackupsPanel.svelte'
   import GoBackPanel from '../components/GoBackPanel.svelte'
+  import MachineTrust from '../components/MachineTrust.svelte'
   import Maximize2 from '@lucide/svelte/icons/maximize-2'
   import GuestPanel from '../components/GuestPanel.svelte'
   import Gauge from '@lucide/svelte/icons/gauge'
@@ -653,6 +654,7 @@
         <div class="state-msg"><strong>{t('No devices defined')}</strong></div>
       {/if}
       {#if detail.persistent}<DiskEncryptionCard {uuid} running={liveDom?.state !== 'shutoff'} onchange={load} />{/if}
+      {#if detail.system.launchSecurity}<MachineTrust {uuid} name={dom.name} kind={detail.system.launchSecurity} {active} />{/if}
       {#if detail.persistent && (showAdvanced || advancedCount === 0)}<QemuArgsCard {uuid} onsaved={load} />{/if}
     </div>
   {:else if tab === 'console'}

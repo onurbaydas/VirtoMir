@@ -381,7 +381,7 @@ export interface ApiToken {
 }
 
 export type Severity = 'warning' | 'critical'
-export type AlertKind = 'host.cpu' | 'host.mem' | 'vm.cpu' | 'vm.crashed' | 'vm.down' | 'pool.free' | 'libvirt.down' | 'vm.anomaly' | 'ceph.health' | 'bgp.session' | 'backup.failed' | 'hypervisor.down' | 'vm.attack' | 'server.down' | 'server.service' | 'server.disk' | 'server.cert' | 'server.updates'
+export type AlertKind = 'host.cpu' | 'host.mem' | 'vm.cpu' | 'vm.crashed' | 'vm.down' | 'pool.free' | 'libvirt.down' | 'vm.anomaly' | 'ceph.health' | 'bgp.session' | 'backup.failed' | 'hypervisor.down' | 'vm.attack' | 'host.trust' | 'server.down' | 'server.service' | 'server.disk' | 'server.cert' | 'server.updates'
 
 export interface Alert {
   id: string

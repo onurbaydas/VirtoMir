@@ -368,6 +368,7 @@ type Server struct {
 	workflows       *workflows.Engine
 	diagnose        *diagnoseAPI
 	journal         *journalAPI
+	attest          *attestAPI
 	resilience      *resilienceAPI // health of this host, application checks
 	importSlots     chan struct{}  // one for each machine copied at the same time
 	vmwareStore     ConnectionStorer
@@ -560,6 +561,11 @@ func NewServer(o Options) *Server {
 	s.engines.Login = s.away.svc.Login
 	s.gpuWork = newGPUWorkAPI(s, o.StateDir)
 	s.resilience = newResilienceAPI(s, o.StateDir)
+	var attestErr error
+	if s.attest, attestErr = newAttestAPI(s, o.StateDir); attestErr != nil {
+		s.log.Error("what the other hosts started before cannot be read, so they are not checked", "err", attestErr)
+		s.alerts.SetUntrusted(map[string]alerts.Untrusted{"memory": {Host: "The other hosts", Why: "what they started before cannot be read, so they are not checked: " + attestErr.Error()}})
+	}
 	var journalErr error
 	if s.journal, journalErr = newJournalAPI(s, o.StateDir); journalErr != nil {
 		s.log.Error("continuous protection", "err", journalErr)
@@ -592,6 +598,13 @@ func (s *Server) RunAttacks(ctx context.Context) {
 func (s *Server) RunEnvs(ctx context.Context) {
 	if s.envs != nil {
 		s.envs.Run(ctx)
+	}
+}
+
+// RunAttestation has the other members prove what they started.
+func (s *Server) RunAttestation(ctx context.Context) {
+	if s.attest != nil {
+		s.attest.Run(ctx)
 	}
 }
 
@@ -714,6 +727,9 @@ func (s *Server) Handler() http.Handler {
 		s.storageRules.routes(mux)
 	}
 	s.resilience.routes(mux)
+	if s.attest != nil {
+		s.attest.routes(mux)
+	}
 	if s.journal != nil {
 		s.journal.routes(mux)
 	}

@@ -40,6 +40,7 @@ PAGES = [
         ("moving.md", "Move or copy a machine", "Hosts, clouds and other platforms, with what each costs"),
         ("clouds.md", "Public clouds", "AWS, Azure, Google Cloud and Oracle Cloud"),
         ("diagnose.md", "Why is it slow?", "Causes of slowness, incidents and what happens if something fails"),
+        ("attestation.md", "What hosts started", "Hosts prove with their TPM what they booted, confidential machines with their processor"),
         ("standards.md", "KVKK, ISO 27001, PCI DSS", "What a host can show an auditor, and what is left to you"),
         ("two-sites.md", "Two sites", "Hosts in two buildings: votes, witness, and what happens if one is lost"),
         ("cloud-standby.md", "Cloud standby", "Copies ready in a cloud, and extra machines when a host is busy"),

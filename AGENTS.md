@@ -136,6 +136,9 @@ internal/journal/     ← continuous protection: an NBD server QEMU mirrors ever
                        (ADR-0120), ready.go keeps the memory too (ADR-0121, virt/ready.go). API: internal/api/journal.go, journalcopy.go; docs/go-back-in-time.md
 internal/diagnose/    ← why a machine or host is slow (slow.go, load.go), alerts folded into incidents, what stops when something dies; reads only.
                        API: internal/api/diagnose.go; docs/diagnose.md
+internal/attest/      ← what hosts and confidential machines started, proven by chip: tpm.go answers, attest.go checks (pure Go, the client uses it too),
+                       log.go reads the firmware's log, guest.go SEV-SNP and TDX reports, keeper.go what was accepted, one memory per member.
+                       API: internal/api/attestation.go; tests use swtpm; docs/attestation.md
 internal/compliance/  ← host checks (checks.go) and frameworks.go: KVKK, ISO 27001 and PCI DSS controls matched with evidence; the demo keeps a copy
                        of the catalogue (web/src/lib/demo/frameworks.json, a test compares them). Evidence: internal/api/frameworks.go; docs/standards.md
 internal/workflows/   ← steps in order, by hand, time, alert or call: workflow.go checks them, engine.go runs them through the API; nothing runs on the host

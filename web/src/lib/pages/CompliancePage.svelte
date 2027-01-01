@@ -23,8 +23,9 @@
   import { copy } from '../machine'
   import Dialog from '../components/Dialog.svelte'
   import FrameworksPanel from '../components/FrameworksPanel.svelte'
+  import TrustedHosts from '../components/TrustedHosts.svelte'
 
-  type Tab = 'checks' | 'standards' | 'audit' | 'fips'
+  type Tab = 'checks' | 'trust' | 'standards' | 'audit' | 'fips'
   type Pill = 'all' | 'fail' | 'warn' | 'pass'
 
   let tab = $state<Tab>('checks')
@@ -199,6 +200,9 @@
 <div class="tabs" role="radiogroup" aria-label={t('View')}>
   <button class="c-tab" class:active={tab === 'checks'} role="radio" aria-checked={tab === 'checks'} onclick={() => (tab = 'checks')}>
     {t('Hardening Checks')}
+  </button>
+  <button class="c-tab" class:active={tab === 'trust'} role="radio" aria-checked={tab === 'trust'} onclick={() => (tab = 'trust')}>
+    {t('Boot trust')}
   </button>
   {#if session.can('admin')}
     <button class="c-tab" class:active={tab === 'standards'} role="radio" aria-checked={tab === 'standards'} onclick={() => (tab = 'standards')}>
@@ -383,6 +387,7 @@
 {/if}
 
 {#if tab === 'standards'}<FrameworksPanel />{/if}
+{#if tab === 'trust'}<TrustedHosts />{/if}
 
 <!-- ===== 3 · FIPS ===================================================================== -->
 {#if tab === 'fips'}

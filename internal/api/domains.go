@@ -421,6 +421,9 @@ func (s *Server) deleteMachine(ctx context.Context, uuid string, disks bool) (vi
 			s.log.Info("schedules of deleted machine removed", "machine", uuid, "count", n)
 		}
 	}
+	if s.attest != nil {
+		s.attest.keeper.ForgetMachine(uuid)
+	}
 	// A deleted machine leaves its resource pool, and HA must not bring it back elsewhere.
 	if s.respools != nil {
 		s.respools.Forget(uuid)

@@ -1,6 +1,6 @@
 package main
 
-const words = "list info start stop reboot force-off pause resume create delete console exec snapshot backup migrate export import plan apply host cluster server mcp remote completion version help"
+const words = "list info start stop reboot force-off pause resume create delete console exec snapshot backup migrate export import plan apply host cluster attest server mcp remote completion version help"
 
 const serverWords = "list info services service updates update run containers add remove"
 

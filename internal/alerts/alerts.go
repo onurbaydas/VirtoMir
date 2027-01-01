@@ -52,7 +52,10 @@ const (
 	// Of the servers whose operating system VirtoMir watches (ADR-0087).
 	// VMAttack: a machine sends what looks like an attack, or answers one (Target: one UUID or
 	// all; ADR-0109).
-	VMAttack      Kind = "vm.attack"
+	VMAttack Kind = "vm.attack"
+	// HostTrust: another host of the cluster does not prove that it started what was accepted
+	// (Target: unused).
+	HostTrust     Kind = "host.trust"
 	ServerDown    Kind = "server.down"    // it does not answer
 	ServerService Kind = "server.service" // a service failed
 	ServerDisk    Kind = "server.disk"    // a file system above Threshold %
@@ -60,7 +63,7 @@ const (
 	ServerUpdates Kind = "server.updates" // security updates wait
 )
 
-var kinds = []Kind{HostCPU, HostMem, VMCPU, VMCrashed, VMDown, PoolFree, LibvirtDown, VMAnomaly, CephHealth, BGPSession, BackupFailed, HypervisorDown, VMAttack,
+var kinds = []Kind{HostCPU, HostMem, VMCPU, VMCrashed, VMDown, PoolFree, LibvirtDown, VMAnomaly, CephHealth, BGPSession, BackupFailed, HypervisorDown, VMAttack, HostTrust,
 	ServerDown, ServerService, ServerDisk, ServerCert, ServerUpdates}
 
 // eventKind: alerts of these kinds are raised and resolved by events, not by Observe.
@@ -119,6 +122,7 @@ func DefaultRules() []Rule {
 		{ID: "backup-failed", Kind: BackupFailed, Enabled: true, Severity: Warning},
 		{ID: "hypervisor-down", Kind: HypervisorDown, Enabled: true, ForSec: 120, Severity: Critical},
 		{ID: "vm-attack", Kind: VMAttack, Enabled: true, Severity: Critical},
+		{ID: "host-trust", Kind: HostTrust, Enabled: true, Severity: Critical},
 		{ID: "server-down", Kind: ServerDown, Enabled: true, ForSec: 240, Severity: Critical},
 		{ID: "server-service", Kind: ServerService, Enabled: true, Severity: Warning},
 		{ID: "server-disk", Kind: ServerDisk, Enabled: true, Threshold: 90, Severity: Warning},
@@ -166,12 +170,17 @@ type Observation struct {
 	HostsDown  map[string]string
 	// Attacks say what each machine did, by UUID.
 	Attacks map[string]Attack
+	// Untrusted are hosts that did not prove their start, by ID.
+	Untrusted map[string]Untrusted
 	// Servers are the watched ones; nil: nobody has looked yet.
 	Servers []Server
 }
 
 // Attack is what a machine was seen doing lately.
 type Attack struct{ Machine, What string }
+
+// Untrusted is a host and why it is not trusted.
+type Untrusted struct{ Host, Why string }
 
 // Server is a watched server as the last look found it.
 type Server struct {
@@ -225,11 +234,13 @@ type Engine struct {
 	mu      sync.Mutex
 	onEvent func(Event)
 	attacks map[string]Attack
-	cfg     Config
-	alerts  []Alert // oldest first
-	pending map[pendingKey]time.Time
-	active  map[pendingKey]string // → alert ID
-	lastObs Observation
+	// untrusted is what SetUntrusted was told last.
+	untrusted map[string]Untrusted
+	cfg       Config
+	alerts    []Alert // oldest first
+	pending   map[pendingKey]time.Time
+	active    map[pendingKey]string // → alert ID
+	lastObs   Observation
 }
 
 // Open loads the config (rules, channels) from path, falling back to the defaults.
@@ -488,6 +499,16 @@ func (e *Engine) SetAttacks(a map[string]Attack) {
 	e.attacks = a
 }
 
+// SetUntrusted says which hosts of the cluster did not prove their start.
+func (e *Engine) SetUntrusted(u map[string]Untrusted) {
+	if e == nil {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.untrusted = u
+}
+
 // Observe evaluates every enabled rule. Call once per sample.
 func (e *Engine) Observe(o Observation) {
 	e.mu.Lock()
@@ -497,7 +518,7 @@ func (e *Engine) Observe(o Observation) {
 	if o.Ceph == nil {
 		o.Ceph = e.lastObs.Ceph
 	}
-	o.Attacks = e.attacks
+	o.Attacks, o.Untrusted = e.attacks, e.untrusted
 	e.lastObs = o
 	var events []Event
 	firingNow := map[pendingKey]bool{}
@@ -715,6 +736,11 @@ func evaluate(r Rule, o Observation) []condition {
 			if a := o.Attacks[id]; r.Target == "" || r.Target == id {
 				out = append(out, condition{key: key(id), subject: a.Machine, subjectID: id, message: a.Machine + " may be broken into or infected: " + a.What})
 			}
+		}
+	case HostTrust:
+		for _, id := range slices.Sorted(maps.Keys(o.Untrusted)) {
+			u := o.Untrusted[id]
+			out = append(out, condition{key: key(id), subject: u.Host, subjectID: id, message: u.Host + " cannot be trusted: " + u.Why})
 		}
 	case ServerDown, ServerService, ServerDisk, ServerCert, ServerUpdates:
 		for _, s := range o.Servers {

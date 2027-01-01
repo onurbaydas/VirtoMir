@@ -71,6 +71,10 @@ func newFake(t *testing.T) *fake {
 				map[string]any{"uuid": "u1", "name": "web", "state": "running", "vcpus": 2, "memoryKiB": 2097152},
 				map[string]any{"uuid": "u2", "name": "twin", "state": "shutoff", "vcpus": 1, "memoryKiB": 524288},
 			}})
+		case "GET /attestation/identity":
+			reply(w, 200, map[string]any{"noTpm": "this host has no TPM 2.0"})
+		case "POST /domains/u1/attestation":
+			reply(w, 409, map[string]any{"error": "no report"})
 		case "GET /servers":
 			reply(w, 200, map[string]any{"servers": []any{
 				map[string]any{"id": "host", "name": "hv-01", "kind": "host", "way": "local"},
@@ -331,6 +335,11 @@ func TestServers(t *testing.T) {
 		out  string
 		call string
 	}{
+		{[]string{"attest"}, 0, "no TPM", ""},
+		{[]string{"attest", "hv-02"}, 0, "unreachable", ""},
+		{[]string{"attest", "hv-99"}, 3, "", ""},
+		{[]string{"attest", "machine"}, 2, "", ""},
+		{[]string{"attest", "machine", "web"}, 1, "", "POST /domains/u1/attestation"},
 		{[]string{"server", "list"}, 0, "ssh root@192.0.2.25", ""},
 		{[]string{"server", "services", "web", "--failed"}, 0, "certbot.service", ""},
 		{[]string{"server", "service", "web", "restart", "nginx"}, 0, "", "POST /servers/vm-u1/units/nginx.service/actions/restart"},

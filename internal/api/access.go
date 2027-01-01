@@ -160,7 +160,9 @@ func requiredRole(method, path string) auth.Role {
 	case strings.HasPrefix(path, "/api/v1/approvals/") && method == http.MethodPost, strings.HasPrefix(path, "/api/v1/access/asks"),
 		strings.HasPrefix(path, "/api/v1/access/timed/"):
 		return auth.Viewer // everybody their own; the handlers check who may decide
-	case path == "/api/v1/activity/verify", path == "/api/v1/compliance/checks/run":
+	case path == "/api/v1/activity/verify", path == "/api/v1/compliance/checks/run",
+		path == "/api/v1/attestation/check", path == "/api/v1/attestation/identity", path == "/api/v1/attestation/prove",
+		strings.HasPrefix(path, "/api/v1/domains/") && strings.HasSuffix(path, "/attestation"):
 		return auth.Operator
 	case path == "/api/v1/servers" && (method == http.MethodGet || method == http.MethodHead):
 		return auth.Viewer // who is no admin sees only what a grant names
@@ -429,7 +431,7 @@ func peerProtocol(p string) bool {
 // chatter is member-to-member traffic every few seconds (HA heartbeats and definitions):
 // not a change anybody made, so it stays out of the activity log.
 func chatter(path string) bool {
-	return modelsPath(path) || strings.HasPrefix(path, peerJournals) || path == "/api/v1/cluster/peer/ha/heartbeat" || path == "/api/v1/cluster/peer/ha/replicas" ||
+	return modelsPath(path) || strings.HasPrefix(path, peerJournals) || path == peerAttest || path == "/api/v1/attestation/prove" || path == "/api/v1/cluster/peer/ha/heartbeat" || path == "/api/v1/cluster/peer/ha/replicas" ||
 		// Thousands of pieces of one restore; its start and end are recorded.
 		strings.HasPrefix(path, "/api/v1/restore-sessions/") && (strings.HasSuffix(path, "/data") || strings.HasSuffix(path, "/zero"))
 }
