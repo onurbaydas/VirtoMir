@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Going back in time · VirtoMir</title>
+<meta name="description" content="Keep what a machine writes and get its disks as they were at any moment.">
+<link rel="canonical" href="https://onurbaydas.github.io/VirtoMir/docs/go-back-in-time.html">
+<link rel="icon" href="../img/logo.svg" type="image/svg+xml">
+<link rel="alternate" type="text/plain" href="../llms.txt" title="This site as plain text">
+<meta property="og:type" content="website"><meta property="og:title" content="Going back in time · VirtoMir"><meta property="og:description" content="Keep what a machine writes and get its disks as they were at any moment.">
+<meta property="og:url" content="https://onurbaydas.github.io/VirtoMir/docs/go-back-in-time.html"><meta property="og:image" content="https://onurbaydas.github.io/VirtoMir/img/social-preview.png"><meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="../site.css"></head>
+<body><a class="skip" href="#main">Skip to the text</a>
+<header><a class="brand" href="../index.html"><img src="../img/logo.svg" alt="" width="28" height="28">VirtoMir</a>
+<nav aria-label="Site"><a href="../docs/index.html">Docs</a><a href="../demo/">Demo</a><a href="https://github.com/onurbaydas/VirtoMir">GitHub</a></nav></header>
+<main id="main" class="wide"><div class="doc"><aside><nav aria-label="Documentation"><h2>Start</h2><ul><li><a href="../docs/features.html">All features</a></li><li><a href="../docs/try-in-a-vm.html">Try it in a VM</a></li><li><a href="../docs/cli.html">Command line</a></li><li><a href="../docs/mcp.html">AI assistants (MCP)</a></li></ul><h2>Guides</h2><ul><li><a href="../docs/servers.html">Operating systems</a></li><li><a href="../docs/approvals.html">Approvals</a></li><li><a href="../docs/connections.html">Connections</a></li><li><a href="../docs/storage-rules.html">Storage rules and encrypted disks</a></li><li><a href="../docs/clouds.html">Public clouds</a></li><li><a href="../docs/diagnose.html">Why is it slow?</a></li><li><a href="../docs/host-health.html">Host health</a></li><li><a href="../docs/go-back-in-time.html" aria-current=page>Going back in time</a></li><li><a href="../docs/traffic.html">Traffic between machines</a></li><li><a href="../docs/instant.html">Machines from backups</a></li><li><a href="../docs/environments.html">Environments</a></li><li><a href="../docs/customers.html">Customers and invoices</a></li><li><a href="../docs/wifi-bridge.html">Bridge to Wi-Fi</a></li><li><a href="../docs/image-catalog.html">Image catalogue</a></li><li><a href="../docs/platforms.html">Below other platforms</a></li></ul><h2>Backups</h2><ul><li><a href="../docs/backup-products.html">With other backup software</a></li><li><a href="../docs/backup-api.html">Backup API</a></li><li><a href="../docs/machine-archive.html">Machine archive</a></li></ul><h2>Compare</h2><ul><li><a href="../compare/proxmox-ve.html">Proxmox VE</a></li><li><a href="../compare/cockpit.html">Cockpit</a></li><li><a href="../compare/virt-manager.html">virt-manager</a></li></ul></nav></aside><article><h1 id="going-back-in-time">Going back in time</h1><nav class="toc" aria-label="On this page"><strong>On this page</strong><ul><li><a href="#two-ways-to-record">Two ways to record</a></li><li><a href="#what-it-takes">What it takes</a></li><li><a href="#going-back">Going back</a></li><li><a href="#when-a-host-fails">When a host fails</a></li><li><a href="#good-to-know">Good to know</a></li></ul></nav>
+<p><em>Experimental: tried with a real QEMU and made-up machines, not yet with libvirt under load, on NFS or through a
+real power cut.</em></p>
+<p>VirtoMir can keep what a machine writes to its disks and give you the disks as they were at a moment you choose.
+Find it on the machine's <strong>Backups</strong> tab under <strong>Go back in time</strong>. It does not replace backups: the journal
+covers hours or days, and it is one copy.</p>
+<h2 id="two-ways-to-record">Two ways to record</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th></th>
+<th>Every write</th>
+<th>A state every few minutes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Moments to choose</td>
+<td>each single write</td>
+<td>one per interval, 1 minute at the shortest</td>
+</tr>
+<tr>
+<td>Cost for the machine</td>
+<td>each write waits until the journal has it</td>
+<td>a short pass over what changed</td>
+</tr>
+<tr>
+<td>Disks</td>
+<td>any image or block device that is not encrypted or shared</td>
+<td>qcow2 only</td>
+</tr>
+<tr>
+<td>Lost when this host loses power</td>
+<td>about the last second; the panel shows how much now</td>
+<td>up to one interval</td>
+</tr>
+</tbody>
+</table></div>
+<p>All disks of a machine share one journal, so a moment is the same moment on every disk. Memory is not kept: a
+machine made from a moment starts as after a power cut, and its programs repair what they were writing.</p>
+<h2 id="what-it-takes">What it takes</h2>
+<ul>
+<li>A started directory or NFS pool. Choose other storage than the disks are on; the panel warns if it is the same.</li>
+<li>Room for a full copy of what the disks hold, plus the journal. You set how many hours to keep and a size limit.
+  When either is reached, the oldest moments are folded into the full copy.</li>
+<li>The first copy reads all disks once. Recording goes on by itself when the machine or the host restarts.</li>
+</ul>
+<p>If the journal is too slow, full or gone, the machine is not held up for long: after a quarter of a second
+recording stops, the machine runs on and an alert says so. VirtoMir then tries again, compares the disks with the
+copy and stores only the differences. Nothing can be chosen between the break and the end of that comparison.</p>
+<h2 id="going-back">Going back</h2>
+<ul>
+<li><strong>New machine from this moment</strong> leaves the original alone. The new machine is not started, and its network is
+  unplugged unless you say otherwise.</li>
+<li><strong>Put this machine back</strong> needs the machine to be off. Its disks are not overwritten: it gets new images and the
+  old ones stay in the pool, so <strong>Undo</strong> switches back. Delete them yourself when you no longer need them. It works
+  for disks that are image files, without snapshots and without a saved memory state.</li>
+<li><strong>Bookmarks</strong> name a moment, for example before an update. They end with the journal's time limit.</li>
+</ul>
+<h2 id="when-a-host-fails">When a host fails</h2>
+<p>With the journal on an NFS pool that other hosts also have, its machines can be made again elsewhere:</p>
+<ol>
+<li>Make sure the failed host is off. VirtoMir cannot switch it off for you here.</li>
+<li>Open <strong>Backups</strong> on another host. Machines recorded by other hosts are listed there; choose <strong>Take over</strong>.
+   VirtoMir watches the journal for a few seconds and refuses if the other host still writes it.</li>
+<li>Choose <strong>Make the machine here</strong>, with the identity of the original, and start it.</li>
+</ol>
+<p>This is a restart with at most about a second lost, not a machine that runs on. Running on without a restart needs
+memory checkpoints many times a second and a comparison of both copies' network traffic (QEMU calls it COLO).
+libvirt has no support for it, and some distributions build QEMU without all of its parts. VirtoMir shows what the
+host's QEMU has and does not offer the feature.</p>
+<h2 id="good-to-know">Good to know</h2>
+<ul>
+<li>While every write is recorded, libvirt allows no backup, snapshot, saving of memory, live migration or disk
+  change. VirtoMir pauses recording for these and compares the disks afterwards, which reads them fully.</li>
+<li>The same comparison follows a restart or update of VirtoMir.</li>
+<li>After a live migration, switch recording on again on the new host.</li>
+<li>Encrypted disks are refused, because the journal would hold them in readable form. So are containers and disks
+  shared by several machines.</li>
+<li>The journal lies in <code>.virtomir-journal</code> inside the pool, readable only by root. Protect that storage like the disks.</li>
+</ul><p class="edit"><a href="https://github.com/onurbaydas/VirtoMir/edit/main/docs/go-back-in-time.md">Improve this page on GitHub</a></p></article></div></main>
+<footer><p>VirtoMir is free software under the AGPL-3.0. <a href="https://github.com/onurbaydas/VirtoMir/issues">Report a problem</a> · <a href="https://github.com/onurbaydas/VirtoMir/security/policy">Security</a> · <a href="../llms.txt">Plain text</a></p></footer>
+</body></html>
