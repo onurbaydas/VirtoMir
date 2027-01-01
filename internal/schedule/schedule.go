@@ -163,6 +163,9 @@ func (s *Scheduler) saveLocked() {
 	}
 }
 
+// Check tells what is wrong with a schedule before it is saved.
+func (sc Schedule) Check() error { return sc.validate() }
+
 func (sc Schedule) validate() error {
 	if sc.Kind != Snapshots && sc.Kind != Backups && sc.Kind != RestoreTests {
 		return errors.New("kind must be snapshot, backup or restore-test")

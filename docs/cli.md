@@ -46,6 +46,8 @@ virtomir snapshot create web-1 before-upgrade
 virtomir snapshot restore web-1 before-upgrade
 virtomir backup web-1
 virtomir migrate web-1 hv-02                    # live while it runs
+virtomir plan -f machines/                     # what these YAML files would make or change (gitops.md)
+virtomir apply -f machines/                    # do it, after a question
 virtomir stop web-1                             # asks the system to shut down; force-off cuts the power
 virtomir export web-1                           # the whole machine as web-1.vm.tar.zst
 virtomir import web-1.vm.tar.zst --name web-2   # here or on another VirtoMir

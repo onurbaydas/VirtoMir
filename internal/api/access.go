@@ -146,6 +146,8 @@ func requiredRole(method, path string) auth.Role {
 		return auth.NoAccess // public: the session probe and sign-in itself
 	case strings.HasPrefix(path, "/api/v1/env-hooks/") && method == http.MethodPost:
 		return auth.NoAccess // GitHub and GitLab: the handler checks the signature
+	case strings.HasPrefix(path, "/api/v1/gitops-hooks/") && method == http.MethodPost:
+		return auth.NoAccess // the same
 	case strings.HasPrefix(path, "/api/v1/cluster/peer/"):
 		return auth.NoAccess // host-to-host protocol; the handlers check the peer or the join secret
 	case strings.HasPrefix(path, "/api/v1/tokens"), strings.HasPrefix(path, "/api/v1/account/"):
@@ -167,6 +169,7 @@ func requiredRole(method, path string) auth.Role {
 		path == "/api/v1/host/capture", // other people's network traffic
 		strings.HasPrefix(path, "/api/v1/vmware"),
 		strings.HasPrefix(path, "/api/v1/domains/") && (strings.Contains(path, "/backup-sessions") || strings.Contains(path, "/checkpoints")),
+		strings.HasPrefix(path, "/api/v1/gitops/"),
 		strings.HasPrefix(path, "/api/v1/disk-keys"), // the keys of encrypted disks
 		path == "/api/v1/backup-sessions", strings.HasPrefix(path, "/api/v1/restore-sessions"),
 		path == "/api/v1/offsite/key", path == "/api/v1/archives", strings.HasPrefix(path, "/api/v1/remotes"), strings.HasPrefix(path, "/api/v1/clouds"),

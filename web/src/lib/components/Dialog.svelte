@@ -125,6 +125,13 @@
     border-top: var(--frame) solid var(--border-strong);
     background: var(--metal-head);
   }
+  /* What is still missing, next to the disabled button: readable on the dark bar. */
+  footer > :global(span) {
+    align-self: center;
+    margin-right: auto;
+    color: var(--on-metal-head);
+    font-size: 12.5px;
+  }
   footer :global(.ui-btn.ghost:not(:hover)) {
     color: var(--on-metal-head);
   }

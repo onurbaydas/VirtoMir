@@ -993,7 +993,7 @@ export interface SNMPSettings {
   engineId: string
   root: string
 }
-export type SetupFeature = 'offsite' | 'borg' | 'rclone' | 'physnet' | 'baremetal' | 'ceph' | 'docker' | 'podman' | 'snmp'
+export type SetupFeature = 'offsite' | 'borg' | 'rclone' | 'physnet' | 'baremetal' | 'ceph' | 'docker' | 'podman' | 'snmp' | 'git'
 
 export interface HostSetupState {
   features: Record<SetupFeature, { title: string; installed: boolean }>

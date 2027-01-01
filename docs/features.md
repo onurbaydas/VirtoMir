@@ -181,6 +181,7 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 
 - **Projects**: tenants with members and roles, limits on machines, vCPUs, memory, disk and GPUs, and the pools and networks they may use; operators of a project manage only its machines
 - **Self-service catalog**: blueprints people order machines from, with approval, leases that expire (and can be extended) and showback prices
+- **Machines from Git** *(experimental, [how it works](gitops.md))*: describe machines and networks in YAML files of a Git repository; VirtoMir shows what differs from them or applies it by itself, and never deletes. `virtomir plan` and `apply` do the same with local files, and your present machines can be saved as such a file
 - **Environments** *(experimental, [how it works](environments.md))*: copy machines that belong together as one, at the same moment and with the same addresses on a network of their own; they end by themselves
 - **A copy for every branch**: a push at GitHub or GitLab makes a copy of the environment, deleting the branch deletes it
 - **Try a change first**: updates, a new release, a script or another size on a copy, with what is different afterwards, then the same on the real machine after a snapshot

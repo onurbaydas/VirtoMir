@@ -5,6 +5,7 @@
   import Sun from '@lucide/svelte/icons/sun'
   import Moon from '@lucide/svelte/icons/moon'
   import MonitorCog from '@lucide/svelte/icons/monitor-cog'
+  import GitBranch from '@lucide/svelte/icons/git-branch'
   import HardDrive from '@lucide/svelte/icons/hard-drive'
   import Database from '@lucide/svelte/icons/database'
   import Network from '@lucide/svelte/icons/network'
@@ -104,6 +105,7 @@
           { name: 'compliance', href: '/compliance', label: t('Compliance'), icon: ShieldCheck, role: 'viewer' },
           { name: 'profiles', href: '/profiles', label: t('Profiles'), icon: SlidersHorizontal, role: 'viewer' },
           { name: 'storage-rules', href: '/storage-rules', label: t('Storage rules'), icon: HardDrive, role: 'viewer', beta: true },
+          { name: 'gitops', href: '/gitops', label: t('Machines from Git'), icon: GitBranch, role: 'admin', beta: true },
           { name: 'library', href: '/library', label: t('Content Library'), icon: BookOpen, role: 'viewer' },
           { name: 'approvals', href: '/approvals', label: t('Approvals'), icon: Stamp, role: 'viewer', beta: true },
           { name: 'activity', href: '/activity', label: t('Activity'), icon: ClockArrowUp, role: 'admin' },

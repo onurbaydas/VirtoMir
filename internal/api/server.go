@@ -33,6 +33,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/drs"
 	"github.com/onurbaydas/virtomir/internal/dsbrowse"
 	"github.com/onurbaydas/virtomir/internal/engines"
+	"github.com/onurbaydas/virtomir/internal/gitops"
 	"github.com/onurbaydas/virtomir/internal/gpool"
 	"github.com/onurbaydas/virtomir/internal/ha"
 	"github.com/onurbaydas/virtomir/internal/hostinfo"
@@ -345,6 +346,7 @@ type Server struct {
 	business        *businessAPI
 	envs            *envsAPI // nil without a state folder
 	traffic         *flowsAPI
+	gitops          *gitops.Engine // machines from YAML files in Git
 	diagnose        *diagnoseAPI
 	journal         *journalAPI
 	resilience      *resilienceAPI // health of this host, application checks
@@ -519,6 +521,12 @@ func NewServer(o Options) *Server {
 			s.log.Error("environments", "err", err)
 		}
 	}
+	if s.stateDir != "" {
+		var err error
+		if s.gitops, err = gitops.Open(s.stateDir, gitopsHost{s}, s.log); err != nil {
+			s.log.Error("machines from Git", "err", err)
+		}
+	}
 	s.traffic = newFlowsAPI(s, s.stateDir)
 	s.resilience = newResilienceAPI(s, o.StateDir)
 	var journalErr error
@@ -629,6 +637,7 @@ func (s *Server) Handler() http.Handler {
 		s.envs.routes(mux)
 	}
 	s.traffic.routes(mux)
+	s.gitopsRoutes(mux)
 	s.complianceRoutes(mux)
 	s.contentRoutes(mux)
 	s.drRoutes(mux)

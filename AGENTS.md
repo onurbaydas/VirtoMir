@@ -121,6 +121,8 @@ internal/journal/     ← continuous protection: an NBD server QEMU mirrors ever
                        API: internal/api/journal.go; docs/go-back-in-time.md
 internal/diagnose/    ← why a machine or host is slow (slow.go, load.go), alerts folded into incidents, what stops when something dies; reads only.
                        API: internal/api/diagnose.go; docs/diagnose.md
+internal/gitops/      ← machines from YAML files: parse.go, plan.go compares (pure), engine.go watches repositories and applies through the API, git.go reads
+                       them without a checkout; never deletes (docs/gitops.md, ADR-0099). API: internal/api/gitops.go; cmd/virtomir/gitops.go: plan, apply
 internal/envs/        ← copies of several machines as one (virt/groupcopy.go) with the same addresses in a network namespace, copies for branches by
                        webhook, changes tried on a copy first (docs/environments.md). API: internal/api/envs.go
 internal/approval/    ← actions a second admin has to approve (ADR-0092): kinds.go names the routes, add new ones that destroy something there;

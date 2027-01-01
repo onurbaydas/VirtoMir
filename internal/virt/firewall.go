@@ -69,6 +69,12 @@ const (
 // FilterName is the nwfilter of a machine.
 func FilterName(uuid string) string { return "virtomir-" + strings.ToLower(uuid) }
 
+// Check tells what is wrong with a firewall before it is saved.
+func (f Firewall) Check() error {
+	_, err := buildFilter("check", f)
+	return err
+}
+
 func (r FirewallRule) validate() error {
 	if r.Direction != "in" && r.Direction != "out" {
 		return invalidf("Direction must be in or out.")
