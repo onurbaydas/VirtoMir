@@ -78,8 +78,15 @@ func TestJournalCopyBetweenMembers(t *testing.T) {
 		t.Fatal(body)
 	}
 	stopA()
-	if err := b.api.journal.m.TakeOver(t.Context(), "vault", journalVM); err != nil {
-		t.Fatal(err)
+	// What alpha sent last may still be on its way to the disk here; until then it counts as writing.
+	for end := time.Now().Add(30 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		err := b.api.journal.m.TakeOver(t.Context(), "vault", journalVM)
+		if err == nil {
+			break
+		}
+		if !strings.Contains(err.Error(), "still writes") || time.Now().After(end) {
+			t.Fatal(err)
+		}
 	}
 	if _, _, err := b.api.journal.m.MakeMachine(t.Context(), journalVM, time.Time{}, journal.NewMachine{Name: "db"}, func(string) {}); err != nil {
 		t.Fatal(err)
