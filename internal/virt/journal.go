@@ -242,7 +242,7 @@ func (c *Client) MakeMachine(ctx context.Context, xml string, disks []journal.Di
 			return "", nil, err
 		}
 	}
-	spec := RestoreSpec{DomainXML: xml, ArchiveImport: ArchiveImport{Name: n.Name, Pool: n.Pool, Networks: n.Networks, KeepIdentity: n.KeepIdentity}}
+	spec := RestoreSpec{DomainXML: xml, ArchiveImport: ArchiveImport{Name: n.Name, Pool: n.Pool, Networks: n.Networks, KeepIdentity: n.KeepIdentity, own: true}}
 	for _, d := range disks {
 		spec.Disks = append(spec.Disks, SessionDisk{Target: d.Target, SizeBytes: d.Size})
 	}

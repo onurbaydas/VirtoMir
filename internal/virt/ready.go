@@ -156,6 +156,7 @@ func (c *Client) Capture(ctx context.Context, uuid, file string, f func(journal.
 	}
 	for target, p := range prior {
 		top := p.Source.File.File
+		c.liftDeny(formatUUID(d.UUID), ownImage(top))
 		if err := l.DomainBlockCommit(d, target, libvirt.OptString{ownImage(top)}, libvirt.OptString{top}, 0, 0); err != nil {
 			return classify(err)
 		}
@@ -344,6 +345,7 @@ func (c *Client) commitLive(ctx context.Context, l *libvirt.Libvirt, d libvirt.D
 			if err := c.jobEnd(ctx, l, d, target); err != nil {
 				return err
 			}
+			c.liftDeny(formatUUID(d.UUID), own)
 			if err := l.DomainBlockCommit(d, target, libvirt.OptString{own}, nil, 0, libvirt.DomainBlockCommitActive); err != nil {
 				return classify(err)
 			}

@@ -93,3 +93,41 @@ func TestSwtpmOwner(t *testing.T) {
 		}
 	}
 }
+
+// A machine of this cluster goes on with its port of a private network; what somebody sent does
+// not get to say which port it has.
+func TestPrivateNetworkPortOnAnotherHost(t *testing.T) {
+	old := bridgeHere
+	defer func() { bridgeHere = old }()
+	inNetwork := true
+	bridgeHere = func(name string) bool { return inNetwork && name == "br-int" }
+	const xml = `<domain type='kvm'><name>web</name><uuid>53611331-42c9-4286-b1fd-81161e5d675e</uuid><os><type arch='x86_64' machine='q35'>hvm</type></os>
+<devices><disk type='file' device='disk'><source file='/p/web.qcow2'/><target dev='vda'/></disk>
+<interface type='bridge'><mac address='52:54:00:aa:bb:cc'/><source bridge='br-int'/><virtualport type='openvswitch'><parameters interfaceid='56744d72-b34f-89a7-b961-02b26134fe6b'/></virtualport><model type='virtio'/></interface></devices></domain>`
+	m := archive.Manifest{Disks: []archive.Disk{{Target: "vda"}}}
+	run := func(o ArchiveImport) (*libvirtxml.Domain, []string, error) {
+		var x libvirtxml.Domain
+		if err := x.Unmarshal(xml); err != nil {
+			t.Fatal(err)
+		}
+		notes, err := foreignDomain(&x, m, o, func(string) bool { return false })
+		return &x, notes, err
+	}
+	x, _, err := run(ArchiveImport{KeepIdentity: true, own: true})
+	if err != nil || len(x.Devices.Interfaces) != 1 {
+		t.Fatalf("%v", err)
+	}
+	if n := x.Devices.Interfaces[0]; n.MAC.Address != "52:54:00:aa:bb:cc" || n.VirtualPort.Params.OpenVSwitch.InterfaceID != "56744d72-b34f-89a7-b961-02b26134fe6b" {
+		t.Errorf("%+v", n)
+	}
+	for name, o := range map[string]ArchiveImport{"a copy": {own: true}, "no such network here": {own: true, KeepIdentity: true}} {
+		inNetwork = name == "a copy"
+		if x, notes, err := run(o); err != nil || len(x.Devices.Interfaces) != 0 || len(notes) != 1 {
+			t.Errorf("%s: %v %v", name, notes, err)
+		}
+	}
+	inNetwork = true
+	if _, _, err := run(ArchiveImport{KeepIdentity: true}); err == nil {
+		t.Error("an archive from anywhere took a port")
+	}
+}

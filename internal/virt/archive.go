@@ -276,6 +276,9 @@ type ArchiveImport struct {
 	// KeepIdentity keeps the machine's UUID and MAC addresses, for when the original will not
 	// run any more. Otherwise it gets new ones, like a clone.
 	KeepIdentity bool `json:"keepIdentity"`
+	// own: the definition was read from a machine of this cluster, not sent by anybody. Only then
+	// it is believed which port of a private network (SDN) is the machine's.
+	own bool
 }
 
 // ArchiveResult is the machine made from an archive.
@@ -709,6 +712,31 @@ func knownMachineType(l *libvirt.Libvirt, x *libvirtxml.Domain) string {
 	return fmt.Sprintf("The virtual hardware is this host's newest %s instead of %s, which its QEMU does not have.", family, was)
 }
 
+// ownPort is the adapter of a machine of this cluster on a private network: its port there belongs
+// to its UUID and MAC address, so it goes on where the machine keeps both and this host is part of
+// the network. Otherwise nil.
+func ownPort(ifc libvirtxml.DomainInterface, sameMachine bool) (*libvirtxml.DomainInterface, error) {
+	v := ifc.VirtualPort
+	if !sameMachine || ifc.MAC == nil || v.Params == nil || v.Params.OpenVSwitch == nil || !bridgeHere(ifc.Source.Bridge.Bridge) {
+		return nil, nil
+	}
+	spec := NICSpec{Model: "virtio", MAC: ifc.MAC.Address, Bridge: ifc.Source.Bridge.Bridge, IfaceID: v.Params.OpenVSwitch.InterfaceID}
+	if ifc.Model != nil && ifc.Model.Type != "" {
+		spec.Model = ifc.Model.Type
+	}
+	nic, err := buildNIC(spec)
+	if err != nil {
+		return nil, err
+	}
+	nic.Boot, nic.Link, nic.Address = ifc.Boot, ifc.Link, ifc.Address
+	return &nic, nil
+}
+
+var bridgeHere = func(name string) bool { // tests replace it
+	_, err := os.Stat(filepath.Join("/sys/class/net", filepath.Base(name)))
+	return err == nil
+}
+
 // foreignDomain makes a definition from another host fit for this one. The archive may come
 // from anywhere, so what could reach this host's files, devices or programs is dropped, not
 // trusted: only plain virtual hardware stays.
@@ -809,6 +837,18 @@ func foreignDomain(x *libvirtxml.Domain, m archive.Manifest, o ArchiveImport, he
 		}
 		if to == "none" {
 			note(true, "The adapter on "+strings.TrimPrefix(strings.TrimPrefix(from, "network:"), "bridge:")+" was left out.")
+			continue
+		}
+		if from == "other:SDN" && !chosen && o.own {
+			nic, err := ownPort(ifc, o.KeepIdentity)
+			if err != nil {
+				return nil, err
+			}
+			if nic == nil {
+				note(true, "The adapter on a private network (SDN) was left out; connect the machine again on its page.")
+				continue
+			}
+			nics = append(nics, *nic)
 			continue
 		}
 		if !here(to) {
