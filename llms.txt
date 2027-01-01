@@ -15,6 +15,7 @@ Install on Debian or Ubuntu with the signed apt repository, on Fedora, RHEL or o
 ## Guides
 
 - [Operating systems](https://onurbaydas.github.io/VirtoMir/docs/servers.html): Services, updates, disks, users and more inside hosts, machines and servers
+- [Approvals](https://onurbaydas.github.io/VirtoMir/docs/approvals.html): A second person for powerful actions, and rights that end by themselves
 - [Public clouds](https://onurbaydas.github.io/VirtoMir/docs/clouds.html): AWS, Azure, Google Cloud and Oracle Cloud
 - [Machines from backups](https://onurbaydas.github.io/VirtoMir/docs/instant.html): Start from a backup, prove backups and notice encrypted ones
 - [Customers and invoices](https://onurbaydas.github.io/VirtoMir/docs/customers.html): Metering, price lists, invoices, credit notes and budgets

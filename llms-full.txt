@@ -108,6 +108,8 @@ What you use every day on one host is always in front: **Overview, Machines, Sto
 - **Reports**: capacity, machine inventory and backup compliance over the whole cluster — HTML (prints to PDF), CSV or JSON, on demand or on a schedule
 - **Insights**: capacity forecasts (when a host or pool runs full), right-sizing suggestions for machines that ask for more than they use, and alerts when a machine's metrics leave their usual range
 - **Compliance**: security checks of every host (sVirt confinement, SSH root login, host firewall, kernel pointer hiding, core dumps, time sync) with the FIPS mode shown, and a tamper-evident activity log that can be verified
+- **Approvals** *(experimental)*: deleting machines, disks or backups, switching firewalls off, changing users and other powerful actions can wait for a [second administrator](approvals.md); each runs once, with the rights the requester has then, and running one without approval alerts everybody
+- **Rights for a limited time**: “operate this machine until 18:00”, given by an administrator or asked for with a reason; they end by themselves
 - **Transparent Memory Deduplication (KSM)**: monitor and control Kernel Samepage Merging (`/sys/kernel/mm/ksm`), automatically sharing identical memory pages across virtual machines and displaying live saved GiB
 - **Log forwarding**: every entry of the activity log also goes to syslog / a SIEM (**RFC 5424** over UDP, TCP or TLS: Splunk, QRadar, rsyslog), **Graylog** (GELF), **Grafana Loki** or **Elasticsearch / OpenSearch**, with host, user, action and machine as searchable fields
 - **Uptime checks**: `GET /readyz` (no sign-in) says whether libvirt answers, the state directory is writable and, with high availability, whether there is quorum; a heartbeat to **Healthchecks.io**, **Better Stack** or **Uptime Kuma** every minute lets them notice a dead host that nothing can reach
@@ -609,6 +611,40 @@ Each of these was tried on a real system, in a virtual machine:
 "–": not offered there; "no": not tried. Windows 11 and Windows Server 2025 (Core) were tried through the guest agent. The certificates
 came from a test server that speaks the protocol of Let's Encrypt, not from Let's Encrypt itself. RHEL itself, Ubuntu and SLES were not
 tried.
+
+
+---
+
+Source: https://onurbaydas.github.io/VirtoMir/docs/approvals.html
+
+# Approvals and limited rights
+
+*New and experimental: tried with tests, not yet in a large installation.*
+
+## A second person for powerful actions
+
+An administrator chooses under **Approvals → Rules** what needs a second person: deleting machines, disks or backups, going back over a machine, switching firewalls off or changing them, users and permissions, raw definitions and commands, and where logs and alerts go. Changing these rules then always needs one, too.
+
+- The request is kept exactly as it was sent, encrypted on the host. Whoever approves sees the method, the path and the body with secrets blanked out, and a fingerprint of all of it. Only the request with that fingerprint runs.
+- It runs **once**, as the person who asked, with the rights they have **at that moment**. If they lost a role, or their API token was revoked, it fails. If VirtoMir stops while it runs, it is not run again; its state is then "unknown" and you look for yourself.
+- Nobody approves their own request, and API tokens approve nothing. The approver signs in to the web UI as an administrator.
+- A request that nobody answers lapses after the time in the rules, 1 hour to 7 days.
+- With a single administrator the rules cannot be switched on: nobody could approve. `root` does not count, because people share it.
+- **It cannot wait** lets an administrator run their own request at once, with a reason. It goes to every alert channel and to the activity log, and stays on the page until another administrator has taken note.
+
+A held request is answered with HTTP status `428` and `{"code": "approval", "approval": "<id>"}`, so a script sees that nothing was done yet. Ask `GET /api/v1/approvals/<id>` for what became of it.
+
+### What it does not do
+
+- The rules belong to one host. In a cluster, set them on each. What needs approval on another member has to be asked for while signed in there.
+- Shells and consoles are not held, and neither are file uploads to servers. Somebody with root on the host can get around everything here.
+- Requests of more than 256 KiB that would need approval are refused.
+
+## Rights for a limited time
+
+Under **Approvals → Limited rights** an administrator gives somebody rights on one machine until a time at most 30 days away. Others ask for a right on a machine they can see, for at most 7 days, with a reason; an administrator gives or refuses it, but not to themselves.
+
+A right that has ended no longer counts from that second, and VirtoMir removes it and writes that to the activity log. The holder can end it earlier. A console that is already open stays open until it is closed. Through the API the same works for a server, project, pool or network, never for the whole cluster.
 
 
 ---
