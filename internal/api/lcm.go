@@ -308,12 +308,17 @@ func bootID() string {
 }
 
 // lcmMaintenance lists the members a rolling upgrade run by this host is emptying.
+// and this host itself while it is emptied to be switched off.
 func (s *Server) lcmMaintenance() []string {
-	if s.lcm == nil {
-		return nil
+	var out []string
+	if s.lcm != nil {
+		p, _ := s.lcm.Active()
+		out = slices.Clone(p.Maintenance)
 	}
-	p, _ := s.lcm.Active()
-	return p.Maintenance
+	if s.resilience != nil && s.resilience.power != nil && s.cluster != nil && s.resilience.power.beingEmptied() {
+		out = append(out, s.cluster.SelfID())
+	}
+	return out
 }
 
 func (d *lcmDriver) hello(ctx context.Context, hostID string) (cluster.Hello, error) {

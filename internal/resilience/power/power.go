@@ -20,6 +20,8 @@ const (
 	SleepBelow = 60.0
 	// Settle is the time after a change in which nothing else happens by itself.
 	Settle = 15 * time.Minute
+	// GatherAgain keeps the same host from being emptied over and over.
+	GatherAgain = 12 * time.Hour
 	// WakeTimeout is how long a server may take to start and answer.
 	WakeTimeout = 12 * time.Minute
 )
@@ -43,14 +45,18 @@ type Host struct {
 	// WakeAsked is when VirtoMir last tried to switch it on, Proven whether that ever worked.
 	WakeAsked time.Time `json:"wakeAsked,omitzero"`
 	Proven    bool      `json:"proven,omitempty"`
+	// GatherTried is when its machines were last moved away by itself to switch it off.
+	GatherTried time.Time `json:"gatherTried,omitzero"`
 }
 
 // Book is the same on every member.
 type Book struct {
-	Auto        bool            `json:"auto"`
-	IdleMinutes int             `json:"idleMinutes"`
-	Changed     time.Time       `json:"changed,omitzero"` // the last time a host went off or on
-	Hosts       map[string]Host `json:"hosts"`
+	Auto        bool `json:"auto"`
+	IdleMinutes int  `json:"idleMinutes"`
+	// Gather: machines may be moved together so that a host gets empty.
+	Gather  bool            `json:"gather,omitempty"`
+	Changed time.Time       `json:"changed,omitzero"` // the last time a host went off or on
+	Hosts   map[string]Host `json:"hosts"`
 }
 
 // CheckBook fills in defaults and refuses what makes no sense.
@@ -73,8 +79,11 @@ type State struct {
 	// Awake: it answers.
 	Awake bool
 	// Blockers say why it cannot be switched off; IdleSince is when the last one went away.
-	Blockers            []string
-	IdleSince           time.Time
+	Blockers  []string
+	IdleSince time.Time
+	// Machines run on it; OnlyMachines: they are all that keeps it on, and they can move.
+	Machines            int
+	OnlyMachines        bool
 	CPUPct              float64
 	MemUsedB, MemTotalB uint64
 }
@@ -82,6 +91,7 @@ type State struct {
 // Action is what should happen next.
 type Action struct {
 	Sleep bool   // false: wake
+	Empty bool   // move its machines away first
 	Host  string // "": nothing
 	Why   string
 }
@@ -161,6 +171,73 @@ func Decide(b Book, hosts []State, now time.Time) Action {
 		}
 	}
 	return best
+}
+
+// Gather says which host to empty and switch off when none is empty: the one with the least to
+// move, once the others could have carried everything for as long as an idle host waits. calm
+// remembers since when that has been so, per host; the caller keeps it between calls.
+func Gather(b Book, hosts []State, calm map[string]time.Time, now time.Time) Action {
+	fits := map[string]State{}
+	if b.Auto && b.Gather && !slices.ContainsFunc(hosts, func(h State) bool { return !h.Awake && !b.Hosts[h.ID].Asleep }) {
+		lead := Coordinator(hosts)
+		for _, h := range hosts {
+			r := b.Hosts[h.ID]
+			if !h.Awake || h.ID == lead || !r.MaySleep || !r.Proven {
+				continue
+			}
+			if len(h.Blockers) == 0 {
+				fits = nil // an empty one goes first
+				break
+			}
+			if h.OnlyMachines && h.Machines > 0 && carried(hosts, h.ID) {
+				fits[h.ID] = h
+			}
+		}
+	}
+	for id := range calm {
+		if _, ok := fits[id]; !ok {
+			delete(calm, id)
+		}
+	}
+	var best *State
+	for id, h := range fits {
+		if calm[id].IsZero() {
+			calm[id] = now
+		}
+		if now.Sub(calm[id]) < time.Duration(b.IdleMinutes)*time.Minute || now.Sub(b.Hosts[id].GatherTried) < GatherAgain {
+			continue
+		}
+		if best == nil || h.MemUsedB < best.MemUsedB || h.MemUsedB == best.MemUsedB && h.ID < best.ID {
+			best = &h
+		}
+	}
+	if best == nil || now.Sub(b.Changed) < Settle {
+		return Action{}
+	}
+	return Action{Sleep: true, Empty: true, Host: best.ID, Why: fmt.Sprintf("the others can carry its %d machines", best.Machines)}
+}
+
+// carried: the other hosts stay below SleepBelow with everything id does now. All of its memory
+// counts, its own system's too: rather too much than too little.
+func carried(hosts []State, id string) bool {
+	var cpu float64
+	var used, total uint64
+	n := 0
+	for _, h := range hosts {
+		if !h.Awake {
+			continue
+		}
+		if h.MemTotalB == 0 {
+			return false
+		}
+		cpu += h.CPUPct
+		used += h.MemUsedB
+		if h.ID != id {
+			n++
+			total += h.MemTotalB
+		}
+	}
+	return n > 0 && cpu/float64(n) <= SleepBelow && float64(used)/float64(total)*100 <= SleepBelow
 }
 
 // Back settles the entry of the host this runs on: it is on, so it does not sleep. ok is

@@ -113,3 +113,57 @@ func TestPacketArrives(t *testing.T) {
 		t.Errorf("broadcast %s", b)
 	}
 }
+
+// Machines are gathered only after the others could have carried them for long enough, never from
+// the host that always stays on, and an empty host goes first.
+func TestGather(t *testing.T) {
+	now := time.Date(2027, 1, 1, 22, 0, 0, 0, time.UTC)
+	ok := Host{MaySleep: true, Proven: true}
+	book := func() Book {
+		return Book{Auto: true, Gather: true, IdleMinutes: 60, Hosts: map[string]Host{"a": ok, "b": ok, "c": ok}}
+	}
+	busy := func(id string, used uint64) State {
+		return State{ID: id, Awake: true, Blockers: []string{"x"}, Machines: 2, OnlyMachines: true, CPUPct: 10, MemUsedB: used, MemTotalB: 100}
+	}
+	hosts := func() []State { return []State{busy("a", 10), busy("b", 30), busy("c", 20)} }
+	after := func(b Book, h []State) Action {
+		calm := map[string]time.Time{}
+		if x := Gather(b, h, calm, now); x.Host != "" {
+			t.Errorf("at once: %+v", x)
+		}
+		return Gather(b, h, calm, now.Add(time.Hour))
+	}
+	if x := after(book(), hosts()); x.Host != "c" || !x.Empty || !x.Sleep {
+		t.Errorf("the one with the least to move: %+v", x)
+	}
+	for name, change := range map[string]func(*Book, []State){
+		"not allowed":                     func(b *Book, _ []State) { b.Gather = false },
+		"off":                             func(b *Book, _ []State) { b.Auto = false },
+		"not ticked":                      func(b *Book, _ []State) { b.Hosts["b"], b.Hosts["c"] = Host{Proven: true}, Host{MaySleep: true} },
+		"no room":                         func(_ *Book, h []State) { h[0].MemUsedB = 90 },
+		"busy CPUs":                       func(_ *Book, h []State) { h[0].CPUPct = 101 },
+		"one does not say how full it is": func(_ *Book, h []State) { h[0].MemTotalB = 0 },
+		"one is missing":                  func(_ *Book, h []State) { h[0].Awake = false },
+		"an empty one":                    func(_ *Book, h []State) { h[1].Blockers = nil },
+		"other things keep them on":       func(_ *Book, h []State) { h[1].OnlyMachines, h[2].OnlyMachines = false, false },
+		"tried lately": func(b *Book, _ []State) {
+			b.Hosts["b"], b.Hosts["c"] = Host{MaySleep: true, Proven: true, GatherTried: now}, Host{MaySleep: true, Proven: true, GatherTried: now}
+		},
+		"a host just changed": func(b *Book, _ []State) { b.Changed = now.Add(55 * time.Minute) },
+	} {
+		b, h := book(), hosts()
+		change(&b, h)
+		if x := after(b, h); x.Host != "" {
+			t.Errorf("%s: %+v", name, x)
+		}
+	}
+	// A busy moment in between starts the wait again.
+	calm, full := map[string]time.Time{}, hosts()
+	full[0].MemUsedB = 90
+	Gather(book(), hosts(), calm, now)
+	Gather(book(), full, calm, now.Add(30*time.Minute))
+	Gather(book(), hosts(), calm, now.Add(31*time.Minute))
+	if x := Gather(book(), hosts(), calm, now.Add(61*time.Minute)); x.Host != "" {
+		t.Errorf("after a busy moment: %+v", x)
+	}
+}

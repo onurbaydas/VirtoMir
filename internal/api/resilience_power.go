@@ -1,10 +1,12 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os/exec"
 	"slices"
 	"strings"
@@ -15,6 +17,7 @@ import (
 	"github.com/onurbaydas/virtomir/internal/auth"
 	"github.com/onurbaydas/virtomir/internal/cluster"
 	"github.com/onurbaydas/virtomir/internal/ha"
+	"github.com/onurbaydas/virtomir/internal/jobs"
 	"github.com/onurbaydas/virtomir/internal/lcm"
 	"github.com/onurbaydas/virtomir/internal/resilience/power"
 	"github.com/onurbaydas/virtomir/internal/resilience/shared"
@@ -43,10 +46,14 @@ type powerAPI struct {
 	mu    sync.Mutex
 	idle  time.Time // since when nothing keeps this host on
 	going bool      // it is being switched off
+	// emptying: its machines are being moved away, after which it goes off.
+	emptying bool
+	// calm belongs to tick alone: since when the others could carry a host's machines.
+	calm map[string]time.Time
 }
 
 func newPowerAPI(s *Server, path string) *powerAPI {
-	a := &powerAPI{s: s, cards: power.Cards, arm: power.Arm, send: power.Send, fence: ha.NewFencer().Fence, boot: bootID, poll: 5 * time.Second}
+	a := &powerAPI{s: s, cards: power.Cards, arm: power.Arm, send: power.Send, fence: ha.NewFencer().Fence, boot: bootID, poll: 5 * time.Second, calm: map[string]time.Time{}}
 	var err error
 	if a.book, err = shared.Open("hosts that are switched off", path, power.CheckBook); err != nil {
 		s.log.Warn("host power settings", "err", err)
@@ -112,18 +119,23 @@ func (a *powerAPI) tick(ctx context.Context, now time.Time) {
 	}
 	book := a.book.Get()
 	if !book.Auto {
+		clear(a.calm)
 		a.setIdle(false, now)
 		return
 	}
 	if book.Hosts[self].MaySleep {
-		a.setIdle(len(a.blockers(ctx)) == 0, now)
+		a.setIdle(len(a.blockers(ctx).all()) == 0, now)
 	}
 	states := a.states(ctx, drsIdentity)
 	if power.Coordinator(states) != self {
+		clear(a.calm)
 		return
 	}
 	id := auth.Identity{Name: "host power", Role: auth.Admin}
 	act := power.Decide(book, states, now)
+	if gather := power.Gather(book, states, a.calm, now); act.Host == "" {
+		act = gather
+	}
 	if act.Host == "" {
 		return
 	}
@@ -133,8 +145,19 @@ func (a *powerAPI) tick(ctx context.Context, now time.Time) {
 	}
 	name := a.name(act.Host)
 	path := "/api/v1/resilience/power/" + act.Host + "/" + verb
-	err := a.s.callHost(ctx, id, self, http.MethodPost, path, nil, nil)
-	a.s.log.Info("host power", "action", verb, "host", name, "why", act.Why, "err", err)
+	if act.Empty {
+		if _, err := a.change(ctx, func(b *power.Book) error {
+			h := b.Hosts[act.Host]
+			h.GatherTried = now.UTC()
+			b.Hosts[act.Host] = h
+			return nil
+		}); err != nil {
+			a.s.log.Warn("host power settings", "err", err)
+			return
+		}
+	}
+	err := a.s.callHost(ctx, id, self, http.MethodPost, path, sleepBody{Empty: act.Empty}, nil)
+	a.s.log.Info("host power", "action", verb, "empty", act.Empty, "host", name, "why", act.Why, "err", err)
 	e := activity.Entry{User: id.Name, Method: http.MethodPost, Path: path, Status: http.StatusAccepted, Detail: name + ": " + act.Why}
 	if err != nil {
 		e.Status, e.Error = http.StatusConflict, err.Error()
@@ -250,8 +273,23 @@ func count(n int, one, many string) string {
 	return fmt.Sprintf(many, n)
 }
 
-// blockers say why this host cannot be switched off now. What cannot be read counts as one.
-func (a *powerAPI) blockers(ctx context.Context) []string {
+// keepsOn says why this host cannot be switched off now.
+type keepsOn struct {
+	// running machines could move to other hosts, and their schedules go with them.
+	running int
+	rest    []string
+}
+
+func (k keepsOn) all() []string {
+	if k.running == 0 {
+		return k.rest
+	}
+	return append([]string{count(k.running, "a machine runs on it", "%d machines run on it")}, k.rest...)
+}
+
+// blockers look for everything that speaks against it. What cannot be read counts.
+func (a *powerAPI) blockers(ctx context.Context) keepsOn {
+	running := 0
 	out := []string{}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -259,22 +297,32 @@ func (a *powerAPI) blockers(ctx context.Context) []string {
 	if err != nil {
 		out = append(out, "its machines cannot be listed: "+err.Error())
 	}
-	on := 0
+	fixed := 0
+	stays := func(d virt.Domain) bool { return d.State == virt.StateShutoff || d.Kind == "container" }
 	for _, d := range doms {
-		if d.State != virt.StateShutoff {
-			on++
+		switch {
+		case !stays(d):
+			running++
+		case d.State != virt.StateShutoff:
+			fixed++
 		}
 	}
-	if on > 0 {
-		out = append(out, count(on, "a machine runs on it", "%d machines run on it"))
+	if fixed > 0 {
+		out = append(out, count(fixed, "a system container runs on it", "%d system containers run on it"))
 	}
-	if n := a.s.jobs.Running(); n > 0 {
+	n := 0
+	for _, j := range a.s.jobs.List() {
+		if j.State == jobs.Running && j.Kind != emptyJob { // that one ends with switching it off
+			n++
+		}
+	}
+	if n > 0 {
 		out = append(out, count(n, "a job runs on it", "%d jobs run on it"))
 	}
 	if a.s.schedules != nil {
 		n := 0
 		for _, x := range a.s.schedules.List("") {
-			if x.Enabled && slices.ContainsFunc(doms, func(d virt.Domain) bool { return strings.EqualFold(d.UUID, x.Domain) }) {
+			if x.Enabled && slices.ContainsFunc(doms, func(d virt.Domain) bool { return stays(d) && strings.EqualFold(d.UUID, x.Domain) }) {
 				n++
 			}
 		}
@@ -332,7 +380,7 @@ func (a *powerAPI) blockers(ctx context.Context) []string {
 		}
 	}
 	if a.run == nil {
-		return append(out, "VirtoMir cannot switch this host off")
+		return keepsOn{running, append(out, "VirtoMir cannot switch this host off")}
 	}
 	units, err := a.run(ctx, "systemctl", "list-units", "--type=service", "--state=active", "--plain", "--no-legend", "--no-pager")
 	if err != nil {
@@ -344,7 +392,7 @@ func (a *powerAPI) blockers(ctx context.Context) []string {
 	if who, err := a.run(ctx, "who"); err == nil && strings.TrimSpace(who) != "" {
 		out = append(out, "somebody is signed in on it")
 	}
-	return out
+	return keepsOn{running, out}
 }
 
 // ways are how this host could be switched on again.
@@ -371,10 +419,14 @@ func (a *powerAPI) bmc(id string) (ha.FenceAgent, bool) {
 type powerSelf struct {
 	Blockers  []string  `json:"blockers"`
 	IdleSince time.Time `json:"idleSince,omitzero"`
+	// Machines run here; OnlyMachines: nothing else keeps it on.
+	Machines     int  `json:"machines"`
+	OnlyMachines bool `json:"onlyMachines"`
 }
 
 func (a *powerAPI) self(ctx context.Context) powerSelf {
-	p := powerSelf{Blockers: a.blockers(ctx)}
+	k := a.blockers(ctx)
+	p := powerSelf{Blockers: k.all(), Machines: k.running, OnlyMachines: k.running > 0 && len(k.rest) == 0}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if len(p.Blockers) == 0 {
@@ -404,7 +456,7 @@ func (a *powerAPI) states(ctx context.Context, id auth.Identity) []power.State {
 			if err := a.s.callHost(c, id, h.ID, http.MethodGet, "/api/v1/resilience/power/self", nil, &p); err != nil {
 				p.Blockers = []string{"it does not say what runs on it: " + err.Error()}
 			}
-			out[i].Blockers, out[i].IdleSince = p.Blockers, p.IdleSince
+			out[i].Blockers, out[i].IdleSince, out[i].Machines, out[i].OnlyMachines = p.Blockers, p.IdleSince, p.Machines, p.OnlyMachines
 		})
 	}
 	wg.Wait()
@@ -427,18 +479,21 @@ type powerHostView struct {
 	Ways      []string  `json:"ways"`
 	Blockers  []string  `json:"blockers"`
 	IdleSince time.Time `json:"idleSince,omitzero"`
+	// CanEmpty: only machines keep it on; they can be moved away first.
+	CanEmpty bool `json:"canEmpty"`
 }
 
 type powerView struct {
 	Clustered   bool            `json:"clustered"`
 	Auto        bool            `json:"auto"`
 	IdleMinutes int             `json:"idleMinutes"`
+	Gather      bool            `json:"gather"`
 	Hosts       []powerHostView `json:"hosts"`
 }
 
 func (a *powerAPI) view(ctx context.Context, id auth.Identity) powerView {
 	b := a.book.Get()
-	v := powerView{Auto: b.Auto, IdleMinutes: b.IdleMinutes, Hosts: []powerHostView{}}
+	v := powerView{Auto: b.Auto, IdleMinutes: b.IdleMinutes, Gather: b.Gather, Hosts: []powerHostView{}}
 	if len(a.others()) == 0 {
 		return v
 	}
@@ -449,6 +504,7 @@ func (a *powerAPI) view(ctx context.Context, id auth.Identity) powerView {
 		h := b.Hosts[s.ID]
 		x := powerHostView{ID: s.ID, Name: s.Name, Self: s.ID == a.s.cluster.SelfID(), Awake: s.Awake, Asleep: h.Asleep && !s.Awake, MaySleep: h.MaySleep,
 			Proven: h.Proven, Stays: s.ID == lead, Ways: a.ways(s.ID, h.Cards), Blockers: s.Blockers, IdleSince: s.IdleSince}
+		x.CanEmpty = s.Awake && s.OnlyMachines && len(x.Ways) > 0
 		if x.Asleep {
 			x.Since, x.By = h.Since, h.By
 		}
@@ -474,6 +530,7 @@ func (a *powerAPI) set(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		Auto        bool     `json:"auto"`
 		IdleMinutes int      `json:"idleMinutes"`
+		Gather      bool     `json:"gather"`
 		MaySleep    []string `json:"maySleep"`
 	}
 	if !a.s.decode(w, r, &b) {
@@ -491,7 +548,7 @@ func (a *powerAPI) set(w http.ResponseWriter, r *http.Request) {
 	}
 	members, _ := a.s.cluster.Members()
 	_, err := a.change(r.Context(), func(x *power.Book) error {
-		x.Auto, x.IdleMinutes = b.Auto, b.IdleMinutes
+		x.Auto, x.IdleMinutes, x.Gather = b.Auto, b.IdleMinutes, b.Gather
 		for id := range x.Hosts { // members that left
 			if !slices.ContainsFunc(members, func(n cluster.Node) bool { return n.ID == id }) {
 				delete(x.Hosts, id)
@@ -526,19 +583,40 @@ func (a *powerAPI) member(w http.ResponseWriter, id string) (cluster.Node, bool)
 	return n, ok
 }
 
+// sleepBody is optional. With Empty the running machines move to other hosts first.
+type sleepBody struct {
+	Empty bool `json:"empty"`
+}
+
+// sleepAnswer names the job that empties the host; it runs there.
+type sleepAnswer struct {
+	OK  bool      `json:"ok"`
+	Job *jobs.Job `json:"job,omitempty"`
+}
+
 func (a *powerAPI) postSleep(w http.ResponseWriter, r *http.Request) {
 	n, ok := a.member(w, r.PathValue("id"))
 	if !ok {
 		return
 	}
+	var b sleepBody
+	if r.ContentLength != 0 && !a.s.decode(w, r, &b) {
+		return
+	}
 	id := identity(r)
+	ans := sleepAnswer{OK: true}
 	var err error
-	if n.ID == a.s.cluster.SelfID() {
+	if n.ID == a.s.cluster.SelfID() && b.Empty {
+		var j jobs.Job
+		if j, err = a.empty(r.Context(), id); err == nil {
+			ans.Job = &j
+		}
+	} else if n.ID == a.s.cluster.SelfID() {
 		err = a.sleep(r.Context(), id)
 	} else {
 		ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
 		defer cancel()
-		err = a.s.callHost(ctx, id, n.ID, http.MethodPost, "/api/v1/resilience/power/"+n.ID+"/sleep", nil, nil)
+		err = a.s.callHost(ctx, id, n.ID, http.MethodPost, "/api/v1/resilience/power/"+n.ID+"/sleep", b, &ans)
 	}
 	var st *cluster.StatusError
 	switch {
@@ -547,13 +625,119 @@ func (a *powerAPI) postSleep(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		a.s.writeError(w, err)
 	default:
-		a.s.writeJSON(w, http.StatusAccepted, map[string]bool{"ok": true})
+		a.s.writeJSON(w, http.StatusAccepted, ans)
 	}
+}
+
+const emptyJob = "empty-host"
+
+// empty moves the running machines of this host to the others and switches it off. Everything is
+// checked before the first one moves; only machines on storage both hosts share are moved.
+func (a *powerAPI) empty(ctx context.Context, id auth.Identity) (jobs.Job, error) {
+	k := a.blockers(ctx)
+	if k.running == 0 && len(k.rest) == 0 {
+		return jobs.Job{}, a.staysOn("no machine runs on it: switch it off")
+	}
+	if why, _, err := a.refusal(ctx, id, k.rest); why != "" || err != nil {
+		return jobs.Job{}, cmp.Or(err, a.staysOn(why))
+	}
+	res := a.s.resilience
+	plan, err := res.planEvacuation(ctx, id)
+	if err != nil {
+		return jobs.Job{}, err
+	}
+	if no := append(plan.Stays, plan.Problems...); len(no) > 0 {
+		return jobs.Job{}, a.staysOn(strings.Join(no, "; "))
+	}
+	if len(plan.Moves) != k.running { // crashed ones, for example
+		return jobs.Job{}, a.staysOn("not all of its machines can move while they run")
+	}
+	self := a.s.cluster.SelfID()
+	for _, m := range plan.Moves {
+		var c moveAnswer
+		if err := a.s.callHost(ctx, id, self, http.MethodGet, "/api/v1/domains/"+m.VMUUID+"/move/check?host="+url.QueryEscape(m.TargetHostID), nil, &c); err != nil {
+			return jobs.Job{}, a.staysOn(m.VMName + " cannot move to " + m.TargetHostName + ": " + err.Error())
+		}
+		if c.Copies > 0 {
+			return jobs.Job{}, a.staysOn(m.VMName + " has disks only this host has; they would have to be copied")
+		}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.emptying || a.going {
+		return jobs.Job{}, a.staysOn("it is being emptied or switched off already")
+	}
+	a.emptying = true
+	return a.s.jobs.Start(emptyJob, "Empty "+a.s.hostName+" and switch it off", func(ctx context.Context, report func(string)) (string, error) {
+		defer func() {
+			a.mu.Lock()
+			a.emptying = false
+			a.mu.Unlock()
+		}()
+		msg, err := res.runEvacuation(ctx, id, plan.Moves, report)
+		if err != nil {
+			return "", err
+		}
+		a.s.handOverSchedules(ctx)
+		report("Switching it off…")
+		if err := a.sleep(ctx, id); err != nil {
+			return "", fmt.Errorf("%s, but %w", msg, err)
+		}
+		return msg + "; it is going off", nil
+	}), nil
+}
+
+// beingEmptied keeps the balancer and others from putting machines here meanwhile.
+func (a *powerAPI) beingEmptied() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.emptying
+}
+
+func (a *powerAPI) staysOn(why string) error {
+	return &httpError{http.StatusConflict, a.s.hostName + " stays on: " + why}
+}
+
+// refusal says what speaks against switching this host off besides what runs on it, which the
+// caller passes in, and which cards would wake it.
+func (a *powerAPI) refusal(ctx context.Context, id auth.Identity, blockers []string) (why string, cards []power.Card, err error) {
+	others := a.others()
+	if len(others) == 0 {
+		return "it is in no cluster, so nothing could switch it on again", nil, nil
+	}
+	if len(blockers) > 0 {
+		return strings.Join(blockers, "; "), nil, nil
+	}
+	self := a.s.cluster.SelfID()
+	cards = a.cards()
+	if _, hasBMC := a.bmc(self); len(cards) == 0 && !hasBMC {
+		return noWay, nil, nil
+	}
+	if !a.sync(ctx, others) {
+		return "no other member answers, so nobody could switch it on again", nil, nil
+	}
+	var up []string
+	for _, n := range others {
+		c, cancel := context.WithTimeout(ctx, 3*time.Second)
+		if h, err := a.s.peer(n).Hello(c); err == nil && h.ID == n.ID {
+			up = append(up, n.ID)
+			if len(h.Maintenance) > 0 {
+				cancel()
+				return "a member is being upgraded or emptied", nil, nil
+			}
+		}
+		cancel()
+	}
+	haOn, votes, witness := (&lcmDriver{s: a.s, id: id}).Quorum(ctx)
+	if ok, why := lcm.QuorumSafeWithout(up, self, haOn, votes, witness); !ok {
+		return why, nil, nil
+	}
+	return "", cards, nil
 }
 
 // sleep switches this host off, unless anything speaks against it.
 func (a *powerAPI) sleep(ctx context.Context, id auth.Identity) (err error) {
-	no := func(msg string) error { return &httpError{http.StatusConflict, a.s.hostName + " stays on: " + msg} }
+	no := a.staysOn
 	a.mu.Lock()
 	if a.going {
 		a.mu.Unlock()
@@ -568,38 +752,12 @@ func (a *powerAPI) sleep(ctx context.Context, id auth.Identity) (err error) {
 			a.mu.Unlock()
 		}
 	}()
-	others := a.others()
-	if len(others) == 0 {
-		return no("it is in no cluster, so nothing could switch it on again")
-	}
-	if why := a.blockers(ctx); len(why) > 0 {
-		return no(strings.Join(why, "; "))
+	why, cards, err := a.refusal(ctx, id, a.blockers(ctx).all())
+	if why != "" || err != nil {
+		return cmp.Or(err, no(why))
 	}
 	self := a.s.cluster.SelfID()
-	cards := a.cards()
 	_, hasBMC := a.bmc(self)
-	if len(cards) == 0 && !hasBMC {
-		return no(noWay)
-	}
-	if !a.sync(ctx, others) {
-		return no("no other member answers, so nobody could switch it on again")
-	}
-	var up []string
-	for _, n := range others {
-		c, cancel := context.WithTimeout(ctx, 3*time.Second)
-		if h, err := a.s.peer(n).Hello(c); err == nil && h.ID == n.ID {
-			up = append(up, n.ID)
-			if slices.Contains(h.Maintenance, self) || len(h.Maintenance) > 0 {
-				cancel()
-				return no("a rolling upgrade is under way")
-			}
-		}
-		cancel()
-	}
-	haOn, votes, witness := (&lcmDriver{s: a.s, id: id}).Quorum(ctx)
-	if ok, why := lcm.QuorumSafeWithout(up, self, haOn, votes, witness); !ok {
-		return no(why)
-	}
 	if len(cards) > 0 {
 		if err := a.arm(cards); err != nil && !hasBMC {
 			return no("its network card cannot be told to wake it: " + err.Error())
@@ -627,7 +785,7 @@ func (a *powerAPI) sleep(ctx context.Context, id auth.Identity) (err error) {
 func (a *powerAPI) off(ctx context.Context) {
 	time.Sleep(a.poll / 2)
 	var err error
-	if why := a.blockers(ctx); len(why) > 0 {
+	if why := a.blockers(ctx).all(); len(why) > 0 {
 		err = errors.New(strings.Join(why, "; "))
 	} else {
 		_, err = a.run(ctx, "systemctl", "--no-ask-password", "poweroff")

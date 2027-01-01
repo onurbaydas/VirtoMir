@@ -30,10 +30,10 @@
     return () => clearInterval(timer)
   })
 
-  async function save(change: { auto?: boolean; idleMinutes?: number; maySleep?: string[] }) {
+  async function save(change: { auto?: boolean; idleMinutes?: number; gather?: boolean; maySleep?: string[] }) {
     if (!p) return
     saving = true
-    const now = { auto: p.auto, idleMinutes: p.idleMinutes, maySleep: p.hosts.filter((h) => h.maySleep).map((h) => h.id) }
+    const now = { auto: p.auto, idleMinutes: p.idleMinutes, gather: p.gather, maySleep: p.hosts.filter((h) => h.maySleep).map((h) => h.id) }
     await run(() => resilience.savePower({ ...now, ...change }))
     saving = false
   }
@@ -41,6 +41,11 @@
 
   async function sleep(id: string) {
     await resilience.sleep(id)
+    await run(resilience.power)
+  }
+  async function empty(id: string, name: string, self: boolean) {
+    const { job } = await resilience.sleep(id, true)
+    if (job) track(job, { success: t('{name} is empty and goes off', { name }), host: self ? undefined : id })
     await run(resilience.power)
   }
   async function wake(id: string, name: string) {
@@ -65,6 +70,10 @@
             <option value={m}>{m < 60 ? t('{n} minutes with nothing to do', { n: m }) : t('{n} hours with nothing to do', { n: m / 60 })}</option>
           {/each}
         </select>
+      </label>
+      <label class="ui-switch">
+        <input type="checkbox" checked={p.gather} disabled={!admin || saving || !p.auto} onchange={(e) => save({ gather: e.currentTarget.checked })} />
+        <span>{t('When the others have room, move machines together so that a ticked host gets empty')}</span>
       </label>
     </div>
     <table class="t">
@@ -93,7 +102,10 @@
               {#if h.ways.length && !h.proven}<p class="muted small">{t('Not tried yet. Switch it off and on here once; until that worked VirtoMir does not do it by itself.')}</p>{/if}
             </td>
             <td>
-              {#if h.awake}
+              {#if h.awake && h.canEmpty}
+                <ConfirmButton label={t('Empty and switch off')} confirm={h.proven ? t('Move the machines of {name} to other hosts and switch it off?', { name: h.name }) : t('Move the machines of {name} away and switch it off? Switching it on from here has not been tried yet', { name: h.name })}
+                  icon={Moon} run={() => empty(h.id, h.name, h.self)} disabled={!admin} title={session.why('admin')} failure={t('{name} was not switched off', { name: h.name })} />
+              {:else if h.awake}
                 <ConfirmButton label={t('Switch off')} confirm={h.proven ? t('Switch {name} off?', { name: h.name }) : t('Switch {name} off? Switching it on from here has not been tried yet', { name: h.name })}
                   icon={Moon} run={() => sleep(h.id)} disabled={!admin || h.blockers.length > 0} title={session.why('admin')} failure={t('{name} was not switched off', { name: h.name })} />
               {:else}

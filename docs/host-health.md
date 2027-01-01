@@ -59,7 +59,17 @@ Off unless switched on: do this by itself. Then
 - one host always stays on, one change is followed by 15 minutes of rest, and nothing is
   switched off while a member does not answer.
 
-Machines are not gathered on fewer hosts to empty one: move them yourself or with the button above.
+**Empty and switch off** does both in one go for a host that only its running machines keep on:
+they move to the other hosts without being switched off, then the host goes off. Everything is
+checked before the first one moves. It is refused when a machine has no room elsewhere, when a
+placement rule of the kind "must" forbids it, and when a machine has disks that are not on storage
+both hosts share: copying them each time would cost more than the host saves.
+
+**Move machines together** (off unless switched on) does that by itself at quiet times, for ticked
+hosts: when the others could have carried everything of a host below 60 % of their memory and CPU
+for the whole time you chose, the one with the least to move is emptied and switched off. At most
+once in 12 hours per host. When it is on again, machines only come back to it by themselves if
+balancing (DRS) runs fully automatically.
 
 Tried with made-up hosts only, not yet with a real server, a real BMC or a real network card.
 

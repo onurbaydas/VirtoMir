@@ -34,8 +34,9 @@ export interface HostPowerRow {
   ways: string[]
   blockers: string[]
   idleSince?: string
+  canEmpty: boolean
 }
-export interface HostPower { clustered: boolean; auto: boolean; idleMinutes: number; hosts: HostPowerRow[] }
+export interface HostPower { clustered: boolean; auto: boolean; idleMinutes: number; gather: boolean; hosts: HostPowerRow[] }
 
 export type CheckKind = 'tcp' | 'http' | 'service' | 'heartbeat'
 export interface Check { kind: CheckKind; port?: number; tls?: boolean; path?: string; status?: number; name?: string; maxAgeSec?: number }
@@ -72,8 +73,9 @@ export const resilience = {
   },
   evacuate: () => api.post<Job>(`${base}/evacuation`),
   power: async () => power(await api.get<HostPower>(`${base}/power`)),
-  savePower: async (s: { auto: boolean; idleMinutes: number; maySleep: string[] }) => power(await api.put<HostPower>(`${base}/power`, s)),
-  sleep: (id: string) => api.post(`${base}/power/${enc(id)}/sleep`),
+  savePower: async (s: { auto: boolean; idleMinutes: number; gather: boolean; maySleep: string[] }) => power(await api.put<HostPower>(`${base}/power`, s)),
+  /** empty: its machines move to other hosts first; the job runs on that host. */
+  sleep: (id: string, empty = false) => api.post<{ ok: boolean; job?: Job }>(`${base}/power/${enc(id)}/sleep`, { empty }),
   wake: (id: string) => api.post<Job>(`${base}/power/${enc(id)}/wake`),
   appChecks: (uuid: string) => api.get<AppChecks>(`/api/v1/domains/${enc(uuid)}/app-checks`),
   saveAppChecks: (uuid: string, w: Watch) => api.put<AppChecks>(`/api/v1/domains/${enc(uuid)}/app-checks`, w),

@@ -52,17 +52,19 @@ function evacuation(host: string) {
 }
 
 const sleeping = new Map<string, string>() // host → since
-const power = { auto: false, idleMinutes: 60, may: new Set<string>(), proven: new Set<string>() }
+const power = { auto: false, gather: false, idleMinutes: 60, may: new Set<string>(), proven: new Set<string>() }
 function hostPower(host: string): HostPower {
   const lead = w.HOSTS.map((h) => h.id).filter((id) => !sleeping.has(id)).sort()[0]
   return {
-    clustered: true, auto: power.auto, idleMinutes: power.idleMinutes,
+    clustered: true, auto: power.auto, gather: power.gather, idleMinutes: power.idleMinutes,
     hosts: w.HOSTS.map((h, i) => {
-      const n = w.onHost(h.id).filter((m) => m.state !== 'shutoff').length
+      const on = w.onHost(h.id).filter((m) => m.state !== 'shutoff')
+      const n = on.length
       const asleep = sleeping.has(h.id)
       return {
         id: h.id, name: h.name, self: h.id === host, awake: !asleep, asleep, since: sleeping.get(h.id), by: asleep ? 'demo' : undefined, maySleep: power.may.has(h.id), proven: power.proven.has(h.id),
         stays: h.id === lead, ways: i === 1 ? ['Wake-on-LAN (eno1)'] : ['BMC', 'Wake-on-LAN (eno1)'], blockers: !asleep && n ? [n === 1 ? 'a machine runs on it' : `${n} machines run on it`] : [],
+        canEmpty: !asleep && n > 0 && !on.some((m) => m.container) && w.HOSTS.some((x) => x.id !== h.id && !sleeping.has(x.id)),
       }
     }),
   }
@@ -119,13 +121,24 @@ export function resilienceDemo(method: string, parts: string[], q: URLSearchPara
     if (method === 'PUT') {
       const m = Number(body?.idleMinutes) || 60
       if (m < 15 || m > 7 * 24 * 60) return json({ error: 'a host has to be idle for at least 15 minutes and at most a week before it is switched off' }, 422)
-      Object.assign(power, { auto: !!body?.auto, idleMinutes: m, may: new Set<string>(body?.maySleep ?? []) })
+      Object.assign(power, { auto: !!body?.auto, gather: !!body?.gather, idleMinutes: m, may: new Set<string>(body?.maySleep ?? []) })
     }
     return json(hostPower(host))
   }
   if (parts[1] === 'power' && parts[3] && method === 'POST') {
     const h = hostPower(host).hosts.find((x) => x.id === parts[2])
     if (!h) return json({ error: 'no such member of this cluster' }, 404)
+    if (parts[3] === 'sleep' && body?.empty) {
+      if (!h.canEmpty) return json({ error: `${h.name} stays on: ${h.blockers[0] ?? 'no machine runs on it: switch it off'}` }, 409)
+      const to = w.HOSTS.find((x) => x.id !== h.id && !sleeping.has(x.id))!
+      return json({
+        ok: true,
+        job: startJob('empty-host', `Empty ${h.name} and switch it off`, 5000, () => {
+          for (const m of w.onHost(h.id)) if (m.state !== 'shutoff') m.host = to.id
+          sleeping.set(h.id, new Date().toISOString())
+        }),
+      }, 202)
+    }
     if (parts[3] === 'sleep') {
       if (h.asleep || h.blockers.length) return json({ error: `${h.name} stays on: ${h.blockers[0] ?? 'it is off already'}` }, 409)
       sleeping.set(h.id, new Date().toISOString())

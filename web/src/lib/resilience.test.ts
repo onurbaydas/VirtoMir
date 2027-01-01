@@ -32,6 +32,8 @@ describe('resilience', () => {
     const busy = power().hosts.find((x: { blockers: string[] }) => x.blockers.length)
     expect(call('POST', ['resilience', 'power', busy.id, 'sleep']).status).toBe(409)
     expect(call('POST', ['resilience', 'power', busy.id, 'wake']).status).toBe(409)
+    expect(busy.canEmpty).toBe(true)
+    expect(call('PUT', ['resilience', 'power'], { auto: true, gather: true, idleMinutes: 60 }).json.gather).toBe(true)
     expect(call('PUT', ['resilience', 'power'], { auto: true, idleMinutes: 5 }).status).toBe(422)
     expect(call('PUT', ['resilience', 'power'], { auto: true, idleMinutes: 120, maySleep: [busy.id] }).json.hosts.filter((x: { maySleep: boolean }) => x.maySleep)).toHaveLength(1)
     const h = call('GET', ['resilience', 'health']).json
