@@ -23,6 +23,7 @@ Install on Debian or Ubuntu with the signed apt repository, on Fedora, RHEL or o
 - [Why is it slow?](https://onurbaydas.github.io/VirtoMir/docs/diagnose.html): Causes of slowness, incidents and what happens if something fails
 - [KVKK, ISO 27001, PCI DSS](https://onurbaydas.github.io/VirtoMir/docs/standards.html): What a host can show an auditor, and what is left to you
 - [Two sites](https://onurbaydas.github.io/VirtoMir/docs/two-sites.html): Hosts in two buildings: votes, witness, and what happens if one is lost
+- [Models and GPU jobs](https://onurbaydas.github.io/VirtoMir/docs/gpu-work.html): Language models on your own hardware, and jobs that wait for a card
 - [Electricity](https://onurbaydas.github.io/VirtoMir/docs/energy.html): Watts, cost and CO2 of hosts and machines
 - [Host health](https://onurbaydas.github.io/VirtoMir/docs/host-health.html): Failing hardware, emptying a host, application checks
 - [Going back in time](https://onurbaydas.github.io/VirtoMir/docs/go-back-in-time.html): Keep what a machine writes and get its disks as they were at any moment
