@@ -38,6 +38,11 @@ func (s *diskStreams) Close() {
 // is off. from is the checkpoint a running machine's changes are asked since ("" for none);
 // the changes are then in the context nbd.DirtyBitmap("backup-"+target).
 func (c *Client) openDisks(ctx context.Context, l *libvirt.Libvirt, d libvirt.Domain, disks []libvirtxml.DomainDisk, from string, checkpoint libvirt.OptString) (*diskStreams, error) {
+	for _, disk := range disks {
+		if diskKeyID(disk) != "" {
+			return nil, refusedf("Disk %s of %s is encrypted, and reading it this way would hand it out unencrypted. VirtoMir's own backups keep it encrypted.", targetOf(&disk), d.Name)
+		}
+	}
 	sum, err := summary(l, d)
 	if err != nil {
 		return nil, classify(err)

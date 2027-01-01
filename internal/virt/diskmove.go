@@ -45,6 +45,9 @@ func (c *Client) MoveDisk(ctx context.Context, uuid, target, pool string, report
 	if orDefault(disk.Device, "disk") != "disk" || src == "" {
 		return invalidf("%s is not a disk with an image.", target)
 	}
+	if diskKeyID(*disk) != "" {
+		return refusedf("%s is encrypted, and a move would write it out unencrypted. Encrypted disks stay in their pool.", target)
+	}
 	if disk.Shareable != nil {
 		return refusedf("%s is shared with other machines and cannot be moved.", target)
 	}

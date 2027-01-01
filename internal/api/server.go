@@ -277,6 +277,8 @@ type Options struct {
 	ServerWatch *admin.Watcher
 	// Hypervisors nil: those of this host, with settings that are not kept (ADR-0084).
 	Hypervisors *hypervisors.Manager
+	// StorageRules nil: no storage rules and no encrypted disks.
+	StorageRules *StorageRules
 	// GuestExecOff refuses running programs and copying files in machines (-guest-exec=false).
 	GuestExecOff bool
 	// Remotes are other installations machines can be copied to; nil: none can be set up.
@@ -400,6 +402,7 @@ type Server struct {
 	connect         *connectAPI
 	watcher         *admin.Watcher
 	hypervisors     *hypervisors.Manager
+	storageRules    *StorageRules // nil: off
 	ready           readyCache
 	heartbeat       heartbeatState
 	snmp            snmpState
@@ -467,6 +470,9 @@ func NewServer(o Options) *Server {
 		physnet: o.Physnet, physRunner: o.PhysRunner, sriov: o.SRIOV, k8s: o.K8s,
 		baremetal: o.Baremetal, bmRunner: o.BMRunner, fencer: ha.NewFencer(), engines: o.Engines, hypervisors: o.Hypervisors}
 	s.watcher = o.ServerWatch
+	if s.storageRules = o.StorageRules; s.storageRules != nil {
+		s.storageRules.attach(s)
+	}
 	s.servers = newServerSet(o.Servers, o.ServerAdminOff)
 	s.connect = newConnectAPI(s, o.ConnectFile, s.log)
 	if s.engines == nil {
@@ -628,6 +634,9 @@ func (s *Server) Handler() http.Handler {
 	s.serverRoutes(mux)
 	s.connect.routes(mux)
 	s.hypervisorRoutes(mux)
+	if s.storageRules != nil {
+		s.storageRules.routes(mux)
+	}
 	s.resilience.routes(mux)
 	s.diagnose.routes(mux)
 

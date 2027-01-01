@@ -187,6 +187,11 @@ func (c *Client) CreateSnapshot(uuid string, spec SnapshotSpec) (string, error) 
 	}
 	hasExternal := slices.ContainsFunc(existing, func(s Snapshot) bool { return s.Location == "external" })
 	x := snapshotDoc(&dom, spec.Name, spec.Description, hasExternal)
+	if x.Disks != nil {
+		if err := refuseEncrypted(&dom, "a snapshot kept in files"); err != nil {
+			return "", err
+		}
+	}
 	// libvirt (11.x) cannot delete an external snapshot taken while the machine was off: its
 	// overlay is created root-owned and the later block commit cannot open it.
 	if x.Disks != nil && active != 1 {
@@ -249,6 +254,9 @@ func (c *Client) RevertSnapshot(uuid, name string, safety bool) (RevertResult, e
 		return res, err
 	}
 	defer release()
+	if err := c.LoadDiskKeys(formatUUID(d.UUID)); err != nil { // the snapshot may start it
+		return res, err
+	}
 	if err := l.DomainRevertToSnapshot(s, 0); err != nil {
 		return res, classify(err)
 	}

@@ -286,6 +286,9 @@ func (c *Client) Deploy(ctx context.Context, template string, spec DeploySpec, r
 	if err != nil {
 		return "", err
 	}
+	if err := refuseEncrypted(x, "a copy of it"); err != nil {
+		return "", err
+	}
 	prepareClone(x, spec.Name)
 	if spec.VCPUs > 0 {
 		if x.VCPU == nil {

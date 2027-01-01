@@ -36,6 +36,7 @@ PAGES = [
         ("servers.md", "Operating systems", "Services, updates, disks, users and more inside hosts, machines and servers"),
         ("approvals.md", "Approvals", "A second person for powerful actions, and rights that end by themselves"),
         ("connections.md", "Connections", "Private networks between servers, phones, published sites and servers behind NAT"),
+        ("storage-rules.md", "Storage rules and encrypted disks", "Rules for disks, moves between tiers, and disks encrypted with your own keys"),
         ("clouds.md", "Public clouds", "AWS, Azure, Google Cloud and Oracle Cloud"),
         ("diagnose.md", "Why is it slow?", "Causes of slowness, incidents and what happens if something fails"),
         ("host-health.md", "Host health", "Failing hardware, emptying a host, application checks"),

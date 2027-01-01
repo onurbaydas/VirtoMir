@@ -103,6 +103,7 @@
           { name: 'reports', href: '/reports', label: t('Reports'), icon: FileText, role: 'viewer' },
           { name: 'compliance', href: '/compliance', label: t('Compliance'), icon: ShieldCheck, role: 'viewer' },
           { name: 'profiles', href: '/profiles', label: t('Profiles'), icon: SlidersHorizontal, role: 'viewer' },
+          { name: 'storage-rules', href: '/storage-rules', label: t('Storage rules'), icon: HardDrive, role: 'viewer', beta: true },
           { name: 'library', href: '/library', label: t('Content Library'), icon: BookOpen, role: 'viewer' },
           { name: 'approvals', href: '/approvals', label: t('Approvals'), icon: Stamp, role: 'viewer', beta: true },
           { name: 'activity', href: '/activity', label: t('Activity'), icon: ClockArrowUp, role: 'admin' },

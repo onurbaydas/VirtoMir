@@ -310,6 +310,13 @@ func run(c config, log *slog.Logger) error {
 		client.LabelDirPools()
 		virt.LabelForVMs(log, scheduler.Settings().BackupDir)
 	})
+	storageRules, err := api.OpenStorageRules(c.stateDir, client, hist, log)
+	if err != nil {
+		log.Error("storage rules and disk keys are off", "err", err)
+		storageRules = nil
+	} else {
+		hub.AddObserver(storageRules.Policy.Observe)
+	}
 	safeGo(ctx, log, "scheduler", scheduler.Run)
 	hubDone := make(chan struct{})
 	go func() { runSafe(ctx, log, "live hub", hub.Run); close(hubDone) }()
@@ -567,6 +574,7 @@ func run(c config, log *slog.Logger) error {
 	})
 	logStoreErr(log, "machines from backups", err)
 	opts.Instant = inst
+	opts.StorageRules = storageRules
 	apiServer := api.NewServer(opts)
 	if c.otelEndpoint != "" {
 		sent, err := apiServer.EnableOTel(ctx, c.otelEndpoint, os.Getenv("OTEL_EXPORTER_OTLP_HEADERS"))
@@ -588,6 +596,9 @@ func run(c config, log *slog.Logger) error {
 	safeGo(ctx, log, "host health", apiServer.RunResilience)
 	if inst != nil {
 		safeGo(ctx, log, "machines from backups", inst.Run)
+	}
+	if storageRules != nil {
+		safeGo(ctx, log, "storage rules", storageRules.Run)
 	}
 	safeGo(ctx, log, "heartbeat", apiServer.RunHeartbeat)
 	safeGo(ctx, log, "snmp", apiServer.RunSNMP)

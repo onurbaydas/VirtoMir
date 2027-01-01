@@ -87,7 +87,9 @@ func (c *Client) DomainAction(uuid string, action Action) error {
 		if c.isLXC(l) {
 			err = c.startContainer(l, d)
 		} else {
-			err = l.DomainCreate(d)
+			if err = c.LoadDiskKeys(formatUUID(d.UUID)); err == nil {
+				err = l.DomainCreate(d)
+			}
 		}
 	case ActionShutdown, ActionReboot:
 		switch {

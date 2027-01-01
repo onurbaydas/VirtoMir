@@ -308,6 +308,9 @@ func (s *Server) runMigration(ctx context.Context, m Migrator, p *cluster.Peer, 
 	dataURI := "tcp://" + net.JoinHostPort(u.Hostname(), "") // QEMU picks a port from libvirt's range
 	dataURI = strings.TrimSuffix(dataURI, ":")
 
+	if len(disks) > 0 && s.storageRules.encrypted(uuid) {
+		return "", &virt.OperationError{Message: name + " has encrypted disks that are not on storage both hosts share: copying them live would write them unencrypted. Move it while it is off."}
+	}
 	report("Preparing " + p.Node.Name + "…")
 	cookie, xml, err := m.MigrateBegin(uuid, flags, disks)
 	if err != nil {
@@ -315,6 +318,10 @@ func (s *Server) runMigration(ctx context.Context, m Migrator, p *cluster.Peer, 
 	}
 	cancelSource := func() { _ = m.MigrateConfirm(uuid, nil, flags, disks, true) }
 
+	if err := s.storageRules.sendKeys(ctx, p, uuid, true); err != nil {
+		cancelSource()
+		return "", err
+	}
 	if err := s.sendFirewall(ctx, p, uuid); err != nil {
 		cancelSource()
 		return "", err

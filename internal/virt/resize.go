@@ -41,6 +41,9 @@ func (c *Client) ResizeDisk(uuid, target string, sizeGiB uint64) error {
 	if src == "" {
 		return invalidf("%s has no image to resize.", target)
 	}
+	if !on && diskKeyID(*disk) != "" {
+		return refusedf("%s is encrypted: start %s and enlarge it while it runs.", target, d.Name)
+	}
 	bytes := sizeGiB << 30
 	// The disk's size now, from its pool or, for a running machine, from QEMU. Without it
 	// nothing is resized: a block resize to a smaller size would cut off the end of the disk.

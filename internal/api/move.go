@@ -320,6 +320,10 @@ func (s *Server) runMove(ctx context.Context, p *cluster.Peer, plan virt.MovePla
 		cleanup()
 		return "", err
 	}
+	if err := s.storageRules.sendKeys(ctx, p, plan.UUID, false); err != nil {
+		cleanup()
+		return "", err
+	}
 	if err := s.sendFirewall(ctx, p, plan.UUID); err != nil {
 		cleanup()
 		return "", err

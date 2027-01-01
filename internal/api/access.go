@@ -167,6 +167,7 @@ func requiredRole(method, path string) auth.Role {
 		path == "/api/v1/host/capture", // other people's network traffic
 		strings.HasPrefix(path, "/api/v1/vmware"),
 		strings.HasPrefix(path, "/api/v1/domains/") && (strings.Contains(path, "/backup-sessions") || strings.Contains(path, "/checkpoints")),
+		strings.HasPrefix(path, "/api/v1/disk-keys"), // the keys of encrypted disks
 		path == "/api/v1/backup-sessions", strings.HasPrefix(path, "/api/v1/restore-sessions"),
 		path == "/api/v1/offsite/key", path == "/api/v1/archives", strings.HasPrefix(path, "/api/v1/remotes"), strings.HasPrefix(path, "/api/v1/clouds"),
 		path == "/api/v1/business", strings.HasPrefix(path, "/api/v1/business/"), // customers, prices and invoices

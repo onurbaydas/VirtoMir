@@ -218,6 +218,9 @@ func (c *Client) CopyGroup(ctx context.Context, spec GroupSpec, report func(stri
 			if disk.Source == nil || disk.Source.File == nil || disk.Source.File.File == "" {
 				return nil, at, refusedf("Disk %s of %s is not a file image; environments copy file-based disks only.", targetOf(disk), d.Name)
 			}
+			if diskKeyID(*disk) != "" {
+				return nil, at, refusedf("Disk %s of %s is encrypted; a copy would be written out unencrypted.", targetOf(disk), d.Name)
+			}
 			g.disks = append(g.disks, groupDisk{disk: disk, src: disk.Source.File.File})
 		}
 		notes, err := isolateCopy(x, m.Name, spec.Networks)

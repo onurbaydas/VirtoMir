@@ -22,6 +22,7 @@ export type Route =
   | { name: 'connections' }
   | { name: 'server'; id: string; tab: string }
   | { name: 'storage'; pool: string }
+  | { name: 'storage-rules'; tab: string }
   | { name: 'networks' }
   | { name: 'sdn'; tab: string }
   | { name: 'traffic'; tab: string }
@@ -65,6 +66,7 @@ function parse(path: string, hash: string): Route {
   if (path === '/machines/import/vmware' || path === '/machines/vmware-import') return { name: 'vmware-import' }
   if (path === '/storage') return { name: 'storage', pool: decodeURIComponent(hash.replace(/^#/, '')) }
   if (path === '/containers') return { name: 'containers', tab: hash.replace(/^#/, '') }
+  if (path === '/storage-rules') return { name: 'storage-rules', tab: hash.replace(/^#/, '') }
   if (path === '/hypervisors') return { name: 'hypervisors', tab: hash.replace(/^#/, '') }
   if (path === '/servers') return { name: 'servers' }
   if (path === '/connections') return { name: 'connections' }
@@ -153,7 +155,7 @@ class Router {
 
   /** Shows the same kind of page for another member (machine pages fall back to its overview). */
   switchHost(id: string | null) {
-    const keep = ['overview', 'machines', 'containers', 'hypervisors', 'servers', 'connections', 'storage', 'networks', 'sdn', 'traffic', 'ceph', 'physnet', 'k8s', 'baremetal', 'backups', 'alerts', 'health', 'approvals', 'activity', 'reports', 'compliance', 'projects', 'catalog', 'customers', 'environments', 'invoices', 'library'].includes(this.route.name)
+    const keep = ['overview', 'machines', 'containers', 'hypervisors', 'servers', 'connections', 'storage', 'storage-rules', 'networks', 'sdn', 'traffic', 'ceph', 'physnet', 'k8s', 'baremetal', 'backups', 'alerts', 'health', 'approvals', 'activity', 'reports', 'compliance', 'projects', 'catalog', 'customers', 'environments', 'invoices', 'library'].includes(this.route.name)
     const path = keep ? splitHost(here()).path : '/'
     history.pushState(null, '', based(withHost(id, path)))
     this.#sync()

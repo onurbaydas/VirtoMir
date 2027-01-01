@@ -61,6 +61,7 @@ type BackupDisk struct {
 	Source    string `json:"source"`
 	SizeBytes uint64 `json:"sizeBytes"`
 	SHA256    string `json:"sha256,omitempty"` // of File, recorded when the backup was made
+	KeyID     string `json:"keyId,omitempty"`  // the disk key File is encrypted with
 }
 
 const manifestName = "manifest.json"
@@ -370,12 +371,21 @@ func (c *Client) BackupDomain(ctx context.Context, dir BackupDir, uuid string, o
 	qcow2 := true
 	for _, disk := range disks {
 		src, _ := diskSource(disk.Source)
-		b.Disks = append(b.Disks, BackupDisk{Target: disk.Target.Dev, File: disk.Target.Dev + ".qcow2", Source: src})
-		qcow2 = qcow2 && diskFormat(disk) == "qcow2"
+		key := c.ownDiskKey(l, disk)
+		b.Disks = append(b.Disks, BackupDisk{Target: disk.Target.Dev, File: disk.Target.Dev + ".qcow2", Source: src, KeyID: key})
+		qcow2 = qcow2 && diskFormat(disk) == "qcow2" && key == "" // encrypted disks: always a full backup
 	}
 
 	if isOn(sum.State) || sum.State == StatePaused {
 		b.Live = true
+		for _, bd := range b.Disks {
+			if bd.KeyID == "" {
+				continue
+			}
+			if err := c.LoadDiskKey(ctx, bd.KeyID); err != nil {
+				return fail(fmt.Errorf("back up the encrypted disk %s: %w", bd.Target, err))
+			}
+		}
 		// Only qcow2 disks can keep the dirty bitmap a checkpoint needs.
 		var parent Backup
 		incremental := false
@@ -430,6 +440,12 @@ func (c *Client) BackupDomain(ctx context.Context, dir BackupDir, uuid string, o
 			format := diskFormat(disks[i])
 			if _, err := checkedImage(ctx, bd.Source, format, true); err != nil {
 				return fail(fmt.Errorf("copy %s: %w", bd.Target, err))
+			}
+			if bd.KeyID != "" {
+				if err := copyCrypt(ctx, bd.Source, format, filepath.Join(dest, bd.File), bd.KeyID); err != nil {
+					return fail(fmt.Errorf("copy %s: %w", bd.Target, err))
+				}
+				continue
 			}
 			cmd := exec.CommandContext(ctx, "qemu-img", convertArgs(format, bd.Source, filepath.Join(dest, bd.File), true)...)
 			if out, err := cmd.CombinedOutput(); err != nil {
@@ -499,8 +515,8 @@ func backupXML(dest string, disks []BackupDisk) string {
 	var xb strings.Builder
 	xb.WriteString("<domainbackup mode='push'><disks>")
 	for _, bd := range disks {
-		fmt.Fprintf(&xb, "<disk name='%s' backup='yes' type='file'><target file='%s'/><driver type='qcow2'/></disk>",
-			xmlEscape(bd.Target), xmlEscape(filepath.Join(dest, bd.File)))
+		fmt.Fprintf(&xb, "<disk name='%s' backup='yes' type='file'><target file='%s'>%s</target><driver type='qcow2'/></disk>",
+			xmlEscape(bd.Target), xmlEscape(filepath.Join(dest, bd.File)), encryptionXML(bd.KeyID))
 	}
 	xb.WriteString("</disks></domainbackup>")
 	return xb.String()
@@ -813,17 +829,29 @@ func (c *Client) RestoreBackup(ctx context.Context, dir BackupDir, id, name, poo
 			// convert must not leave a partial disk behind that blocks the next attempt.
 			written = append(written, dst)
 			finished = append(finished, inFlight.add(dst))
-			cmd := exec.CommandContext(ctx, "qemu-img", convertArgs("qcow2", src, dst, false)...)
-			if out, err := cmd.CombinedOutput(); err != nil {
+			if bd.KeyID != "" {
+				if err := copyCrypt(ctx, src, "qcow2", dst, bd.KeyID); err != nil {
+					rollback()
+					return "", fmt.Errorf("restore %s: %w", bd.Target, err)
+				}
+			} else if out, err := exec.CommandContext(ctx, "qemu-img", convertArgs("qcow2", src, dst, false)...).CombinedOutput(); err != nil {
 				rollback()
 				return "", fmt.Errorf("restore %s: %v: %s", bd.Target, err, strings.TrimSpace(string(out)))
 			}
 			if disk != nil {
 				disk.Source = &libvirtxml.DomainDiskSource{File: &libvirtxml.DomainDiskSourceFile{File: dst}}
+				disk.Encryption = nil
+				if bd.KeyID != "" {
+					disk.Source.Encryption = luks(bd.KeyID)
+				}
 				disk.Driver = &libvirtxml.DomainDiskDriver{Name: "qemu", Type: "qcow2", Cache: driverCache(disk.Driver), Discard: "unmap"}
 				disk.BackingStore = nil
 			}
 			continue
+		}
+		if bd.KeyID != "" {
+			rollback()
+			return "", refusedf("Disk %s is encrypted: restore it into a pool of files (directory or NFS).", bd.Target)
 		}
 		// LVM / ZFS: a raw volume of the disk's virtual size, written in place.
 		size := uint64(0)

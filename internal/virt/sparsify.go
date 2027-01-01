@@ -54,6 +54,9 @@ func (c *Client) SparsifyDisk(ctx context.Context, uuid, target string, report f
 	if disk.Shareable != nil || disk.ReadOnly != nil {
 		return 0, refusedf("%s is shared or read-only and is left as it is.", target)
 	}
+	if diskKeyID(*disk) != "" {
+		return 0, refusedf("%s is encrypted: its free space cannot be told from data while the machine is off. TRIM inside the machine frees it.", target)
+	}
 	file, format := disk.Source.File.File, diskFormat(*disk)
 	size := func() uint64 {
 		if info, err := qemuImgInfo(ctx, file, format); err == nil && len(info) > 0 {

@@ -50,6 +50,7 @@ export interface Reply {
 import { machineProfiles, profilesDemo } from './profiles'
 import { accessDemo, approvalsDemo } from './approvals'
 import { permissionsDemo } from './permissions'
+import { rulesDemo } from './storagepolicy'
 import { backendsDemo, bucketsDemo } from './buckets'
 import { aclsDemo, forwardsDemo, zoneDemo } from './netextras'
 import { trafficDemo } from './flows'
@@ -1846,6 +1847,10 @@ export function handle(method: string, url: URL, body: any): Reply {
   }
   if (parts[0] === 'domains' && parts[2] === 'checkpoints') return method === 'GET' ? json({ checkpoints: [] }) : json({ error: DEMO_ONLY }, 422)
   if (parts[0] === 's3') return bucketsDemo(method, parts.slice(1), body)
+  if (parts[0] === 'disk-keys' || (parts[0] === 'storage' && parts[1]?.startsWith('rules')) || (parts[0] === 'domains' && parts[2] === 'encryption')) {
+    const r = rulesDemo(method, parts, body, job)
+    if (r) return r
+  }
   if (parts[0] === 'storage' && parts[1] === 'backends') return backendsDemo()
   if (parts[0] === 'traffic') return trafficDemo(host.id, method, parts.slice(1), q, body)
   if (parts[0] === 'port-forwards') return forwardsDemo(host.id, method, parts[1], body)

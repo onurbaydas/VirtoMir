@@ -91,6 +91,9 @@ func (c *Client) TestBackup(ctx context.Context, dir BackupDir, uuid string, rep
 	if d, err = l.DomainDefineXMLFlags(doc, libvirt.DomainDefineValidate); err != nil {
 		return "", classify(err)
 	}
+	if err := c.loadDiskKeys(l, x); err != nil {
+		return "", err
+	}
 	report("Starting the restored machine without a network…")
 	if err := l.DomainCreate(d); err != nil {
 		return "", fmt.Errorf("the restored machine does not start: %w", classify(err))

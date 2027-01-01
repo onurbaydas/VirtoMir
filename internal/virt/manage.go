@@ -327,6 +327,9 @@ func (c *Client) Clone(ctx context.Context, uuid, name string, report func(strin
 	if err != nil {
 		return "", err
 	}
+	if err := refuseEncrypted(x, "a clone"); err != nil {
+		return "", err
+	}
 	prepareClone(x, name)
 
 	var created []libvirt.StorageVol

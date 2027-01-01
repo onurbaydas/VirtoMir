@@ -74,6 +74,9 @@ func verifyBackupFiles(ctx context.Context, folder string, b *Backup, record boo
 		case foreignKind:
 			check = readableCheck
 		}
+		if bd.KeyID != "" {
+			check = backupCheck(bd.KeyID, bd.SHA256)
+		}
 		if err := check(ctx, p); err != nil {
 			errs = append(errs, err)
 			continue

@@ -168,6 +168,9 @@ func backupChains(ctx context.Context, folder string, b Backup) ([][]imageInfo, 
 		if bd.File != filepath.Base(bd.File) {
 			return nil, refusedf("The backup names a file outside its folder (%s).", bd.File)
 		}
+		if bd.KeyID != "" {
+			return nil, refusedf("Disk %s of this backup is encrypted; it can be restored, not started from the backup itself.", bd.Target)
+		}
 		file := filepath.Join(folder, bd.File)
 		chain, err := checkedImage(ctx, file, "qcow2", b.Incremental)
 		if err == nil {

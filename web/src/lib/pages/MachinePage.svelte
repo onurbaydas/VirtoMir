@@ -43,6 +43,7 @@
   import ManageDialogs, { type ManageDialog } from '../components/ManageDialogs.svelte'
   import ChangesPanel from '../components/ChangesPanel.svelte'
   import MachineTimeline from '../components/MachineTimeline.svelte'
+  import DiskEncryptionCard from '../components/DiskEncryptionCard.svelte'
   import QemuArgsCard from '../components/QemuArgsCard.svelte'
   import ContainerSettings from '../components/ContainerSettings.svelte'
   import PermissionsPanel from '../components/PermissionsPanel.svelte'
@@ -646,6 +647,7 @@
       {#if detail.devices.length === 0}
         <div class="state-msg"><strong>{t('No devices defined')}</strong></div>
       {/if}
+      {#if detail.persistent}<DiskEncryptionCard {uuid} running={liveDom?.state !== 'shutoff'} onchange={load} />{/if}
       {#if detail.persistent && (showAdvanced || advancedCount === 0)}<QemuArgsCard {uuid} onsaved={load} />{/if}
     </div>
   {:else if tab === 'console'}

@@ -23,6 +23,7 @@
   import MachinePage from './lib/pages/MachinePage.svelte'
   import NewMachine from './lib/pages/NewMachine.svelte'
   import StoragePage from './lib/pages/StoragePage.svelte'
+  import StorageRulesPage from './lib/pages/StorageRulesPage.svelte'
   import ContentLibraryPage from './lib/pages/ContentLibraryPage.svelte'
   import NetworksPage from './lib/pages/NetworksPage.svelte'
   import SDNPage from './lib/pages/SDNPage.svelte'
@@ -171,6 +172,8 @@
           <VMwareImportPage />
         {:else if route.name === 'storage'}
           <StoragePage pool={route.pool} />
+        {:else if route.name === 'storage-rules'}
+          <StorageRulesPage tab={route.tab} />
         {:else if route.name === 'containers'}
           <ContainersPage tab={route.tab} />
         {:else if route.name === 'connections'}

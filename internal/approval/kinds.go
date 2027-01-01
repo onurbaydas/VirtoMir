@@ -66,7 +66,8 @@ var Kinds = []Kind{
 	{ID: "disk", Title: "Delete disks and pools", Hint: "Volumes, files and pools, and machines deleted with their disks", rules: append(on(
 		"DELETE /storage/pools/{pool}/volumes/{vol}", "DELETE /storage/pools/{pool}/files", "DELETE /storage/pools/{pool}",
 		"DELETE /ceph/pools/{name}", "DELETE /engines/{engine}/volumes/{name}", "DELETE /s3/buckets/{name}",
-		"POST /engines/{engine}/prune/{what}"),
+		"POST /engines/{engine}/prune/{what}",
+		"POST /disk-keys/keys/{id}/destroy", "DELETE /domains/{uuid}/encryption/{target}/old"),
 		when("DELETE /domains/{uuid}", func(q url.Values, _ []byte) bool { return q.Get("storage") == "remove" }))},
 	{ID: "backup", Title: "Delete backups and snapshots", Hint: "And changing or removing the schedules and the place that keep them", rules: append(on(
 		"DELETE /backups", "DELETE /domains/{uuid}/snapshots/{name}", "DELETE /hypervisors/{hv}/machines/{id}/snapshots/{name}",
